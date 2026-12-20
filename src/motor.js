@@ -24,8 +24,15 @@ export const ZUMBIS = {
   blindado: { nome: 'Blindado', vida: 900, atq: 60, def: 50, vel: 60, xp: 70, sucata: 40, chefe: true },
 }
 const CRESCE = { vida: 1.23, atq: 1.18, xp: 1.14, sucata: 1.12 } // por fase
+// Até a fase 30 os níveis e a equipe nova acompanham os zumbis. Depois quem sustenta são as melhorias, então eles crescem mais devagar.
+const VIRADA = 30
+const DEPOIS = { vida: 1.1, atq: 1.07 }
+const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOIS[k], f - VIRADA)
 const CHANCE_ITEM = 0.035 // por abate
-const CHANCE_RESGATE = 0.03 // por fase vencida
+export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
+export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
+export const LIMITE_LUTA = 120 // segundos até a horda cercar a equipe
+export const GANHO_MELHORIA = 1.04
 
 export const MELHORIAS = {
   ATQ: { nome: 'Afiar as armas', i: 1 },
@@ -73,6 +80,9 @@ const sorteador = (e, qual) => () => {
 
 // ---------- Estado ----------
 
+// parada: fase em que o jogador mandou ficar, ou 0. treino: vitórias que faltam para tentar avançar. busca: rumo ao próximo resgate.
+const RITMO = { parada: 0, treino: 0, busca: 0 }
+
 function novoSobrevivente(e, s, rnd) {
   const qualidade = sortearQualidade(rnd, s.rarity)
   const notas = jogo.atributos.map(() => limita(qualidade + inteiro(rnd, -15, 15), 0, 100))
@@ -83,8 +93,8 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 3, sementes, prox: 1, grupo: [], equipe: [], mochila: [], resgates: 0, resgatados: 0, descartar: '',
-    sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 },
+    v: 4, sementes, prox: 1, grupo: [], equipe: [], mochila: [], resgates: 0, resgatados: 0, descartar: '',
+    sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
   e.grupo.push(h)
@@ -107,7 +117,7 @@ export function atributos(e, h, equip = h.equip) {
   const f = funcao(h)
   const { mult } = RARIDADES.get(h.raridade)
   const v = jogo.base_por_funcao[f].map((b, i) => b * mult * (0.7 + (0.6 * h.notas[i]) / 100) * (i < 3 ? 1 + 0.08 * (h.nivel - 1) : 1))
-  for (const k in MELHORIAS) v[MELHORIAS[k].i] *= 1 + 0.06 * e.melhorias[k]
+  for (const k in MELHORIAS) v[MELHORIAS[k].i] *= pot(GANHO_MELHORIA, e.melhorias[k])
   const t = { ATQ: 0, VID: 0, DEF: 0, VEL: 0, CRT: 0, RES: 0 }
   const afixos = {}
   for (const slot in equip) {
@@ -182,6 +192,16 @@ export function trocar(e, sai, entra) {
 function mudouEquipe(e) {
   iniciarFase(e)
   e.rev++
+}
+
+// Vai para uma fase já alcançada e fica repetindo. Com 0, volta a avançar sozinha a partir do recorde.
+export function irPara(e, f) {
+  if (!Number.isInteger(f) || f < 0 || f > e.recorde) return false
+  e.parada = f
+  e.treino = 0
+  e.fase = f || e.recorde
+  mudouEquipe(e)
+  return true
 }
 
 export const valorDispensa = (e, h) => Math.round(20 * pot(RARIDADES.get(h.raridade).mult, 2) * pot(CRESCE.sucata, e.recorde - 1))
@@ -335,7 +355,7 @@ function iniciarFase(e) {
     }
   })
   e.luta = {
-    herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false,
+    herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, resta: LIMITE_LUTA,
     provocador: null, bAtq: 0, bDef: 0, imune: 0, torreta: 0, tiro: 0, dono: null,
   }
   posicionar(e.luta)
@@ -445,9 +465,9 @@ function nascer(e) {
   const l = e.luta
   const tipo = l.espera.shift()
   const z = ZUMBIS[tipo]
-  const vida = z.vida * pot(CRESCE.vida, e.fase - 1)
+  const vida = z.vida * forcaZumbi('vida', e.fase)
   l.zumbis.push({
-    tipo, vida, max: vida, atq: z.atq * pot(CRESCE.atq, e.fase - 1), def: z.def, vel: z.vel, x: NASCE_X, golpe: 0.5, autor: null,
+    tipo, vida, max: vida, atq: z.atq * forcaZumbi('atq', e.fase), def: z.def, vel: z.vel, x: NASCE_X, golpe: 0.5, autor: null,
     atordoado: 0, lento: 0, lentoV: 0, sangra: 0, sangraV: 0,
   })
   l.nasce = 0.8
@@ -525,22 +545,35 @@ export function passo(e) {
   for (const z of mortos) abater(e, m, z)
   for (const p of l.herois) if (!p.caido && p.vida <= 0) { p.vida = 0; p.caido = true }
 
-  if (l.herois.every((p) => p.caido)) {
-    l.perdeu = true
-    l.pausa = 3
-    e.quedas++
-    e.fase = Math.max(1, e.fase - 1) // recua, ganha força e tenta de novo
-  } else if (!l.zumbis.length && !l.espera.length) {
-    l.pausa = 1
-    const inedita = e.fase === e.recorde
-    if ((inedita && e.fase % 2 === 0) || sorteador(e, 'item')() < CHANCE_RESGATE) {
-      e.resgates++
-      e.rev++
-      aviso(e, 'resgate', FRENTE_X)
-    }
-    e.fase++
-    e.recorde = Math.max(e.recorde, e.fase)
+  l.resta -= dt
+  if (!l.zumbis.length && !l.espera.length && l.herois.some((p) => !p.caido)) venceu(e)
+  else if (l.resta <= 0 || l.herois.every((p) => p.caido)) perdeu(e)
+}
+
+function perdeu(e) {
+  const l = e.luta
+  l.perdeu = true
+  l.pausa = 3
+  e.quedas++
+  e.fase = Math.max(1, e.fase - 1) // recua, ganha força e tenta de novo
+  if (e.parada) e.parada = e.fase
+  else e.treino = TREINO
+  e.rev++
+}
+
+function venceu(e) {
+  e.luta.pausa = 1
+  const inedita = e.fase === e.recorde
+  if (!inedita) e.busca++
+  if ((inedita && e.fase % 2 === 0) || e.busca >= BUSCA) {
+    if (!inedita) e.busca = 0
+    e.resgates++
+    aviso(e, 'resgate', FRENTE_X)
   }
+  if (inedita) e.recorde++
+  if (e.treino > 0) e.treino--
+  if (!e.parada && !e.treino) e.fase++
+  e.rev++
 }
 
 // Avança o tempo e devolve o que foi ganho.
@@ -557,7 +590,8 @@ export function avancar(e, segundos, andar = (n) => { while (n-- > 0) passo(e) }
 export const serializar = (e) => JSON.stringify({ ...e, luta: undefined })
 export const salvar = (e, agora = Date.now()) => JSON.stringify({ ...e, luta: undefined, t: agora })
 
-// Saves antigos. Fase 1: um sobrevivente só, que abre o grupo e ganha os resgates das fases já vencidas. Fase 2: sem sementes.
+// Saves antigos. Fase 1: um sobrevivente só, que abre o grupo e ganha os resgates das fases já vencidas. Fase 2: sem sementes. v3: sem escolha de fase.
+const converterV3 = (e) => ({ ...e, ...RITMO, v: 4 })
 function converterV1({ heroi, qualidade, notas, nivel, xp, ...resto }) {
   return {
     ...resto, v: 2, prox: 2, equipe: [1], mochila: [], resgates: Math.floor((resto.recorde - 1) / 2), resgatados: 0, descartar: '',
@@ -575,7 +609,7 @@ const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.l
 function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const ids = [...itens, ...e.grupo].map((x) => x.id)
-  return e.v === 3 && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 4 && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= GRUPO_MAX && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -588,6 +622,7 @@ export function restaurar(e) {
   try {
     if (e.v === 1) e = converterV1(e)
     if (e.v === 2) e = { ...e, v: 3, sementes: novasSementes() }
+    if (e.v === 3) e = converterV3(e)
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

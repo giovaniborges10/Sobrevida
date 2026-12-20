@@ -132,6 +132,42 @@ test('toda função passa do começo sozinha', () => {
   }
 })
 
+test('escolher a fase: fica nela, não passa do recorde e volta a avançar', () => {
+  const e = comGrupo(['Selene', 'Luís do TI'])
+  e.grupo.slice(1).forEach((h) => M.escalar(e, h.id))
+  e.melhorias = { ATQ: 60, VID: 60, DEF: 60 }
+  e.recorde = 6
+  assert.equal(M.irPara(e, 7), false)
+  assert.equal(M.irPara(e, 2), true)
+  M.avancar(e, 1200)
+  assert.deepEqual([e.fase, e.recorde], [2, 6])
+  assert.ok(e.resgates >= 1 && e.busca < M.BUSCA) // repetir fases também rende resgate
+  M.irPara(e, 0)
+  assert.equal(e.fase, 6)
+  M.avancar(e, 120)
+  assert.ok(e.recorde > 6)
+})
+
+test('quem cai recua e vence algumas lutas antes de tentar de novo', () => {
+  const e = M.novoJogo('Xande', sementes(1))
+  e.fase = e.recorde = 2
+  M.irPara(e, 0)
+  for (const p of e.luta.herois) p.vida = 0
+  M.passo(e)
+  assert.deepEqual([e.fase, e.treino, e.quedas], [1, M.TREINO, 1])
+  let vitorias = 0
+  for (let i = 0; i < 1e5 && e.fase === 1; i++) { const b = e.busca; M.passo(e); if (e.busca !== b) vitorias++ }
+  assert.equal(vitorias, M.TREINO)
+})
+
+test('luta sem desfecho acaba no limite de tempo', () => {
+  const e = M.novoJogo('Chico Tatuado', sementes(1))
+  for (const p of e.luta.herois) p.a.VID = p.vida = 1e12
+  for (const p of e.luta.herois) p.a.ATQ = 0
+  for (let i = 0; i < (M.LIMITE_LUTA + 1) / M.PASSO; i++) M.passo(e)
+  assert.equal(e.quedas, 1)
+})
+
 test('melhoria cobra sucata, e o nível para no máximo da raridade', () => {
   const e = M.novoJogo('Glênio', sementes(3))
   assert.equal(M.melhorar(e, 'ATQ'), false)
@@ -162,6 +198,14 @@ test('save da Fase 1 é convertido sem perder progresso', () => {
   const h = e.grupo[0]
   assert.deepEqual([h.nome, h.nivel, h.qualidade, e.sucata, e.recorde, e.melhorias.ATQ, e.resgates], ['Nina Gambiarra', 14, 78, 321, 12, 4, 5])
   assert.ok(M.carregar(M.salvar(e)))
+})
+
+test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
+  const e = comGrupo(['Selene'])
+  M.avancar(e, 600)
+  const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
+  const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [4, e.recorde, e.sucata, 0, 0, 0])
 })
 
 test('8 horas fora com equipe cheia são calculadas rápido', () => {

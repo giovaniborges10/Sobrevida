@@ -182,6 +182,6 @@ export function desenhar(c, e, t, dt, fmt) {
   textos = textos.filter((s) => s.vida > 0)
   if (l.perdeu) {
     c.fillStyle = '#0d0f0ecc'; c.fillRect(0, 180, CENA.largura, 96)
-    c.font = `54px ${FONTE}`; c.fillStyle = '#e8705a'; c.fillText('A equipe caiu! Recuando uma fase', CENA.largura / 2, 243)
+    c.font = `54px ${FONTE}`; c.fillStyle = '#e8705a'; c.fillText(e.luta.resta <= 0 ? 'Tempo esgotado! Recuando uma fase' : 'A equipe caiu! Recuando uma fase', CENA.largura / 2, 243)
   }
 }

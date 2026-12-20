@@ -76,7 +76,7 @@ const ABAS = {
   grupo: ['Grupo', () => e.resgates, () => {
     const cheio = e.grupo.length >= M.GRUPO_MAX
     const ordem = [...e.grupo].sort((a, b) => e.equipe.includes(b.id) - e.equipe.includes(a.id) || M.poder(e, b) - M.poder(e, a))
-    return `<div class="linha"><div><h2>Grupo</h2><p class="mut">${e.grupo.length} de ${M.GRUPO_MAX} sobreviventes. Novos aparecem a cada 2 fases inéditas e, às vezes, em fases já vencidas.</p></div>
+    return `<div class="linha"><div><h2>Grupo</h2><p class="mut">${e.grupo.length} de ${M.GRUPO_MAX} sobreviventes. Um novo aparece a cada 2 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}).</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}</div>
       <div class="lista">${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
@@ -99,23 +99,25 @@ const ABAS = {
   }],
 
   mapa: ['Mapa', () => 0, () => {
-    const atual = Math.min(4, Math.floor((e.fase - 1) / 10))
-    return `<h2>Mapa</h2><p class="mut">A equipe avança sozinha e recua uma fase quando cai. Depois da Base Militar, os setores continuam cada vez mais difíceis.</p>
-      <ol class="mapa">${M.ZONAS.map((nome, i) => {
+    const atual = Math.floor((e.fase - 1) / 10)
+    const ultimo = Math.max(5, Math.ceil(e.recorde / 10))
+    const setores = Array.from({ length: 5 }, (_, i) => ultimo - 5 + i) // depois da Base Militar, mostra os 5 mais novos
+    return `<div class="linha"><div><h2>Mapa</h2><p class="mut">${e.parada ? `A equipe fica repetindo a fase ${M.nomeFase(e.parada)}. Se cair, recua uma e continua lá.` : `A equipe avança sozinha. Quando cai, recua uma fase e vence ${M.TREINO} lutas antes de tentar de novo.`} Toque numa fase já alcançada para ficar nela.</p></div>
+      ${e.parada ? botao('ir', 'Voltar a avançar', { f: 0 }, 'class="forte"') : ''}</div>
+      <ol class="mapa">${setores.map((i) => {
         const base = i * 10
         const aberta = e.recorde > base
-        const chefe = e.recorde > base + 10
         const nos = Array.from({ length: 10 }, (_, k) => {
           const f = base + k + 1
           const estado = e.fase === f ? 'aqui' : f < e.recorde ? 'feita' : f === e.recorde ? 'nova' : ''
-          return `<i class="${estado}${k === 9 ? ' chefe' : ''}" ${estado === 'aqui' ? 'aria-label="Equipe aqui"' : ''}>${k + 1}</i>`
+          return botao('ir', k + 1, { f }, `class="${estado}${k === 9 ? ' chefe' : ''}" aria-label="Fase ${M.nomeFase(f)}${estado === 'aqui' ? ', equipe aqui' : ''}" aria-pressed="${e.parada === f}" ${f <= e.recorde ? '' : 'disabled'}`)
         }).join('')
-        return `<li class="${aberta ? '' : 'fechada'}" ${i === atual ? 'aria-current="true"' : ''}><canvas width="200" height="80" data-zona="${i}" aria-hidden="true"></canvas><div><h3>Setor ${i + 1}: ${nome}</h3><p class="mut">${!aberta ? `Abre ao vencer o setor ${M.nomeFase(base)}` : chefe ? 'Blindado vencido' : 'O Blindado espera na fase 10'}</p><div class="nos">${nos}</div></div></li>`
+        return `<li class="${aberta ? '' : 'fechada'}" ${i === atual ? 'aria-current="true"' : ''}><canvas width="200" height="80" data-zona="${Math.min(4, i)}" aria-hidden="true"></canvas><div><h3>Setor ${i + 1}: ${M.zona(base + 1)}</h3><p class="mut">${!aberta ? `Abre ao vencer o setor ${M.nomeFase(base)}` : e.recorde > base + 10 ? 'Blindado vencido' : 'O Blindado espera na fase 10'}</p><div class="nos">${nos}</div></div></li>`
       }).join('')}</ol>`
   }],
 
-  melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira.</p>
-      <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>+6% de ${ROTULOS[k].toLowerCase()}, nível ${e.melhorias[k]}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
+  melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira. Cada nível dá mais 4% sobre o anterior.</p>
+      <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>Nível ${e.melhorias[k]}: +${fmt((I.pot(M.GANHO_MELHORIA, e.melhorias[k]) - 1) * 100)}% de ${ROTULOS[k].toLowerCase()}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
       <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
       <div class="acoes">${conta ? '' : botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
 }
@@ -148,6 +150,7 @@ const ACOES = {
     if (it && (rar(it).i < 4 || (await perguntar(`Desmontar ${it.nome}?`, `É um item ${rar(it).name} e não dá para desfazer.`, 'Desmontar')))) recado(`+${fmt(agir('desmontar', [it.id]))} de sucata`)
   },
   limpar: () => recado(`+${fmt(agir('desmontar', e.mochila.filter((it) => rar(it).i <= 1 && (!filtro || I.CATALOGO.get(it.nome).categoria === filtro)).map((it) => it.id)))} de sucata`),
+  ir: ({ f }) => { agir('irPara', Number(f)) },
   melhorar: ({ m }) => agir('melhorar', m),
   equipar: ({ s, id }) => { agir('equipar', escolhido, s, Number(id)); $('caixa').close() },
   desequipar: ({ s }) => { agir('desequipar', escolhido, s); $('caixa').close() },
@@ -257,8 +260,8 @@ function painel(ja) {
 function aoVivo() {
   const l = e.luta
   texto('fase', 'Setor ' + M.nomeFase(e.fase))
-  texto('zona', M.zona(e.fase))
-  texto('resto', `${l.espera.length + l.zumbis.length} de ${l.total} zumbis`)
+  texto('zona', e.parada ? 'Repetindo esta fase' : e.treino ? `Treinando: ${e.treino} para tentar de novo` : M.zona(e.fase))
+  texto('resto', `${l.espera.length + l.zumbis.length} de ${l.total} zumbis, ${Math.max(0, Math.ceil(l.resta))} s`)
   texto('recorde', 'Recorde ' + M.nomeFase(e.recorde))
   texto('sucata', fmt(e.sucata))
   const trilha = Array.from({ length: 10 }, (_, i) => (i < (e.fase - 1) % 10 ? 'f' : i === (e.fase - 1) % 10 ? 'a' : '')).join()
