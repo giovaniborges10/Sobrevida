@@ -1,6 +1,7 @@
 // Regras do servidor, sem banco nem rede. A função supabase/functions/jogo chama isto com a hora do servidor.
 import * as M from './motor.js'
 import * as P from './partida.js'
+import { RARIDADES } from './itens.js'
 
 const MS = M.PASSO * 1000
 const FOLGA = 5000 // diferença tolerada entre os relógios
@@ -9,7 +10,26 @@ const abrir = (linha, agora) => ({
   status: 200, linha,
   corpo: { rev: linha.rev, estado: linha.estado, acoes: linha.acoes, passos: linha.passos, fora: Math.max(0, (agora - linha.marco_em - linha.passos * MS) / 1000) },
 })
-const nova = (e, antiga, agora) => abrir({ rev: (antiga?.rev ?? 0) + 1, estado: M.serializar(e), acoes: [], passos: 0, marco_em: agora }, agora)
+const nova = (e, antiga, agora, importada) => ({ ...abrir({ rev: (antiga?.rev ?? 0) + 1, estado: M.serializar(e), acoes: [], passos: 0, marco_em: agora }, agora), pontos: pontos(e), importada })
+
+// Quem joga sem conta e depois cria uma leva a partida junto. Se ela ainda é do começo do jogo, entra no ranking:
+// uma partida editada no navegador ganharia no máximo os primeiros minutos. Depois disso, o servidor não tem como conferir.
+export const importacaoLimpa = (e) => e.recorde <= 10 && Object.values(e.melhorias).every((n) => n <= 30) &&
+  e.grupo.every((h) => h.nivel <= 20 && RARIDADES.get(h.raridade).i <= RARIDADES.get('raro').i)
+
+// O que o ranking ordena. Poder: soma da equipe.
+export const pontos = (e) => ({ recorde: e.recorde, poder: Math.round(M.membros(e).reduce((s, h) => s + M.poder(e, h), 0)) })
+
+// Apelido público: 3 a 16 letras, números, espaço, ponto, hífen ou sublinhado, começando por letra ou número.
+const PROIBIDOS = ['admin', 'moderador', 'suporte', 'sobrevida', 'anthropic', 'claude', 'porra', 'caralho', 'buceta', 'puta', 'viado', 'merda', 'cuzao', 'fdp', 'nazi', 'hitler']
+const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+export function apelidoValido(texto) {
+  if (typeof texto !== 'string') return null
+  const s = texto.normalize('NFC').trim().replace(/\s+/g, ' ')
+  if (s.length < 3 || s.length > 16 || !/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(s)) return null
+  const limpo = semAcento(s).replace(/[^a-z0-9]/g, '')
+  return PROIBIDOS.some((p) => limpo.includes(p)) ? null : s
+}
 
 // linha: o que está no banco, ou null. Devolve { status, corpo } e, quando algo muda, a nova linha.
 export function atender(p, linha, agora) {
@@ -17,11 +37,11 @@ export function atender(p, linha, agora) {
 
   if (p.op === 'novo' || p.op === 'importar') {
     if (linha && p.substituir !== true) return erro(409, 'existe')
-    if (p.op === 'novo') return M.INICIAIS.some((s) => s.name === p.inicial) ? nova(M.novoJogo(p.inicial), linha, agora) : erro(400, 'inicial')
+    if (p.op === 'novo') return M.INICIAIS.some((s) => s.name === p.inicial) ? nova(M.novoJogo(p.inicial), linha, agora, false) : erro(400, 'inicial')
     const e = M.restaurar(p.estado)
     if (!e) return erro(400, 'save')
     e.sementes = M.novasSementes()
-    return nova(e, linha, agora)
+    return nova(e, linha, agora, !importacaoLimpa(e))
   }
 
   if (!linha) return p.op === 'abrir' ? { status: 200, corpo: { vazio: true } } : erro(404, 'vazio')
@@ -42,6 +62,7 @@ export function atender(p, linha, agora) {
   return {
     status: 200,
     corpo: { rev, marco: s.marco.passos, resumo: P.resumo(s.marco.estado) },
+    pontos: pontos(s.e),
     linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS },
   }
 }

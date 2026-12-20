@@ -1,11 +1,32 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
 
 const chaves = Deno.env.get('SUPABASE_SECRET_KEYS')
 const banco = createClient(Deno.env.get('SUPABASE_URL')!, chaves ? JSON.parse(chaves).default : Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
+
+const DIA = 24 * 3600 * 1000
+// Apelido e ranking. Devolve [status, corpo].
+async function social(pedido: { op: string, apelido?: unknown, tipo?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const perfil = await banco.from('perfis').select('apelido, mudou_em').eq('user_id', user_id).maybeSingle()
+  if (perfil.error) throw perfil.error
+  if (pedido.op === 'perfil') return [200, { apelido: perfil.data?.apelido ?? null }]
+  if (pedido.op === 'ranking') {
+    const { data, error } = await banco.rpc('ranking', { tipo: pedido.tipo === 'poder' ? 'poder' : 'recorde', eu: user_id })
+    if (error) throw error
+    const save = await banco.from('saves').select('importada').eq('user_id', user_id).maybeSingle()
+    return [200, { linhas: data, apelido: perfil.data?.apelido ?? null, importada: save.data?.importada ?? false }]
+  }
+  const apelido = apelidoValido(pedido.apelido)
+  if (!apelido) return [400, { erro: 'apelido' }]
+  if (perfil.data && perfil.data.apelido !== apelido && Date.now() - Date.parse(perfil.data.mudou_em) < DIA) return [429, { erro: 'cedo' }]
+  const { error } = await banco.from('perfis').upsert({ user_id, apelido, mudou_em: new Date().toISOString() })
+  if (error?.code === '23505') return [409, { erro: 'em_uso' }]
+  if (error) throw error
+  return [200, { apelido }]
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
@@ -20,13 +41,16 @@ Deno.serve(async (req) => {
     try { pedido = JSON.parse(texto) } catch { return responder(400, { erro: 'pedido' }) }
 
     const user_id = data.user.id
-    const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em').eq('user_id', user_id).maybeSingle()
+    if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
+    const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }
 
-    const { status, corpo, linha } = atender(pedido, antiga, Date.now())
+    const { status, corpo, linha, pontos, importada } = atender(pedido, antiga, Date.now())
     if (linha) {
-      const nova = { ...linha, marco_em: new Date(linha.marco_em).toISOString() }
+      const nova: Record<string, unknown> = { ...linha, marco_em: new Date(linha.marco_em).toISOString() }
+      if (pontos) Object.assign(nova, pontos, !antiga || pontos.recorde > antiga.recorde ? { recorde_em: new Date().toISOString() } : {})
+      if (importada !== undefined) nova.importada = importada
       // Só grava se ninguém gravou desde a leitura.
       const { data: gravou, error } = antiga
         ? await banco.from('saves').update(nova).eq('user_id', user_id).eq('rev', antiga.rev).select('rev')

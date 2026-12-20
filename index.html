@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
 <body>
-<header><strong class="marca">Sobrevida</strong><span id="situacao" role="status"></span><button type="button" id="abrirconta">Entrar ou criar conta</button></header>
+<header><strong class="marca">Sobrevida</strong><span id="situacao" role="status"></span><button type="button" id="abrirranking">Ranking</button><button type="button" id="abrirconta">Entrar ou criar conta</button></header>
 <p id="carregando">Carregando a partida…</p>
 
 <main id="escolha" hidden>
@@ -60,6 +60,7 @@
   <div id="logado" hidden><h2>Sua conta</h2><p>Você entrou como <b id="email"></b>. A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button></div></div>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
+<dialog id="ranking" aria-labelledby="rankingt"><h2 id="rankingt">Ranking</h2><div id="rankingc"></div><form method="dialog"><button>Fechar</button></form></dialog>
 <dialog id="caixa"><div id="caixac"></div><form method="dialog"><button>Fechar</button></form></dialog>
 <script type="module" src="/src/main.js"></script>
 </body>

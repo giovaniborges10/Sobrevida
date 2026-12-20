@@ -430,7 +430,7 @@ function telas(qual) {
 function parar(tela = 'carregando') {
   partida = e = null
   if (conta) conta.enviar = null
-  for (const id of ['caixa', 'pergunta', 'volta', 'conta']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
+  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
   texto('situacao', '')
   telas(tela)
 }
@@ -640,6 +640,52 @@ formulario('novasenha', async (f) => {
   recado('Senha trocada')
 })
 $('abrirconta').onclick = () => abrirConta()
+
+// ---------- Ranking ----------
+
+const ERRO_APELIDO = { 400: 'Use de 3 a 16 letras ou números. Pode ter espaço, ponto, hífen e sublinhado, sem palavrões.', 409: 'Esse apelido já tem dono. Tente outro.', 429: 'Dá para mudar o apelido uma vez por dia.', 0: 'Sem conexão com o servidor. Tente de novo.' }
+let tipoRanking = 'recorde'
+const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+function formApelido(atual, erro = '') {
+  return `<form id="apelidof" class="apelido"><label>${atual ? 'Mudar apelido' : 'Escolha um apelido para aparecer no ranking. Ele fica visível para todos.'}<input name="apelido" maxlength="16" minlength="3" required value="${esc(atual ?? '')}" autocomplete="nickname"></label>
+    <button class="forte">${atual ? 'Mudar' : 'Salvar apelido'}</button><p class="erro" role="alert">${erro}</p></form>`
+}
+async function abrirRanking(tipo = tipoRanking) {
+  tipoRanking = tipo
+  const c = $('rankingc')
+  if (!$('ranking').open) $('ranking').showModal()
+  if (!conta) {
+    c.innerHTML = '<p>O ranking é de quem joga com conta, porque o servidor confere cada partida. Entre ou crie uma conta para aparecer nele.</p><div class="acoes"><button type="button" class="forte" id="rankingentrar">Entrar ou criar conta</button></div>'
+    $('rankingentrar').onclick = () => { $('ranking').close(); abrirConta() }
+    return
+  }
+  c.innerHTML = '<p class="mut">Carregando…</p>'
+  const r = await pedir({ op: 'ranking', tipo })
+  if (r.status !== 200) { c.innerHTML = `<p class="erro">${r.status ? 'O servidor não respondeu. Tente de novo mais tarde.' : ERRO_APELIDO[0]}</p>`; return }
+  let antes = 0
+  const linhas = r.linhas.map((l) => {
+    const pulo = l.posicao > antes + 1 ? '<li class="pulo" aria-hidden="true">…</li>' : ''
+    antes = l.posicao
+    return `${pulo}<li class="${l.meu ? 'meu' : ''}"><b>${l.posicao}º</b><span>${esc(l.apelido)}</span><span>Setor ${M.nomeFase(l.recorde)}</span><span>${fmt(l.poder)} de poder</span></li>`
+  }).join('')
+  c.innerHTML = `<div class="filtros">${['recorde', 'poder'].map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${t === 'recorde' ? 'Recorde' : 'Poder da equipe'}</button>`).join('')}</div>
+    ${r.importada ? '<p class="mut">Sua partida já estava avançada quando veio do navegador para a conta. O servidor não viu como ela foi jogada, então ela fica fora das posições.</p>' : ''}
+    ${r.apelido ? '' : formApelido(null)}
+    ${linhas ? `<ol class="placar">${linhas}</ol>` : '<p class="mut">Ninguém no ranking ainda. Escolha um apelido e seja o primeiro.</p>'}
+    <p class="mut">Atualiza sempre que a partida é salva na nuvem. Desempate: quem chegou primeiro.</p>
+    ${r.apelido ? `<details><summary>Seu apelido: ${esc(r.apelido)}</summary>${formApelido(r.apelido)}</details>` : ''}`
+  for (const b of c.querySelectorAll('[data-tipo]')) b.onclick = () => abrirRanking(b.dataset.tipo)
+  $('apelidof').onsubmit = async (ev) => {
+    ev.preventDefault()
+    const f = ev.currentTarget
+    f.querySelector('button').disabled = true
+    const s = await pedir({ op: 'apelido', apelido: f.apelido.value })
+    if (s.status === 200) return abrirRanking()
+    f.querySelector('button').disabled = false
+    f.querySelector('.erro').textContent = ERRO_APELIDO[s.status] ?? 'O servidor não respondeu. Tente de novo mais tarde.'
+  }
+}
+$('abrirranking').onclick = () => abrirRanking()
 $('sair').onclick = async () => {
   $('sair').disabled = true
   await sincronizar()
