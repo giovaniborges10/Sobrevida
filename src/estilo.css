@@ -152,3 +152,5 @@ dialog{border-width:10px;border-image-width:10px;padding:14px}#caixa .cartao{pad
 button small{display:block;font-size:15px;opacity:.85}
 .acoes .livre{opacity:.85}
 @media (max-width:440px){#abas button{font-size:14px;min-width:0}#abas button span{overflow:hidden;text-overflow:clip;white-space:nowrap;max-width:100%}#abas .icone{width:32px;height:32px}}
+.defesa{background:var(--fundo2);clip-path:var(--pix);padding:10px 14px;margin:12px 0;box-shadow:inset 5px 0 #48524c}.defesa.risco{box-shadow:inset 5px 0 #b8392f}.defesa.segura{box-shadow:inset 5px 0 #9cc46a}.defesa h3{margin:0}.defesa .barra{margin:8px 0}.defesa.risco .barra i{background:#b8392f}
+.defesa p,.abrigo-moral{white-space:normal}

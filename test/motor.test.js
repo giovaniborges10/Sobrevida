@@ -207,7 +207,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   M.avancar(e, 600)
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [6, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [7, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -379,13 +379,37 @@ test('abrigo: pesquisa custa recursos e vale na luta; save recusa abrigo estraga
   assert.ok(Math.abs(M.atributos(e, e.grupo[0]).ATQ / atq - 1.02) < 1e-9)
   const bom = JSON.parse(M.salvar(e, 1000))
   assert.ok(M.carregar(JSON.stringify(bom), 1000))
-  for (const estraga of [(a) => { a.nv.Horta = 50 }, (a) => { a.nv.Muros = 1 }, (a) => { a.rec.comida = -1 }, (a) => { a.trab.Horta = 1 }, (a) => { a.pesq.armas = 99 }, (a) => { a.obras = [{ nome: 'Horta', resta: 1e9 }] }, (a) => { a.obras = Array(4).fill({ nome: 'Horta', resta: 1 }) }, (a) => { a.nv[A.CENTRAL] = 1; a.obras = [{ nome: 'Horta', resta: 1 }, { nome: 'Horta', resta: 1 }] }]) {
+  for (const estraga of [(a) => { a.nv.Horta = 50 }, (a) => { a.nv['Rádio'] = 1 }, (a) => { a.rec.comida = -1 }, (a) => { a.trab.Horta = 1 }, (a) => { a.pesq.armas = 99 }, (a) => { a.obras = [{ nome: 'Horta', resta: 1e9 }] }, (a) => { a.obras = Array(4).fill({ nome: 'Horta', resta: 1 }) }, (a) => { a.nv[A.CENTRAL] = 1; a.obras = [{ nome: 'Horta', resta: 1 }, { nome: 'Horta', resta: 1 }] }]) {
     const ruim = structuredClone(bom)
     estraga(ruim.abrigo)
     assert.equal(M.carregar(JSON.stringify(ruim), 1000), null)
   }
   const { abrigo, ...v5 } = bom
   assert.deepEqual(M.carregar(JSON.stringify({ ...v5, v: 5 }), 1000).estado.abrigo, A.novoAbrigo())
+})
+
+test('hordas: começam com a Central 2, defesa vence e dá sucata, derrota leva parte do estoque', () => {
+  const e = comAbrigo(['Chico Tatuado'])
+  const chico = e.grupo.find((h) => h.nome === 'Chico Tatuado')
+  chico.qualidade = 90
+  segundos(e, 60)
+  assert.equal(e.abrigo.horda, A.HORDA) // Central 1: nada
+  e.abrigo.nv[A.CENTRAL] = 2
+  e.abrigo.rec.comida = 1000
+  const p = M.previsaoHorda(e)
+  assert.deepEqual([p.vitoria, Math.abs(p.leva - A.PERDA_MAX * (1 - A.protegido(e.abrigo))) < 1e-9], [false, true])
+  e.abrigo.horda = 2
+  segundos(e, 2.5)
+  assert.ok(Math.abs(e.abrigo.rec.comida - 1000 * (1 - p.leva)) < 1)
+  assert.deepEqual([e.abrigo.ultima.vitoria, e.abrigo.horda > A.HORDA - 5], [false, true])
+  e.abrigo.nv.Muros = 1
+  assert.ok(!M.previsaoHorda(e).vitoria) // sem ninguém nos Muros ainda não basta
+  M.trabalhar(e, 'Muros', chico.id) // Muralha rende o dobro
+  assert.ok(M.previsaoHorda(e).vitoria)
+  const s = e.sucata
+  const r = M.avancar(e, A.HORDA)
+  assert.equal(r.hordas, 1)
+  assert.ok(e.abrigo.ultima.vitoria && e.sucata - s >= M.premioHorda(e))
 })
 
 test('8 horas fora com equipe cheia são calculadas rápido', () => {
