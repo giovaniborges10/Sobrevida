@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "vite --open",
+    "start": "vite --open --port 5199",
     "build": "vite build",
     "test": "node --test"
   },
