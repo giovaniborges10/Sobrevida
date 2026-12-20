@@ -37,7 +37,9 @@ Para testar a nuvem neste computador, com o Docker aberto: `npx supabase start` 
 - [src/servidor.js](src/servidor.js): regras do servidor, sem banco nem rede
 - [src/nuvem.js](src/nuvem.js): login e envio da partida
 - [supabase/](supabase/): tabela `saves` e função `jogo`
-- [src/cena.js](src/cena.js): desenho da batalha
+- [src/pixel.js](src/pixel.js): sobreviventes, retratos, zumbis, ícones e molduras, tudo desenhado por código
+- [src/cenario.js](src/cenario.js): cenário de cada zona
+- [src/cena.js](src/cena.js): batalha, luz, chuva e efeitos
 - [src/main.js](src/main.js): menus e ciclo do jogo
 - [docs/conversa.md](docs/conversa.md): conversa original em que o jogo foi criado
 - [docs/wiki-v0.4.html](docs/wiki-v0.4.html): cópia da Wiki v0.4

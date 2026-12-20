@@ -6,28 +6,35 @@
 <title>SOBREVIDA</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='%237f9a6c' d='M1 1h6v6H1z'/><path fill='%23ef5a3c' d='M2 3h1v1H2zM5 3h1v1H5z'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Silkscreen&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jersey+15&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
 <body>
-<header><span id="situacao" role="status"></span><button type="button" id="abrirconta">Entrar ou criar conta</button></header>
+<header><strong class="marca">Sobrevida</strong><span id="situacao" role="status"></span><button type="button" id="abrirconta">Entrar ou criar conta</button></header>
 <p id="carregando">Carregando a partida…</p>
 
 <main id="escolha" hidden>
-  <h1>SOBRE<span>VIDA</span></h1>
-  <p>A cidade caiu. Escolha quem vai sair primeiro. A Qualidade de cada um é sorteada na hora.</p>
+  <h1>Quem sai primeiro?</h1>
+  <p>A cidade caiu e alguém precisa buscar comida. A Qualidade de cada um é sorteada na hora da escolha.</p>
   <div id="lista"></div>
 </main>
 
 <main id="jogo" hidden>
+  <nav id="abas" aria-label="Menus do jogo"></nav>
   <section class="cena">
-    <canvas id="tela" width="720" height="360" role="img" aria-label="Batalha automática entre sua equipe e os zumbis"></canvas>
-    <div class="fase"><strong id="fase"></strong><span id="zona"></span></div>
+    <canvas id="tela" role="img" aria-label="Batalha automática entre sua equipe e os zumbis"></canvas>
+    <div class="fase"><strong id="fase"></strong><span id="zona"></span><span id="trilha" aria-hidden="true"></span></div>
     <div class="resto"><span id="resto"></span><span id="recorde"></span></div>
   </section>
 
-  <div class="recursos"><span class="sucata"><b id="sucata"></b> sucata</span><span>Poder da equipe <b id="poder"></b></span></div>
-  <nav id="abas" aria-label="Menus do jogo"></nav>
+  <section class="esquadrao" aria-label="Equipe">
+    <div class="recursos">
+      <span class="recurso poder"><canvas width="24" height="24" data-icone="poder" aria-hidden="true"></canvas>Poder <b id="poder"></b></span>
+      <span class="recurso sucata"><canvas width="24" height="24" data-icone="sucata" aria-hidden="true"></canvas>Sucata <b id="sucata"></b></span>
+      <button type="button" class="forte" data-a="melhores" data-k="melhores">Equipar os melhores itens</button>
+    </div>
+    <div id="time"></div>
+  </section>
   <section id="painel"></section>
   <p id="recado" role="status"></p>
 </main>

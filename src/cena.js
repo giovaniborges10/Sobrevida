@@ -1,178 +1,187 @@
-// Desenho da batalha em pixel art, feito só com retângulos (P = tamanho do "pixel").
-import { CATALOGO, RARIDADES, TIPOS } from './itens.js'
-import { funcao } from './motor.js'
+// Batalha: cenário, personagens e luz em 400x160 pixels, ampliados 3x. Textos e barras entram por cima, nítidos.
+import { RARIDADES } from './itens.js'
+import { tela, pincel, desenharHeroi, desenharZumbi, corDoZumbi } from './pixel.js'
+import { cenario, luzDaZona, LARG, ALT, CHAO } from './cenario.js'
 
-const P = 5
-const CHAO = 300
-// pele, cabelo, roupa
-const VISUAL = {
-  'Chico Tatuado': ['#d8b48a', '#2a1a14', '#2b2b33'], 'Dona Carol': ['#e0b890', '#b9b2aa', '#6f7f5a'], Treinador: ['#8a5a3a', '#1a100c', '#5a4a8a'], 'Cris Ruivo': ['#d8b48a', '#8c4a24', '#2f5a3a'], 'Sang-ho': ['#e0b890', '#1a100c', '#8a8f96'],
-  Selene: ['#8a5a3a', '#1a100c', '#d9d2c4'], 'Seu Ercílio': ['#e0b890', '#e4e0d8', '#8a7a5a'], 'Dr. Roberto Nevile': ['#8a5a3a', '#1a100c', '#e8e4da'], Elis: ['#e0b890', '#8c4a24', '#7a3a4a'],
-  'Luís do TI': ['#8a5a3a', '#1a100c', '#d8d4cc'], Zoé: ['#e0b890', '#3a1e16', '#b8404a'], 'Jéssica Valentim': ['#e0b890', '#3a1e16', '#3f78a8'], Tocantins: ['#d8b48a', '#c9a06a', '#a8752a'],
-  Xande: ['#d8b48a', '#a86a35', '#8c2f24'], Micaela: ['#7a4c30', '#1a100c', '#6a5a3a'], Cinza: ['#d8b48a', '#1a100c', '#3f5f9a'], Diácono: ['#d8b48a', '#3a2a1a', '#4a4038'], Erre: ['#a9b89a', '#2a1a14', '#8c2f24'],
-  'Nina Gambiarra': ['#c9956b', '#5a2340', '#4a5aa0'], 'Elinho Mecânico': ['#e0b890', '#8c5a24', '#d9c23a'], 'Dr. Gerson Freire': ['#d8b48a', '#5a3018', '#d8741f'],
-  Glênio: ['#e0b890', '#1a100c', '#5f7d32'], 'Franco Oeste': ['#d8b48a', '#1a100c', '#7a5a34'], 'Caio Grua': ['#d8b48a', '#3a2a1a', '#3a6a7a'], 'Dario Dias': ['#d8b48a', '#4a3020', '#3f4a34'],
-}
-const FORMA_INICIAL = { muralha: 'escudo', medico: 'pistola', atirador: 'pistola', retalhador: 'taco', engenheiro: 'pistola', batedor: 'faca' }
-const ZUMBI = {
-  errante: { pele: '#7f9a6c', roupa: '#4a5646', l: 6, a: 7 },
-  corredor: { pele: '#a3b36a', roupa: '#70402f', l: 5, a: 7 },
-  inchado: { pele: '#9a8f5a', roupa: '#5f5532', l: 10, a: 9 },
-  blindado: { pele: '#7f9a6c', roupa: '#39485a', l: 11, a: 12 },
-}
+const K = 3
+export const CENA = { largura: LARG * K, altura: ALT * K }
+const X = (x) => Math.round((x + 50) / 2) // posição do motor -> pixel do cenário
+const FONTE = '"Jersey 15", Silkscreen, monospace'
+const calmo = matchMedia('(prefers-reduced-motion: reduce)')
 
-// Desenha um sobrevivente do grupo com a arma que ele está usando.
-export function heroi(c, x, chao, h, t = 0, golpe = 0, caido = false) {
-  const [pele, cabelo, roupa] = VISUAL[h.nome]
-  const f = funcao(h)
-  const q = (cor, a, b, l, a2) => { c.fillStyle = cor; c.fillRect(x + a * P, chao + b * P, l * P, a2 * P) }
-  if (caido) {
-    q(roupa, -4, -3, 6, 3); q(pele, 2, -4, 4, 4); q(cabelo, 5, -4, 1, 4); q('#0b0606', -7, -2, 3, 2)
-    return
-  }
-  const r = Math.sin(t * 3 + h.id) > 0 ? 0 : 1
-  q('#0b0606', -3, -5, 2, 5); q('#0b0606', 1, -5, 2, 5)
-  q(roupa, -3, -12 + r, 6, 7)
-  q(pele, -2, -17 + r, 5, 5); q(cabelo, -3, -18 + r, 6, 2); q(cabelo, -3, -17 + r, 1, 3); q('#140c0a', 1, -15 + r, 1, 1)
-  if (f === 'medico') { q('#e5482f', -1, -11 + r, 1, 3); q('#e5482f', -2, -10 + r, 3, 1) }
-  if (f === 'engenheiro') q('#e6b23a', -3, -19 + r, 7, 2)
-  if (f === 'batedor') q('#c0392b', -3, -18 + r, 7, 1)
-  const g = golpe > 0
-  q(pele, 2, -11 + r, g ? 5 : 4, 2)
-  arma(q, h.equip.arma ? TIPOS[CATALOGO.get(h.equip.arma.nome).tipo].forma : FORMA_INICIAL[f], r, g)
-}
+const [baixo, b] = tela(LARG, ALT)
+const { r } = pincel(b)
+const [escuro, l2] = tela(LARG, ALT)
 
-function arma(q, forma, r, g) {
-  const k = g ? 1 : 0 // recuo do tiro
-  if (forma === 'escudo') { q('#8fa3a0', 5 + k, -16 + r, 3, 13); q('#5d706d', 6 + k, -14 + r, 1, 4) }
-  if (forma === 'taco') g ? q('#c9a06a', 6, -11 + r, 8, 2) : q('#c9a06a', 6, -20 + r, 2, 10)
-  if (forma === 'marreta') { if (g) { q('#8a6238', 6, -10 + r, 7, 1); q('#8fa3a0', 12, -13 + r, 3, 6) } else { q('#8a6238', 6, -19 + r, 1, 10); q('#8fa3a0', 4, -21 + r, 6, 3) } }
-  if (forma === 'faca') g ? q('#cfd6da', 6, -11 + r, 6, 1) : q('#cfd6da', 6, -16 + r, 1, 6)
-  if (forma === 'espada') g ? q('#e4ecef', 6, -11 + r, 11, 1) : q('#e4ecef', 6, -22 + r, 1, 12)
-  if (forma === 'haste') { q('#8a6238', 2 + k * 5, -10 + r, 12, 1); q('#cfd6da', 14 + k * 5, -11 + r, 3, 3) }
-  if (forma === 'serra') { q('#d8741f', 5, -12 + r, 4, 4); q('#cfd6da', 9, -11 + r, 8, 2) }
-  if (forma === 'pistola') { q('#5d666e', 6 - k, -12 + r, 4, 2); q('#3a3f45', 6 - k, -10 + r, 1, 2) }
-  if (forma === 'fuzil') { q('#5d666e', 3 - k, -12 + r, 10, 2); q('#6a4a2a', 2 - k, -11 + r, 3, 2) }
-  if (forma === 'arco') { q('#8a6238', 7, -16 + r, 1, 11); q('#8a6238', 6, -17 + r, 1, 2); q('#8a6238', 6, -6 + r, 1, 2); q('#efe6d8', 3, -11 + r, g ? 2 : 6, 1) }
-  if (forma === 'chama') { q('#8c2f24', 4, -12 + r, 6, 3); if (g) { q('#ff8a1f', 10, -13 + r, 8, 5); q('#ffd27a', 10, -12 + r, 5, 3) } }
-}
-
-function zumbi(c, z, t) {
-  const s = ZUMBI[z.tipo]
-  const passo = Math.sin(t * (z.vel / 14) + z.max) > 0 ? 1 : 0
-  const e = s.l / 2
-  const q = (cor, a, b, l, h) => { c.fillStyle = cor; c.fillRect(z.x + a * P, CHAO + b * P, l * P, h * P) }
-  q('#0b0606', -e, -5 + passo, 2, 5 - passo); q('#0b0606', e - 2, -4 - passo, 2, 4 + passo)
-  q(s.roupa, -e, -5 - s.a, s.l, s.a)
-  q(s.pele, -2, -10 - s.a, 5, 5); q('#e5482f', -1, -8 - s.a, 1, 1)
-  q(s.pele, -e - 4, -4 - s.a + passo, 4, 2); q(s.pele, -e - 3, -1 - s.a, 3, 2)
-  if (z.tipo === 'blindado') { q('#222d3a', -3, -11 - s.a, 7, 3); q('#8fa3b5', -3, -3 - s.a, 6, 3) }
-  if (z.tipo === 'inchado') q('#c8b85e', -2, -8, 3, 3)
-  if (z.atordoado > 0) { q('#ffd27a', -3, -13 - s.a, 1, 1); q('#ffd27a', 0, -14 - s.a, 1, 1); q('#ffd27a', 3, -13 - s.a, 1, 1) }
-  if (z.vida < z.max) {
-    q('#0b0606', -4, -16 - s.a, 8, 1); q('#e5482f', -4, -16 - s.a, (8 * Math.max(0, z.vida)) / z.max, 1)
-  }
-}
-
-const CEUS = [['#1a0e10', '#8a3a22'], ['#140f1c', '#7a3350'], ['#0d1518', '#2f6a5e'], ['#0c1220', '#3a5580'], ['#17100a', '#8a6a22']]
-let fundo, fundoZona
-function cenario(zona) {
-  if (fundoZona === zona) return fundo
-  fundoZona = zona
-  fundo = Object.assign(document.createElement('canvas'), { width: 720, height: 360 })
-  const c = fundo.getContext('2d')
-  let s = 77 + zona * 991
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647
-  const g = c.createLinearGradient(0, 0, 0, CHAO)
-  g.addColorStop(0, CEUS[zona][0]); g.addColorStop(1, CEUS[zona][1])
-  c.fillStyle = g; c.fillRect(0, 0, 720, 360)
-  c.fillStyle = '#f1dcb4'; c.beginPath(); c.arc(335, 70, 30, 0, 7); c.fill()
-  for (const [cor, alt, janela] of [['#2b1513', 170, '#7a3a24'], ['#170c0c', 110, '#e8a648']]) {
-    for (let x = -10; x < 720;) {
-      const l = 48 + Math.floor(r() * 16) * P
-      const a = alt * (0.45 + r() * 0.65)
-      c.fillStyle = cor; c.fillRect(x, CHAO - a, l, a)
-      for (let i = 0; i < 4; i++) c.fillRect(x + Math.floor((r() * l) / 12) * 12, CHAO - a - 8, 12, 10)
-      c.fillStyle = janela
-      for (let jx = x + 10; jx < x + l - 12; jx += 18) for (let jy = CHAO - a + 14; jy < CHAO - 16; jy += 22) if (r() < 0.22) c.fillRect(jx, jy, 8, 10)
-      x += l + Math.floor(r() * 4) * 8
-    }
-  }
-  c.fillStyle = '#120909'; c.fillRect(0, CHAO, 720, 60)
-  c.fillStyle = '#3a2016'; for (let x = 8; x < 720; x += 44) c.fillRect(x, CHAO + 34, 22, 4)
-  return fundo
+const [nevoa, nv] = tela(LARG, ALT)
+for (let y = 0; y < ALT; y++) for (let x = LARG - 90; x < LARG; x++) {
+  const a = ((x - LARG + 90) / 90) ** 2 * 0.42 * Math.min(1, y / 70)
+  const passo = Math.floor(a * 14 + ((x + y) % 2) * 0.5) / 14
+  if (passo) { nv.fillStyle = `rgba(150,166,158,${passo})`; nv.fillRect(x, y, 1, 1) }
 }
 
 const TEMPO_GOLPE = 0.18
 let textos = []
 let pedacos = []
+let manchas = []
 let golpes = new Map() // id do sobrevivente -> { resta, alvo }
+let feridos = new Map() // quem acabou de apanhar
+let jeito = new WeakMap() // zumbi -> aparência sorteada
+let lutaAntes = null
+const gotas = Array.from({ length: 90 }, () => ({ x: Math.random() * (LARG + 60), y: Math.random() * ALT, v: 230 + Math.random() * 120 }))
 
-const escrever = (x, y, s, cor, g, vida) => textos.push({ x, y, s, cor, g, vida })
+const escrever = (x, y, s, cor, g, vida) => textos.push({ x: x * K, y: y * K, s, cor, g, vida })
 
 function lerEventos(e, fmt) {
   const l = e.luta
   for (const v of e.eventos.splice(0)) {
-    if (v.tipo === 'dano' && (v.critico || textos.length < 14)) escrever(v.x - 14 + Math.random() * 28, CHAO - 100, fmt(v.valor), v.critico ? '#ffd27a' : '#efe6d8', v.critico ? 24 : 16, 0.7)
-    if (v.tipo === 'ferido' && textos.length < 18) escrever(v.x, CHAO - 104, '-' + fmt(v.valor), '#ff7a5c', 16, 0.6)
-    if (v.tipo === 'cura') escrever(v.x, CHAO - 112, '+' + fmt(v.valor), '#8fd67a', 18, 0.9)
-    if (v.tipo === 'nivel') escrever(v.x, CHAO - 130, 'Nv ' + v.nivel, '#e6cc80', 17, 1.4)
-    if (v.tipo === 'habilidade') escrever(v.x, CHAO - 150 - (v.id % 3) * 18, v.nome, '#9fd6cf', 17, 1.1)
-    if (v.tipo === 'item') escrever(Math.min(v.x, 600), CHAO - 170, v.nome, RARIDADES.get(v.raridade).color, 20, 2)
-    if (v.tipo === 'resgate') escrever(360, 150, 'Sobrevivente encontrado!', '#e6cc80', 30, 2.4)
-    if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: v.x })
-    if (v.tipo === 'torreta') { const x = l.frente + 64; pedacos.push({ x, y: CHAO - 32, vx: 600, vy: 0, cor: '#ffd27a', vida: Math.max(0.02, (v.x - x) / 600) }) }
-    if (v.tipo === 'abate') for (let i = 0; i < 9; i++) pedacos.push({ x: v.x, y: CHAO - 34, vx: (Math.random() - 0.3) * 180, vy: -Math.random() * 180, cor: i % 3 ? ZUMBI[v.zumbi].pele : '#8c2f24', vida: 0.6, cai: true })
+    const x = X(v.x)
+    if (v.tipo === 'dano') {
+      if (v.critico || textos.length < 14) escrever(x - 8 + Math.random() * 16, CHAO - 52, fmt(v.valor) + (v.critico ? '!' : ''), v.critico ? '#f0bf4c' : '#efe8d2', v.critico ? 34 : 22, 0.7)
+      if (pedacos.length < 60) for (let i = 0; i < 3; i++) pedacos.push({ x: x - 3, y: CHAO - 24, vx: 10 + Math.random() * 50, vy: -20 - Math.random() * 50, cor: '#7d241e', vida: 0.5, cai: true })
+    }
+    if (v.tipo === 'ferido') { const p = l.herois.find((q) => q.x === v.x); if (p) feridos.set(p.h.id, 0.12); if (textos.length < 18) escrever(x, CHAO - 54, '-' + fmt(v.valor), '#e8705a', 20, 0.6) }
+    if (v.tipo === 'cura') escrever(x, CHAO - 58, '+' + fmt(v.valor), '#9cc46a', 24, 0.9)
+    if (v.tipo === 'nivel') escrever(x, CHAO - 66, 'Nível ' + v.nivel, '#f0bf4c', 24, 1.4)
+    if (v.tipo === 'habilidade') escrever(x, CHAO - 74 - (v.id % 3) * 9, v.nome, '#9fc7c2', 22, 1.1)
+    if (v.tipo === 'item') escrever(Math.min(x, 320), CHAO - 88, v.nome, RARIDADES.get(v.raridade).color, 26, 2)
+    if (v.tipo === 'resgate') escrever(LARG / 2, 58, 'Sobrevivente encontrado!', '#f0bf4c', 38, 2.4)
+    if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: x })
+    if (v.tipo === 'torreta') { const t = X(l.frente) + 30; pedacos.push({ x: t, y: CHAO - 18, vx: 340, vy: 0, cor: '#ffe2a0', vida: Math.max(0.02, (x - t) / 340), l: 4 }) }
+    if (v.tipo === 'abate') {
+      for (let i = 0; i < 12; i++) pedacos.push({ x, y: CHAO - 20, vx: (Math.random() - 0.3) * 90, vy: -Math.random() * 95, cor: i % 3 ? '#7d241e' : corDoZumbi(v.zumbi), vida: 0.7, cai: true, l: 1 + (i % 2) })
+      manchas.push({ x: x - 8 + Math.random() * 16, y: CHAO - 1 + Math.random() * 8, l: 8 + Math.random() * 14 })
+    }
   }
   textos = textos.slice(-40)
-  pedacos = pedacos.slice(-120)
+  pedacos = pedacos.slice(-140)
+  manchas = manchas.slice(-24)
 }
 
-function membro(c, l, p, t) {
+const sombra = (x, l) => { b.globalAlpha = 0.4; r('#0a0d0c', x - l, CHAO - 1, l * 2, 3); r('#0a0d0c', x - l + 3, CHAO + 2, l * 2 - 6, 1); b.globalAlpha = 1 }
+
+function membro(l, p, t) {
   const g = golpes.get(p.h.id)
-  let x = p.x
-  if (g && p.a.perto && !p.caido) x += (l.frente - p.x + 14) * Math.sin((Math.PI * g.resta) / TEMPO_GOLPE) // avança, bate e volta
-  heroi(c, x, CHAO, p.h, t, g?.resta ?? 0, p.caido)
+  let x = X(p.x)
+  if (g && p.a.perto && !p.caido) x += Math.round((X(l.frente) - X(p.x) + 8) * Math.sin((Math.PI * g.resta) / TEMPO_GOLPE)) // avança, bate e volta
+  sombra(x, p.caido ? 18 : 9)
+  if (feridos.has(p.h.id)) x -= 1
+  desenharHeroi(b, x, CHAO, p.h, g ? 2 : Math.sin(t * 3 + p.h.id) > 0 ? 0 : 1, p.caido)
   if (g && !p.a.perto && !p.caido) {
-    c.fillStyle = '#ffd27a'; c.fillRect(x + 50, CHAO - 60, 8, 8)
-    c.globalAlpha = 0.5; c.fillRect(x + 58, CHAO - 57, Math.max(0, g.alvo - x - 58), 2); c.globalAlpha = 1
+    const y = CHAO - 26
+    b.globalAlpha = 0.55; r('#ffe2a0', x + 24, y, Math.max(0, g.alvo - x - 26), 1); b.globalAlpha = 1
+    r('#f0a03c', x + 19, y - 2, 6, 5); r('#fff0c4', x + 19, y - 1, 8, 3)
   }
-  if (!p.caido && (p.guarda > 0 || p.escudo > 0 || l.imune > 0)) { c.strokeStyle = l.imune > 0 ? '#e6cc80' : '#9fd6cf'; c.lineWidth = 3; c.strokeRect(x - 19, CHAO - 98, 40, 98) }
-  const v = Math.max(0, p.vida) / p.a.VID
-  c.fillStyle = '#0b0606'; c.fillRect(p.x - 19, CHAO + 8, 38, 10)
-  c.fillStyle = p.infec > 0 ? '#a3b36a' : v < 0.3 ? '#e5482f' : '#5fa8a0'; c.fillRect(p.x - 17, CHAO + 10, 34 * v, 6)
+  if (!p.caido && (p.guarda > 0 || p.escudo > 0 || l.imune > 0)) {
+    const cor = l.imune > 0 ? '#e6cc80' : '#8fc0bd'
+    b.globalAlpha = 0.75
+    for (let i = 0; i < 46; i += 2) { const k = Math.round(15 * Math.sqrt(1 - ((i - 23) / 24) ** 2)); r(cor, x + k, CHAO - i - 1, 1, 1); r(cor, x - k, CHAO - i, 1, 1) }
+    b.globalAlpha = 1
+  }
 }
+
+const FOGO = ['#7a2a18', '#c4541f', '#f0a03c', '#ffe9a8']
+function tambor(x, t) {
+  sombra(x, 8)
+  r('#0d0f0e', x - 6, CHAO - 17, 12, 18); r('#6a3a22', x - 5, CHAO - 16, 10, 16); r('#8a4a28', x, CHAO - 16, 4, 16); r('#4a2818', x - 5, CHAO - 11, 10, 1); r('#4a2818', x - 5, CHAO - 5, 10, 1)
+  r('#f0a03c', x - 2, CHAO - 9, 2, 2); r('#f0a03c', x + 2, CHAO - 9, 1, 2)
+  for (let i = -4; i < 5; i++) {
+    const h = 5 + Math.round((5 - Math.abs(i)) * (1.5 + 0.7 * Math.sin(t * 9 + i * 2.1)) + 1.5 * Math.sin(t * 17 + i))
+    FOGO.forEach((cor, k) => r(cor, x + i, CHAO - 16 - Math.max(0, Math.round(h * (1 - k * 0.27))), 1, Math.max(0, Math.round(h * (1 - k * 0.27)))))
+  }
+}
+
+function brilho(x, y, raio, cor, forca) {
+  const g = l2.createRadialGradient(x, y, 0, x, y, raio)
+  g.addColorStop(0, cor); g.addColorStop(1, '#00000000')
+  l2.globalAlpha = forca; l2.fillStyle = g; l2.fillRect(x - raio, y - raio, raio * 2, raio * 2); l2.globalAlpha = 1
+}
+const POSTES = [[267, 53], [178, 53], [333, 53], [261, 53], [303, 53]]
+const TAMBOR = 12
 
 export function desenhar(c, e, t, dt, fmt) {
   const l = e.luta
+  if (l !== lutaAntes) { lutaAntes = l; manchas = manchas.slice(-8) }
   lerEventos(e, fmt)
   for (const [id, g] of golpes) if ((g.resta -= dt) <= 0) golpes.delete(id)
+  for (const [id, n] of feridos) n - dt <= 0 ? feridos.delete(id) : feridos.set(id, n - dt)
+  const zona = Math.min(4, Math.floor((e.fase - 1) / 10))
+  const tf = calmo.matches ? 0 : t
 
-  c.drawImage(cenario(Math.min(4, Math.floor((e.fase - 1) / 10))), 0, 0)
-  for (let i = l.zumbis.length - 1; i >= 0; i--) zumbi(c, l.zumbis[i], t)
-  if (l.torreta > 0) {
-    const x = l.frente
-    c.fillStyle = '#7a7f86'; c.fillRect(x + 38, CHAO - 36, 20, 12); c.fillRect(x + 56, CHAO - 33, 10, 5)
-    c.fillStyle = '#3a3f45'; c.fillRect(x + 44, CHAO - 24, 4, 24); c.fillRect(x + 36, CHAO - 4, 22, 4)
+  b.drawImage(cenario(zona), 0, 0)
+  for (const m of manchas) { b.globalAlpha = 0.7; r('#5a1b17', m.x - m.l / 2, m.y, m.l, 2); r('#421310', m.x - m.l / 3, m.y + 1, m.l * 0.7, 2); b.globalAlpha = 1 }
+  tambor(TAMBOR, tf)
+  const barras = []
+  for (let i = l.zumbis.length - 1; i >= 0; i--) {
+    const z = l.zumbis[i]
+    if (!jeito.has(z)) jeito.set(z, { v: Math.floor(Math.random() * 12), f: Math.random() * 4, vida: z.vida, luz: 0 })
+    const j = jeito.get(z)
+    if (z.vida < j.vida - z.max * 0.02) j.luz = 0.06
+    j.vida = z.vida; j.luz -= dt
+    const x = X(z.x)
+    sombra(x, z.tipo === 'blindado' || z.tipo === 'inchado' ? 14 : 8)
+    const alt = desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(t * (z.vel / 24) + j.f) % 4, j.luz > 0)
+    if (z.atordoado > 0) for (let k = 0; k < 3; k++) r('#f0bf4c', x - 8 + Math.round(6 * Math.sin(t * 5 + k * 2.1)), CHAO - alt - 4 + Math.round(2 * Math.cos(t * 5 + k * 2.1)), 2, 2)
+    if (z.vida < z.max) barras.push([x - 4, CHAO - alt - 7, z.tipo === 'blindado' ? 30 : 16, z.vida / z.max, '#b8392f'])
   }
-  for (let i = l.herois.length - 1; i >= 0; i--) membro(c, l, l.herois[i], t)
-
+  if (l.torreta > 0) {
+    const x = X(l.frente) + 16
+    sombra(x + 5, 9); r('#0d0f0e', x - 1, CHAO - 23, 19, 9); r('#6d7771', x, CHAO - 22, 11, 7); r('#9aa3a3', x + 1, CHAO - 22, 9, 1); r('#454d4f', x + 11, CHAO - 20, 6, 3); r('#a8322a', x + 2, CHAO - 19, 2, 2)
+    r('#33383a', x + 4, CHAO - 15, 3, 9); for (let i = 0; i < 6; i++) { r('#33383a', x + 3 - i, CHAO - 7 + i, 2, 1); r('#33383a', x + 6 + i, CHAO - 7 + i, 2, 1) }
+  }
+  for (let i = l.herois.length - 1; i >= 0; i--) {
+    const p = l.herois[i]
+    membro(l, p, t)
+    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 49, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
+  }
   for (const p of pedacos) {
     p.vida -= dt; p.x += p.vx * dt; p.y += p.vy * dt
-    if (p.cai) p.vy += 700 * dt
-    c.fillStyle = p.cor; c.fillRect(p.x, Math.min(p.y, CHAO - P), P, P)
+    if (p.cai) p.vy += 320 * dt
+    r(p.cor, p.x, Math.min(p.y, CHAO + 2), p.l ?? 1, p.l > 2 ? 1 : p.l ?? 1)
   }
-  c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#140c0a'; c.lineWidth = 4
+
+  // luz: a noite escurece tudo, o fogo e o poste devolvem a cor
+  const treme = 1 + 0.05 * Math.sin(tf * 11) + 0.04 * Math.sin(tf * 23)
+  l2.globalCompositeOperation = 'source-over'; l2.fillStyle = luzDaZona(zona); l2.fillRect(0, 0, LARG, ALT)
+  l2.globalCompositeOperation = 'lighter'
+  brilho(TAMBOR + 14, CHAO - 22, 150 * treme, '#ff9a48', 0.62)
+  const [px, py] = POSTES[zona]
+  const pisca = calmo.matches || Math.sin(t * 1.7) + Math.sin(t * 5.3) > -1.75 ? 0.5 : 0.12
+  brilho(px, py + 34, 88, '#ffdf9a', pisca)
+  for (const g of golpes.values()) if (g.alvo > 170) brilho(X(l.frente) + 10, CHAO - 26, 46, '#ffd08a', 0.3)
+  b.globalCompositeOperation = 'multiply'; b.drawImage(escuro, 0, 0); b.globalCompositeOperation = 'source-over'
+  // facho do poste, névoa no fim da rua e chuva
+  b.globalAlpha = pisca * 0.22
+  for (let i = 0; i < CHAO - py - 4; i++) r('#ffe2a0', px - 2 - i * 0.35, py + i, 5 + Math.round(i * 0.7), 1)
+  b.globalAlpha = 1; b.drawImage(nevoa, 0, 0)
+  b.globalAlpha = 0.3
+  if (!calmo.matches) for (const g of gotas) {
+    g.y += g.v * dt; g.x -= g.v * 0.22 * dt
+    if (g.y > ALT) { g.y = -6; g.x = Math.random() * (LARG + 60) }
+    r('#b9ccd0', g.x, g.y, 1, 4)
+    if (g.y > CHAO + 6 && g.v > 300) r('#d3dfdf', g.x - 1, CHAO + 8 + (g.v % 18), 3, 1)
+  }
+  b.globalAlpha = 1
+
+  c.imageSmoothingEnabled = false
+  c.drawImage(baixo, 0, 0, CENA.largura, CENA.altura)
+  for (const [x, y, w, v, cor] of barras) {
+    const a = (x - w / 2) * K
+    c.fillStyle = '#0d0f0e'; c.fillRect(a - 3, y * K - 3, w * K + 6, 12)
+    c.fillStyle = '#3a2a26'; c.fillRect(a, y * K, w * K, 6)
+    c.fillStyle = cor; c.fillRect(a, y * K, Math.round((w * K * Math.max(0, v)) / 3) * 3, 6)
+  }
+  c.textAlign = 'center'; c.lineJoin = 'miter'; c.miterLimit = 3; c.strokeStyle = '#0d0f0e'; c.lineWidth = 6
   for (const s of textos) {
-    s.vida -= dt; s.y -= 30 * dt
+    s.vida -= dt; s.y -= 45 * dt
     c.globalAlpha = Math.max(0, Math.min(1, s.vida * 3))
-    c.font = `700 ${s.g}px Oswald, Impact, sans-serif`; c.strokeText(s.s, s.x, s.y); c.fillStyle = s.cor; c.fillText(s.s, s.x, s.y)
+    c.font = `${Math.round(s.g * 1.25)}px ${FONTE}`; c.strokeText(s.s, s.x, s.y); c.fillStyle = s.cor; c.fillText(s.s, s.x, s.y)
   }
   c.globalAlpha = 1
   pedacos = pedacos.filter((p) => p.vida > 0)
   textos = textos.filter((s) => s.vida > 0)
   if (l.perdeu) {
-    c.fillStyle = '#0b060699'; c.fillRect(0, 130, 720, 66)
-    c.font = '700 30px Oswald, Impact, sans-serif'; c.fillStyle = '#ff7a5c'; c.fillText('A equipe caiu! Recuando uma fase', 360, 173)
+    c.fillStyle = '#0d0f0ecc'; c.fillRect(0, 180, CENA.largura, 96)
+    c.font = `54px ${FONTE}`; c.fillStyle = '#e8705a'; c.fillText('A equipe caiu! Recuando uma fase', CENA.largura / 2, 243)
   }
 }
