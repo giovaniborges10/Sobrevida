@@ -1,0 +1,14 @@
+{
+  "name": "sobrevida",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite --open",
+    "build": "vite build",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "vite": "^8.4.4"
+  }
+}
