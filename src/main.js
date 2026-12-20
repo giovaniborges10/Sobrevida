@@ -453,8 +453,10 @@ const ERROS = {
   email_address_not_authorized: 'O jogo ainda não consegue enviar e-mail para esse endereço.',
   over_email_send_rate_limit: 'Muitos e-mails enviados agora há pouco. Tente de novo mais tarde.',
   over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.',
+  email_provider_disabled: 'O login por e-mail está desligado no servidor do jogo. Sua partida continua salva.',
+  signup_disabled: 'O jogo não está aceitando contas novas agora.',
 }
-const explicar = (erro) => ERROS[erro.code] ?? 'Não deu certo. Confira a internet e tente de novo.'
+const explicar = (erro) => ERROS[erro.code] ?? (erro.status ? `O servidor recusou o pedido (${erro.code ?? erro.status}). Tente de novo mais tarde.` : 'Sem conexão com o servidor. Confira a internet e tente de novo.')
 
 function abrirConta(qual = conta ? 'logado' : 'entrar') {
   for (const id of ['entrar', 'novasenha', 'logado']) $(id).hidden = id !== qual
