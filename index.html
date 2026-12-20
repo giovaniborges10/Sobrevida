@@ -5,8 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SOBREVIDA</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><path fill='%237f9a6c' d='M1 1h6v6H1z'/><path fill='%23ef5a3c' d='M2 3h1v1H2zM5 3h1v1H5z'/></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Jersey+15&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<meta name="description" content="Jogo idle de zumbis no navegador. Sua equipe de sobreviventes luta sozinha, até com o jogo fechado, enquanto você resgata gente nova e junta equipamento.">
+<meta name="theme-color" content="#1b201e">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sobrevida.pages.dev/">
+<meta property="og:title" content="Sobrevida: jogo idle de zumbis">
+<meta property="og:description" content="Sua equipe de sobreviventes luta sozinha, até com o jogo fechado. Grátis, no navegador.">
+<meta property="og:image" content="https://sobrevida.pages.dev/compartilhar.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icone-192.png">
+<link rel="stylesheet" href="/fontes/fontes.css">
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
 <body>
@@ -46,6 +56,7 @@
   <form id="entrar">
     <h2>Sua conta</h2>
     <p>Salva a partida na nuvem para você continuar em qualquer aparelho. O progresso daqui vai junto.</p>
+    <p class="miudo">Para a conta, o jogo guarda seu e-mail e sua partida. Veja a <a href="/privacidade.html" target="_blank">política de privacidade</a>.</p>
     <label>E-mail<input type="email" name="email" autocomplete="email" required></label>
     <label>Senha<input type="password" name="senha" autocomplete="current-password" minlength="8" required></label>
     <p class="erro" role="alert"></p>
@@ -57,10 +68,23 @@
     <p class="erro" role="alert"></p>
     <div class="acoes"><button class="forte">Salvar senha</button></div>
   </form>
-  <div id="logado" hidden><h2>Sua conta</h2><p>Você entrou como <b id="email"></b>. A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button></div></div>
+  <div id="logado" hidden><h2>Sua conta</h2><p>Você entrou como <b id="email"></b>. A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button><button type="button" class="perigo" id="apagarconta">Apagar conta</button></div><p class="erro" role="alert" id="apagarerro"></p></div>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
+<dialog id="ajuda">
+  <h2>Como jogar</h2>
+  <ul class="dicas">
+    <li>Sua equipe luta sozinha, até com o jogo fechado, por até 8 horas.</li>
+    <li>Gaste a sucata em <b>Melhorias</b>. Elas valem para a equipe inteira.</li>
+    <li>A cada 2 fases novas alguém é resgatado. Misture funções: a Muralha segura a horda na frente, e o Médico cura.</li>
+    <li>Zumbis deixam itens. <b>Equipar os melhores itens</b> escolhe por você.</li>
+    <li>A <b>Qualidade</b>, de 0 a 100, diz se aquele sobrevivente nasceu bom. Três cópias iguais viram uma de raridade maior.</li>
+    <li>Travou? No <b>Mapa</b>, escolha uma fase já vencida para ganhar força.</li>
+  </ul>
+  <form method="dialog"><button class="forte" autofocus>Entendi</button></form>
+</dialog>
 <dialog id="caixa"><div id="caixac"></div><form method="dialog"><button>Fechar</button></form></dialog>
+<footer><a href="/privacidade.html">Privacidade</a></footer>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

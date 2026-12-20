@@ -28,6 +28,12 @@ O navegador joga e envia ao servidor o que o jogador fez e quando. O servidor re
 
 Para testar a nuvem neste computador, com o Docker aberto: `npx supabase start` e depois `npx vite --mode teste`. Nada disso toca o projeto da internet.
 
+## Antes de divulgar
+
+- [public/privacidade.html](public/privacidade.html) ainda tem `CONTATO_A_DEFINIR`: troque pelo contato do responsável
+- Recuperar senha só funciona para membros da organização no Supabase até configurar um serviço de e-mail (SMTP próprio)
+- Apagar conta é feito pela função `jogo` (`op: 'apagarConta'`); a partida sai junto com a conta
+
 ## Arquivos
 
 - [src/motor.js](src/motor.js): combate, grupo, equipe, XP e save, sem nada de tela. Os números de equilíbrio estão no topo
@@ -63,7 +69,7 @@ Zonas, inimigos, NPCs, afixos, eventos do abrigo e roadmap ainda estão só na W
 
 ## Próximos passos
 
-1. Publicar o jogo num endereço e configurar um serviço de e-mail para confirmar contas e recuperar senhas
+1. Configurar um serviço de e-mail para recuperar senhas
 2. Fase 4: Abrigo, Oficina e pets
 
 ## Branches

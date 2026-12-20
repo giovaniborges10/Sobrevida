@@ -32,9 +32,12 @@ const gotas = Array.from({ length: 90 }, () => ({ x: Math.random() * (LARG + 60)
 
 const escrever = (x, y, s, cor, g, vida) => textos.push({ x: x * K, y: y * K, s, cor, g, vida })
 
-function lerEventos(e, fmt) {
+// estreita: no celular só cabe a faixa logo acima da equipe, então os nomes de itens ficam de fora.
+function lerEventos(e, fmt, estreita) {
   const l = e.luta
+  const niveis = []
   for (const v of e.eventos.splice(0)) {
+    if (v.tipo === 'nivel') niveis.push([X(v.x), v.nivel])
     const x = X(v.x)
     if (v.tipo === 'dano') {
       if (v.critico || textos.length < 14) escrever(x - 8 + Math.random() * 16, CHAO - 52, fmt(v.valor) + (v.critico ? '!' : ''), v.critico ? '#f0bf4c' : '#efe8d2', v.critico ? 34 : 22, 0.7)
@@ -42,16 +45,24 @@ function lerEventos(e, fmt) {
     }
     if (v.tipo === 'ferido') { const p = l.herois.find((q) => q.x === v.x); if (p) feridos.set(p.h.id, 0.12); if (textos.length < 18) escrever(x, CHAO - 54, '-' + fmt(v.valor), '#e8705a', 20, 0.6) }
     if (v.tipo === 'cura') escrever(x, CHAO - 58, '+' + fmt(v.valor), '#9cc46a', 24, 0.9)
-    if (v.tipo === 'nivel') escrever(x, CHAO - 66, 'Nível ' + v.nivel, '#f0bf4c', 24, 1.4)
     if (v.tipo === 'habilidade') escrever(x, CHAO - 74 - (v.id % 3) * 9, v.nome, '#9fc7c2', 22, 1.1)
-    if (v.tipo === 'item') escrever(Math.min(x, 320), CHAO - 88, v.nome, RARIDADES.get(v.raridade).color, 26, 2)
-    if (v.tipo === 'resgate') escrever(LARG / 2, 58, 'Sobrevivente encontrado!', '#f0bf4c', 38, 2.4)
+    if (v.tipo === 'item' && !estreita) escrever(Math.min(x, 320), CHAO - 88, v.nome, RARIDADES.get(v.raridade).color, 26, 2)
+    if (v.tipo === 'resgate') { escrever(LARG / 2, CHAO + 19, 'Sobrevivente encontrado!', '#f0bf4c', estreita ? 30 : 38, 2.4); textos[textos.length - 1].faixa = true } // no chão, onde nada mais escreve
     if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: x })
     if (v.tipo === 'torreta') { const t = X(l.frente) + 30; pedacos.push({ x: t, y: CHAO - 18, vx: 340, vy: 0, cor: '#ffe2a0', vida: Math.max(0.02, (x - t) / 340), l: 4 }) }
     if (v.tipo === 'abate') {
       for (let i = 0; i < 12; i++) pedacos.push({ x, y: CHAO - 20, vx: (Math.random() - 0.3) * 90, vy: -Math.random() * 95, cor: i % 3 ? '#7d241e' : corDoZumbi(v.zumbi), vida: 0.7, cai: true, l: 1 + (i % 2) })
       manchas.push({ x: x - 8 + Math.random() * 16, y: CHAO - 1 + Math.random() * 8, l: 8 + Math.random() * 14 })
     }
+  }
+  // Quem sobe logo depois de outro entra no mesmo aviso, para os textos não se atropelarem.
+  if (niveis.length) {
+    const antes = textos.find((s) => s.nivel && s.vida > 0.7)
+    const n = niveis.length + (antes?.nivel ?? 0)
+    const x = antes ? antes.x / K : niveis.reduce((s, [x]) => s + x, 0) / niveis.length
+    if (antes) antes.vida = 0
+    escrever(x, CHAO - 66, n > 1 ? `${n} subiram de nível` : 'Nível ' + niveis[0][1], '#f0bf4c', 24, 1.4)
+    textos[textos.length - 1].nivel = n
   }
   textos = textos.slice(-40)
   pedacos = pedacos.slice(-140)
@@ -102,7 +113,9 @@ const TAMBOR = 12
 export function desenhar(c, e, t, dt, fmt) {
   const l = e.luta
   if (l !== lutaAntes) { lutaAntes = l; manchas = manchas.slice(-8) }
-  lerEventos(e, fmt)
+  // No celular a cena é cortada à direita: o texto fica dentro do que aparece.
+  const visivel = c.canvas.clientHeight ? Math.min(CENA.largura, (c.canvas.clientWidth * CENA.altura) / c.canvas.clientHeight) : CENA.largura
+  lerEventos(e, fmt, visivel < CENA.largura * 0.8)
   for (const [id, g] of golpes) if ((g.resta -= dt) <= 0) golpes.delete(id)
   for (const [id, n] of feridos) n - dt <= 0 ? feridos.delete(id) : feridos.set(id, n - dt)
   const zona = Math.min(4, Math.floor((e.fase - 1) / 10))
@@ -173,15 +186,21 @@ export function desenhar(c, e, t, dt, fmt) {
   }
   c.textAlign = 'center'; c.lineJoin = 'miter'; c.miterLimit = 3; c.strokeStyle = '#0d0f0e'; c.lineWidth = 6
   for (const s of textos) {
-    s.vida -= dt; s.y -= 45 * dt
+    s.vida -= dt
+    if (!s.faixa) s.y -= 45 * dt
     c.globalAlpha = Math.max(0, Math.min(1, s.vida * 3))
-    c.font = `${Math.round(s.g * 1.25)}px ${FONTE}`; c.strokeText(s.s, s.x, s.y); c.fillStyle = s.cor; c.fillText(s.s, s.x, s.y)
+    c.font = `${Math.round(s.g * 1.25)}px ${FONTE}`
+    const meio = c.measureText(s.s).width / 2 + 8
+    const x = Math.max(meio, Math.min(visivel - meio, s.x))
+    if (s.faixa) { c.fillStyle = '#0d0f0ecc'; c.fillRect(x - meio - 10, s.y - s.g * 1.25, (meio + 10) * 2, s.g * 1.25 * 1.45) }
+    c.strokeText(s.s, x, s.y); c.fillStyle = s.cor; c.fillText(s.s, x, s.y)
   }
   c.globalAlpha = 1
   pedacos = pedacos.filter((p) => p.vida > 0)
   textos = textos.filter((s) => s.vida > 0)
   if (l.perdeu) {
     c.fillStyle = '#0d0f0ecc'; c.fillRect(0, 180, CENA.largura, 96)
-    c.font = `54px ${FONTE}`; c.fillStyle = '#e8705a'; c.fillText(e.luta.resta <= 0 ? 'Tempo esgotado! Recuando uma fase' : 'A equipe caiu! Recuando uma fase', CENA.largura / 2, 243)
+    const aviso = e.luta.resta <= 0 ? 'Tempo esgotado! Recuando uma fase' : 'A equipe caiu! Recuando uma fase'
+    c.font = `${visivel < CENA.largura * 0.8 ? 40 : 54}px ${FONTE}`; c.fillStyle = '#e8705a'; c.fillText(aviso, Math.min(CENA.largura, visivel) / 2, 243)
   }
 }

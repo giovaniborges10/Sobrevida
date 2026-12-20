@@ -20,6 +20,11 @@ Deno.serve(async (req) => {
     try { pedido = JSON.parse(texto) } catch { return responder(400, { erro: 'pedido' }) }
 
     const user_id = data.user.id
+    if (pedido?.op === 'apagarConta') { // apaga a conta; a partida vai junto (on delete cascade)
+      const { error } = await banco.auth.admin.deleteUser(user_id)
+      if (error) throw error
+      return responder(200, { apagada: true })
+    }
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }
