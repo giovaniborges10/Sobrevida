@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender } from '../src/servidor.js'
+import { atender, apelidoValido } from '../src/servidor.js'
 import { atender as publicado } from '../supabase/functions/jogo/regras.gen.js'
 
 const versao = P.VERSAO
@@ -79,4 +79,26 @@ test('a função publicada tem as mesmas regras do jogo (senão, rode npm run se
   const linha = criar()
   const pedido = { versao, op: 'salvar', rev: linha.rev, passos: P.PASSOS_MAX, acoes: [[10, 'resgatar'], [10, 'resgatar'], [50, 'melhorar', 'ATQ'], [90000, 'equiparMelhores']] }
   assert.deepEqual(publicado(pedido, linha, T + 3 * HORA), atender(pedido, linha, T + 3 * HORA))
+})
+
+test('ranking: partida importada fica marcada, e cada gravação leva recorde e poder', () => {
+  const comeco = atender({ versao, op: 'importar', estado: estado() }, null, T)
+  assert.deepEqual([comeco.importada, comeco.pontos.recorde, comeco.pontos.poder > 0], [false, 1, true]) // começo do jogo: entra
+  for (const muda of [(e) => { e.recorde = e.fase = 11 }, (e) => { e.grupo[0].raridade = 'raro'; e.grupo[0].nivel = 21 }, (e) => { e.grupo[0].raridade = 'epico' }, (e) => { e.melhorias.ATQ = 31 }]) {
+    const e = estado()
+    muda(e)
+    assert.equal(atender({ versao, op: 'importar', estado: e }, null, T).importada, true)
+  }
+  const imp = comeco
+  const nova = atender({ versao, op: 'novo', inicial: 'Xande', substituir: true }, imp.linha, T)
+  assert.equal(nova.importada, false)
+  const salvo = atender({ versao, op: 'salvar', rev: nova.linha.rev, acoes: [], passos: 20 * 60 * 10 }, nova.linha, T + 11 * 60e3)
+  assert.equal(salvo.status, 200)
+  assert.ok(salvo.pontos.recorde > 1 && salvo.importada === undefined) // gravar não muda a marca
+})
+
+test('apelido: tamanho, caracteres e palavras proibidas', () => {
+  assert.equal(apelidoValido('  Zé   do Taco '), 'Zé do Taco')
+  for (const ok of ['Neguinho_42', 'ana.b', 'Ção-3']) assert.equal(apelidoValido(ok), ok)
+  for (const ruim of [null, 12, 'ab', 'x'.repeat(17), '_comeco', 'a<b>c', 'emoji😀', 'Admin', 'P.U.T.A', 'sobreVIDA br']) assert.equal(apelidoValido(ruim), null, String(ruim))
 })
