@@ -45,6 +45,7 @@ test('todas as habilidades rodam em combate sem quebrar os números', () => {
 test('zumbi que avançou volta para a frente quando alguém revive', () => {
   const e = comGrupo(['Chico Tatuado'])
   M.escalar(e, 2)
+  e.recuar = 'todos'
   const l = e.luta
   const [frente, tras] = l.herois
   for (const p of l.herois) p.a.VID = p.vida = 1e9
@@ -117,7 +118,7 @@ test('itens sorteados são válidos e a mochila não passa do limite', () => {
   }
   const e = M.novoJogo('Glênio', sementes(3))
   M.avancar(e, 3 * 3600)
-  assert.ok(e.mochila.length <= M.MOCHILA_MAX && e.mochila.length > 20)
+  assert.ok(e.mochila.length <= M.MOCHILA_MAX && e.mochila.length > 15, e.mochila.length)
   e.descartar = 'reliquia'
   e.mochila = []
   M.avancar(e, 1800)
@@ -150,13 +151,20 @@ test('escolher a fase: fica nela, não passa do recorde e volta a avançar', () 
   assert.ok(e.recorde > 6)
 })
 
-test('quem cai recua e vence algumas lutas antes de tentar de novo', () => {
+test('quem cai fica ferido, a equipe recua, se cura no abrigo e volta sozinha', () => {
   const e = M.novoJogo('Xande', sementes(1))
   e.fase = e.recorde = 2
   M.irPara(e, 0)
+  const id = e.equipe[0]
   for (const p of e.luta.herois) p.vida = 0
   M.passo(e)
-  assert.deepEqual([e.fase, e.treino, e.quedas], [1, M.TREINO, 1])
+  assert.deepEqual([e.fase, e.treino, e.quedas, e.local, e.equipe, e.voltam], [1, M.TREINO, 1, 'curando', [], [id]])
+  assert.ok(M.carregar(M.salvar(e)), 'save com a equipe no abrigo')
+  assert.equal(M.escalar(e, id), false) // ferido não entra na equipe
+  segundos(e, M.FERIDO - 2)
+  assert.equal(e.local, 'curando')
+  segundos(e, 3)
+  assert.deepEqual([e.local, e.equipe, e.voltam, e.grupo[0].ferido], ['luta', [id], [], undefined])
   let vitorias = 0
   for (let i = 0; i < 1e5 && e.fase === 1; i++) { const b = e.busca; M.passo(e); if (e.busca !== b) vitorias++ }
   assert.equal(vitorias, M.TREINO)
@@ -207,7 +215,8 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   M.avancar(e, 600)
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [7, e.recorde, e.sucata, 0, 0, 0])
+  assert.equal(estado.recuar, e.recuar)
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [8, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -354,15 +363,18 @@ test('abrigo: sem comida o grupo enfraquece; Destilaria para sem matéria-prima'
   assert.ok(M.balanco(e).combustivel > 0)
 })
 
-test('abrigo: Enfermaria gasta remédios para o ferido voltar logo; Alojamento e Canil dão vagas', () => {
+test('abrigo: Enfermaria cura mais rápido e remédios curam na hora; Alojamento e Canil dão vagas', () => {
   const e = comAbrigo()
-  e.abrigo.nv.Enfermaria = 1
-  e.abrigo.rec.remedios = A.CURATIVO
-  e.fase = e.recorde = 8
-  M.irPara(e, 0)
-  e.luta.resta = 0
+  const id = e.equipe[0]
+  for (const p of e.luta.herois) p.vida = 0
   M.passo(e)
-  assert.deepEqual([e.treino, e.abrigo.rec.remedios < 1], [1, true])
+  assert.equal(M.tratar(e, id), false) // sem Enfermaria
+  e.abrigo.nv.Enfermaria = 1
+  assert.equal(M.ritmoCura(e), 1.3)
+  assert.equal(M.tratar(e, id), false) // sem remédios
+  e.abrigo.rec.remedios = A.CURATIVO
+  assert.ok(M.tratar(e, id))
+  assert.deepEqual([e.local, e.equipe, e.abrigo.rec.remedios], ['luta', [id], 0])
   e.abrigo.nv.Alojamento = 2
   e.abrigo.nv['Canil e Gatil'] = 1
   assert.deepEqual([M.grupoMax(e), M.canilMax(e)], [M.GRUPO_MAX + 8, Pt.CANIL_MAX + 3])
@@ -418,4 +430,39 @@ test('8 horas fora com equipe cheia são calculadas rápido', () => {
   const t0 = Date.now()
   assert.equal(M.avancar(e, 1e9).segundos, M.LIMITE_FORA)
   assert.ok(Date.now() - t0 < 5000)
+})
+
+test('recuo escolhido na tela: metade, primeiro ou só quando todos caem', () => {
+  const caem = (quando, n) => {
+    const e = comGrupo(['Selene', 'Elis', 'Chico Tatuado'])
+    for (const id of [2, 3, 4]) M.escalar(e, id)
+    M.definirRecuo(e, quando)
+    for (const p of e.luta.herois) p.a.VID = p.vida = 1e12
+    for (const p of e.luta.herois.slice(0, n)) p.vida = 0
+    M.passo(e)
+    return e.local
+  }
+  assert.deepEqual([caem('primeiro', 1), caem('metade', 1), caem('metade', 2), caem('todos', 4), caem('todos', 3)], ['curando', 'luta', 'curando', 'curando', 'luta'])
+  const e = comGrupo([])
+  assert.equal(M.definirRecuo(e, 'nunca'), false)
+  e.recuar = 'nunca'
+  assert.equal(M.carregar(M.salvar(e)), null)
+})
+
+test('voltar ao abrigo para a luta até mandar sair; quem caiu na luta que terminou volta ferido', () => {
+  const e = comGrupo(['Selene'])
+  M.escalar(e, 2)
+  M.definirRecuo(e, 'todos')
+  e.luta.herois[1].vida = 0
+  M.passo(e)
+  assert.equal(e.local, 'luta')
+  assert.ok(M.voltarAoAbrigo(e))
+  assert.deepEqual([e.local, e.equipe, e.voltam], ['abrigo', [1], [2]])
+  const fase = e.fase, abates = e.abates
+  segundos(e, M.FERIDO + 60)
+  assert.deepEqual([e.local, e.fase, e.abates, e.equipe], ['abrigo', fase, abates, [1, 2]]) // curou, mas espera a ordem
+  assert.equal(M.voltarAoAbrigo(e), false)
+  assert.ok(M.sairParaLutar(e))
+  segundos(e, 30)
+  assert.ok(e.abates > abates)
 })

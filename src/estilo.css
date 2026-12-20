@@ -163,3 +163,17 @@ button small{display:block;font-size:15px;opacity:.85}
 .placar b{font-size:20px}.placar span:nth-child(3),.placar span:nth-child(4){color:var(--mut);font-size:17px}
 .apelido{display:grid;gap:8px;margin:12px 0}.apelido input{width:100%}
 @media (max-width:560px){.placar li{grid-template-columns:44px 1fr;}.placar span:nth-child(3),.placar span:nth-child(4){grid-column:2}}
+/* ordens sobre a cena: voltar ao abrigo, sair para lutar e quando recuar */
+.ordens{position:absolute;right:10px;bottom:10px;display:flex;align-items:center;gap:10px;background:#141917e0;padding:6px 10px;clip-path:var(--pix);font-size:15px}
+.ordens button{margin:0}.ordens select{margin-left:6px}
+.no-abrigo canvas{cursor:default}
+@media (max-width:640px){
+  .ordens{position:static;justify-content:space-between;flex-wrap:wrap;clip-path:none;background:#141917;padding:8px}
+  .cena.no-abrigo canvas{height:auto}
+}
+@media (max-width:640px){
+  .cena.no-abrigo .resto{display:none}
+  .cena.no-abrigo .fase{position:static;clip-path:none;background:#141917;padding:8px}
+  .cena.no-abrigo #trilha{display:none}
+}
+.ferido{white-space:normal}

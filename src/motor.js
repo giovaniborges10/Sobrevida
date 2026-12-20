@@ -35,6 +35,8 @@ export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const LIMITE_LUTA = 120 // segundos até a horda cercar a equipe
 export const GANHO_MELHORIA = 1.04
+export const FERIDO = 2 * 60 // segundos para quem caiu se recuperar no abrigo, sem Enfermaria
+export const RECUAR = { primeiro: 'quando alguém cai', metade: 'quando metade cai', todos: 'só quando todos caem' }
 export const OFICINA = 10 // a Oficina e os pets abrem depois do primeiro Blindado
 const CHANCE_PET = 0.08 // por Blindado já vencido antes
 
@@ -71,6 +73,7 @@ export const doGrupo = (e, id) => e.grupo.find((h) => h.id === id)
 export const membros = (e) => e.equipe.map((id) => doGrupo(e, id))
 export const grupoMax = (e) => GRUPO_MAX + A.vagasExtras(e.abrigo)
 export const canilMax = (e) => CANIL_MAX + A.canilExtra(e.abrigo)
+export const saudavel = (h) => !h.ferido
 export const petsDaEquipe = (e) => membros(e).filter((h) => h.pet).map((h) => h.pet)
 
 // ---------- Sorteios ----------
@@ -100,7 +103,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 7, sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 8, local: 'luta', recuar: 'metade', voltam: [], sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -113,7 +116,8 @@ function preparar(e) {
   // Só a tela lê, por isso ficam fora do save. rev muda sempre que o painel precisa ser redesenhado.
   Object.defineProperty(e, 'eventos', { value: [] })
   Object.defineProperty(e, 'rev', { value: 0, writable: true })
-  Object.defineProperty(e, 'hordas', { value: 0, writable: true }) // contagem para o resumo da volta
+  Object.defineProperty(e, 'hordas', { value: 0, writable: true }) // contagens para o resumo da volta
+  Object.defineProperty(e, 'feridos', { value: 0, writable: true })
   iniciarFase(e)
   return e
 }
@@ -180,7 +184,7 @@ export function resgatar(e) {
 }
 
 export function escalar(e, id) {
-  if (e.equipe.includes(id) || e.equipe.length >= EQUIPE_MAX || !doGrupo(e, id)) return false
+  if (e.equipe.includes(id) || e.equipe.length >= EQUIPE_MAX || !doGrupo(e, id) || !saudavel(doGrupo(e, id))) return false
   e.equipe.push(id)
   mudouEquipe(e)
   return true
@@ -195,7 +199,7 @@ export function tirar(e, id) {
 
 export function trocar(e, sai, entra) {
   const i = e.equipe.indexOf(sai)
-  if (i < 0 || e.equipe.includes(entra) || !doGrupo(e, entra)) return false
+  if (i < 0 || e.equipe.includes(entra) || !doGrupo(e, entra) || !saudavel(doGrupo(e, entra))) return false
   e.equipe[i] = entra
   mudouEquipe(e)
   return true
@@ -252,7 +256,7 @@ export function ascender(e, id) {
   for (const g of gastos) { e.mochila.push(...Object.values(g.equip)); if (g.pet) e.pets.push(g.pet) }
   e.grupo = e.grupo.filter((x) => !gastos.includes(x))
   e.equipe = e.equipe.filter((x) => doGrupo(e, x))
-  if (!e.equipe.length) e.equipe.push(h.id)
+  if (!e.equipe.length && !h.ferido) e.equipe.push(h.id)
   mudouEquipe(e)
   return h
 }
@@ -364,7 +368,8 @@ export function trabalhoDe(e, nome) {
 }
 // Quem está na equipe ou saiu do grupo deixa o trabalho.
 function limparTrabalho(e) {
-  for (const k in e.abrigo.trab) if (!doGrupo(e, e.abrigo.trab[k]) || e.equipe.includes(e.abrigo.trab[k])) delete e.abrigo.trab[k]
+  e.voltam = e.voltam.filter((id) => doGrupo(e, id))
+  for (const k in e.abrigo.trab) { const h = doGrupo(e, e.abrigo.trab[k]); if (!h || !saudavel(h) || e.equipe.includes(h.id)) delete e.abrigo.trab[k] }
 }
 // Produção por hora de uma construção, com trabalhador e moral. n: outro nível, para mostrar o próximo.
 export function producaoDe(e, nome, n = A.nivel(e.abrigo, nome)) {
@@ -443,7 +448,7 @@ export function trabalhar(e, nome, id) {
   if (!abrigoAberto(e) || !c || !A.TRABALHO(c) || !A.nivel(a, nome)) return false
   if (!id) delete a.trab[nome]
   else {
-    if (!doGrupo(e, id) || e.equipe.includes(id)) return false
+    if (!doGrupo(e, id) || e.equipe.includes(id) || !saudavel(doGrupo(e, id))) return false
     for (const k in a.trab) if (a.trab[k] === id) delete a.trab[k]
     a.trab[nome] = id
   }
@@ -746,7 +751,8 @@ function agirZumbis(e, m, dt, rnd) {
 export function passo(e) {
   const l = e.luta
   const dt = PASSO
-  if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; if (abrigoAberto(e)) abrigoSegundo(e) }
+  if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; recuperar(e); if (abrigoAberto(e)) abrigoSegundo(e) }
+  if (e.local !== 'luta') return // no abrigo ninguém luta
   if (l.pausa > 0) {
     if ((l.pausa -= dt) <= 0) iniciarFase(e)
     return
@@ -792,24 +798,95 @@ export function passo(e) {
   }
 
   l.resta -= dt
-  if (!l.zumbis.length && !l.espera.length && l.herois.some((p) => !p.caido)) venceu(e)
-  else if (l.resta <= 0 || l.herois.every((p) => p.caido)) perdeu(e)
+  if (caiuDemais(e)) perdeu(e)
+  else if (!l.zumbis.length && !l.espera.length) venceu(e)
+  else if (l.resta <= 0) perdeu(e)
+}
+
+// ---------- Feridos e recuo ----------
+// local: 'luta'; 'abrigo' (você mandou voltar, fica até mandar sair); 'curando' (recuou sozinho e sai quando todos se curam).
+
+// Quem caiu na luta fica ferido: sai da equipe, se recupera no abrigo e depois volta para ela.
+function ferirCaidos(e) {
+  const caidos = e.luta.herois.filter((p) => p.caido && doGrupo(e, p.h.id))
+  for (const p of caidos) {
+    p.h.ferido = FERIDO
+    e.equipe = e.equipe.filter((id) => id !== p.h.id)
+    if (!e.voltam.includes(p.h.id)) e.voltam.push(p.h.id)
+    e.feridos++
+  }
+  if (caidos.length) limparTrabalho(e)
+  return caidos.length
+}
+function caiuDemais(e) {
+  const l = e.luta
+  const n = l.herois.filter((p) => p.caido).length
+  return n > 0 && (n === l.herois.length || e.recuar === 'primeiro' || (e.recuar === 'metade' && n >= l.herois.length / 2))
+}
+// Com a Enfermaria a recuperação é mais rápida.
+export const ritmoCura = (e) => 1 + 0.3 * A.nivel(e.abrigo, 'Enfermaria')
+function recuperar(e) {
+  const r = ritmoCura(e)
+  for (const h of e.grupo) if (h.ferido && (h.ferido = Math.max(0, h.ferido - r)) === 0) curou(e, h)
+  if (e.local === 'curando' && !e.voltam.length && membros(e).length) sair(e)
+}
+function curou(e, h) {
+  delete h.ferido
+  if (e.voltam.includes(h.id)) {
+    e.voltam = e.voltam.filter((id) => id !== h.id)
+    if (e.equipe.length < EQUIPE_MAX) e.equipe.push(h.id)
+  }
+  e.rev++
+}
+function sair(e) {
+  e.local = 'luta'
+  iniciarFase(e)
+  e.rev++
+}
+export function voltarAoAbrigo(e) {
+  if (e.local === 'abrigo') return false
+  if (e.local === 'luta') ferirCaidos(e)
+  e.local = 'abrigo'
+  iniciarFase(e)
+  e.rev++
+  return true
+}
+export function sairParaLutar(e) {
+  if (e.local === 'luta' || !membros(e).length) return false
+  sair(e)
+  return true
+}
+export function definirRecuo(e, quando) {
+  if (!Object.hasOwn(RECUAR, quando) || e.recuar === quando) return false
+  e.recuar = quando
+  e.rev++
+  return true
+}
+// Remédios curam na hora, se houver Enfermaria.
+export function tratar(e, id) {
+  const h = doGrupo(e, id)
+  if (!h?.ferido || !A.nivel(e.abrigo, 'Enfermaria') || e.abrigo.rec.remedios < A.CURATIVO) return false
+  e.abrigo.rec.remedios -= A.CURATIVO
+  curou(e, h)
+  if (e.local === 'curando' && !e.voltam.length && membros(e).length) sair(e)
+  return true
 }
 
 function perdeu(e) {
   const l = e.luta
+  if (ferirCaidos(e)) e.local = 'curando' // recua para cuidar dos feridos
   l.perdeu = true
   l.pausa = 3
   e.quedas++
   e.fase = Math.max(1, e.fase - 1) // recua, ganha força e tenta de novo
   if (e.parada) e.parada = e.fase
-  else if (A.nivel(e.abrigo, 'Enfermaria') && e.abrigo.rec.remedios >= A.CURATIVO) { e.abrigo.rec.remedios -= A.CURATIVO; e.treino = 1 } // feridos voltam logo
   else e.treino = TREINO
   e.rev++
 }
 
 function venceu(e) {
   e.luta.pausa = 1
+  ferirCaidos(e)
   const inedita = e.fase === e.recorde
   if (!inedita) e.busca++
   if ((inedita && e.fase % 2 === 0) || e.busca >= BUSCA - (e.luta.pet.busca ?? 0)) {
@@ -825,7 +902,7 @@ function venceu(e) {
 
 // Avança o tempo e devolve o que foi ganho.
 export function avancar(e, segundos, andar = (n) => { while (n-- > 0) passo(e) }) {
-  const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, prox: e.prox, hordas: e.hordas }
+  const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, prox: e.prox, hordas: e.hordas, feridos: e.feridos }
   const t = limita(segundos, 0, LIMITE_FORA)
   andar(Math.round(t / PASSO))
   const { prox: itens, ...g } = Object.fromEntries(Object.keys(antes).map((k) => [k, e[k] - antes[k]]))
@@ -859,17 +936,17 @@ const itemValido = (e, it) => CATALOGO.get(it.nome)?.raridade === it.raridade &&
   it.afixos.length <= QUANTOS[it.raridade] && it.afixos.every(([k, v]) => Object.hasOwn(AFIXOS, k) && entre(v, 1, AFIXOS[k].v * 1.7))
 const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.lvl > 0 && RARIDADES.get(h.raridade).i >= RARIDADES.get(ficha(h).rarity).i &&
   conta(h.id) && conta(h.qualidade, 100) && h.notas.length === 6 && h.notas.every((n) => conta(n, 100)) && conta(h.nivel, nivelMaximo(h)) && h.nivel >= 1 && entre(h.xp, 0, 1e15) &&
-  (h.pet === undefined || petValido(h.pet)) && Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
+  (h.ferido === undefined || entre(h.ferido, 1e-9, FERIDO)) && (h.pet === undefined || petValido(h.pet)) && Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
 function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets].map((x) => x.id)
-  return e.v === 7 && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 8 && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
     new Set(ids).size === ids.length && ids.every((id) => id < e.prox) &&
-    e.equipe.length >= 1 && e.equipe.length <= EQUIPE_MAX && new Set(e.equipe).size === e.equipe.length && e.equipe.every((id) => doGrupo(e, id))
+    (e.equipe.length >= 1 || e.local !== 'luta') && e.equipe.every((id) => saudavel(doGrupo(e, id) ?? {})) && e.equipe.length <= EQUIPE_MAX && new Set(e.equipe).size === e.equipe.length && e.equipe.every((id) => doGrupo(e, id))
 }
 
 // Recebe o save já lido do JSON, converte se for antigo e devolve o estado pronto para jogar, ou null se for inválido.
@@ -881,6 +958,7 @@ export function restaurar(e) {
     if (e.v === 4) e = converterV4(e)
     if (e.v === 5) e = { ...e, v: 6, abrigo: A.novoAbrigo() }
     if (e.v === 6) e = { ...e, v: 7, abrigo: { horda: A.HORDA, ultima: null, ...e.abrigo } }
+    if (e.v === 7) e = { local: 'luta', recuar: 'metade', voltam: [], ...e, v: 8 }
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

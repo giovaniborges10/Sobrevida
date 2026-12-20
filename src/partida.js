@@ -3,7 +3,7 @@
 import * as M from './motor.js'
 
 // Suba este número a cada mudança nas regras do jogo e publique a função "jogo" junto.
-export const VERSAO = 5
+export const VERSAO = 6
 export const ACOES_MAX = 2000 // por envio
 export const PASSOS_MAX = (2 * 3600) / M.PASSO // por envio, para caber no limite de CPU do servidor
 
@@ -27,6 +27,10 @@ const ACOES = {
   treinarPet: (e, id) => M.treinarPet(e, id),
   soltarPet: (e, id) => M.soltarPet(e, id),
   construir: (e, nome) => M.construir(e, nome),
+  voltar: (e) => M.voltarAoAbrigo(e),
+  sair: (e) => M.sairParaLutar(e),
+  recuo: (e, quando) => M.definirRecuo(e, quando),
+  tratar: (e, id) => M.tratar(e, id),
   trabalhar: (e, nome, id) => M.trabalhar(e, nome, id),
   pesquisar: (e, k) => M.pesquisar(e, k),
   descartar: (e, r) => M.descartarAte(e, r),

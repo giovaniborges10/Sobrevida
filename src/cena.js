@@ -1,7 +1,8 @@
 // Batalha: cenário, personagens e luz em 400x160 pixels, ampliados 3x. Textos e barras entram por cima, nítidos.
 import { RARIDADES } from './itens.js'
 import { tela, pincel, desenharHeroi, desenharZumbi, corDoZumbi } from './pixel.js'
-import { cenario, luzDaZona, LARG, ALT, CHAO } from './cenario.js'
+import { cenario, luzDaZona, quintal, LARG, ALT, CHAO } from './cenario.js'
+import { desenharPatio, LUGARES } from './patio.js'
 
 const K = 3
 export const CENA = { largura: LARG * K, altura: ALT * K }
@@ -102,7 +103,67 @@ function brilho(x, y, raio, cor, forca) {
 const POSTES = [[267, 53], [178, 53], [333, 53], [261, 53], [303, 53]]
 const TAMBOR = 12
 
+// ---------- Abrigo ----------
+// O que dá para tocar na cena do abrigo, em pixels do cenário. main.js marca o foco ao passar o mouse.
+export let areasDoAbrigo = []
+let focoAbrigo = null
+export const focarAbrigo = (nome) => { focoAbrigo = nome }
+const CAMAS = [[226, 145], [192, 145], [158, 145], [124, 145], [90, 145], [56, 145]] // macas na frente da Enfermaria
+
+function chuva(dt) {
+  b.globalAlpha = 0.3
+  if (!calmo.matches) for (const g of gotas) {
+    g.y += g.v * dt; g.x -= g.v * 0.22 * dt
+    if (g.y > ALT) { g.y = -6; g.x = Math.random() * (LARG + 60) }
+    r('#b9ccd0', g.x, g.y, 1, 4)
+  }
+  b.globalAlpha = 1
+}
+
+function abrigo(c, e, t, dt) {
+  const tf = calmo.matches ? 0 : t
+  const a = e.abrigo
+  b.drawImage(quintal(), 0, 0)
+  areasDoAbrigo = desenharPatio(pincel(b), a, tf, focoAbrigo)
+  tambor(TAMBOR, tf)
+  const feridos = e.grupo.filter((h) => h.ferido)
+  feridos.slice(0, CAMAS.length).forEach((h, i) => {
+    const [x, y] = CAMAS[i]
+    r('#0a0d0c', x - 16, y - 1, 32, 4); r('#8a7a5a', x - 15, y - 2, 30, 2); r('#d8d0b8', x - 15, y - 3, 30, 1); r('#3e3a32', x - 15, y + 1, 1, 3); r('#3e3a32', x + 14, y + 1, 1, 3)
+    desenharHeroi(b, x, y + 9, h, 0, true)
+  })
+  const ficam = e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
+  ficam.forEach((h, i) => { const x = 30 + i * 13, y = CHAO + (i % 2) * 12; b.globalAlpha = 0.4; r('#0a0d0c', x - 9, y - 1, 18, 3); b.globalAlpha = 1; desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false) })
+
+  const treme = 1 + 0.05 * Math.sin(tf * 11) + 0.04 * Math.sin(tf * 23)
+  l2.globalCompositeOperation = 'source-over'; l2.fillStyle = luzDaZona(0); l2.fillRect(0, 0, LARG, ALT)
+  l2.globalCompositeOperation = 'lighter'
+  brilho(TAMBOR + 14, CHAO - 22, 150 * treme, '#ff9a48', 0.62)
+  const nv = (n) => areasDoAbrigo.find((x) => x.nome === n)?.nv
+  if (nv('Central de Comando')) brilho(LUGARES['Central de Comando'][0], 52, 60, '#ffd08a', 0.35)
+  if (nv('Enfermaria')) brilho(LUGARES.Enfermaria[0] + 14, CHAO - 24, 36, '#fff0b8', 0.4)
+  if (nv('Laboratório')) brilho(LUGARES.Laboratório[0] - 6, 70, 26, '#7af0c8', 0.35)
+  if (nv('Torre de Vigia')) brilho(LUGARES['Torre de Vigia'][0], CHAO - 68, 30, '#fff0b8', 0.4)
+  b.globalCompositeOperation = 'multiply'; b.drawImage(escuro, 0, 0); b.globalCompositeOperation = 'source-over'
+  chuva(dt)
+
+  c.imageSmoothingEnabled = false
+  c.drawImage(baixo, 0, 0, CENA.largura, CENA.altura)
+  c.textAlign = 'center'; c.lineJoin = 'miter'; c.miterLimit = 3; c.strokeStyle = '#0d0f0e'; c.lineWidth = 6
+  c.font = `30px ${FONTE}`
+  const rotulo = (s, x, y, cor) => { c.strokeText(s, x * K, y * K); c.fillStyle = cor; c.fillText(s, x * K, y * K) }
+  for (const ar of areasDoAbrigo) {
+    const forte = ar.nome === focoAbrigo
+    if (ar.nv) rotulo(forte ? `${ar.nome} ${ar.nv}` : String(ar.nv), ar.x + ar.w / 2, ar.y + 2, forte ? '#ffe2a0' : '#d9cfae')
+    else if (forte) rotulo(`Construir ${ar.nome}`, ar.x + ar.w / 2, ar.y + ar.h - 14, '#c8d8a8')
+  }
+  feridos.slice(0, CAMAS.length).forEach((h, i) => rotulo(`${Math.ceil(h.ferido / 60)} min`, CAMAS[i][0] - 6, CAMAS[i][1] - 9, '#e8a090'))
+  if (feridos.length > CAMAS.length) rotulo(`+${feridos.length - CAMAS.length} feridos`, 110, 156, '#e8a090')
+  if (!areasDoAbrigo.length) { c.font = `36px ${FONTE}`; rotulo('O grupo ainda acampa na rua. O abrigo abre depois da fase 1-5.', LARG / 2, 30, '#d9cfae') }
+}
+
 export function desenhar(c, e, t, dt, fmt) {
+  if (e.local !== 'luta') { e.eventos.length = 0; return abrigo(c, e, t, dt) }
   const l = e.luta
   if (l !== lutaAntes) { lutaAntes = l; manchas = manchas.slice(-8) }
   lerEventos(e, fmt)
