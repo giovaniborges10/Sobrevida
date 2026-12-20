@@ -4,7 +4,7 @@ import * as I from './itens.js'
 import * as Pt from './pets.js'
 import * as A from './abrigo.js'
 import { HABILIDADES } from './habilidades.js'
-import { desenhar, CENA } from './cena.js'
+import { desenhar, CENA, areasDoAbrigo, focarAbrigo } from './cena.js'
 import { retrato as pintarRetrato, retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
@@ -69,7 +69,7 @@ function efeitoObra(nome, n) {
     'Central de Comando': `Libera as outras construções até o nível ${n}`,
     Alojamento: `+${A.vagasExtras({ nv: { Alojamento: n } })} vagas no grupo`,
     Depósito: `Guarda até ${fmt(A.estoqueMax({ nv: { Depósito: n } }))} de cada recurso`,
-    Enfermaria: `${prod}. Com ${A.CURATIVO} remédios, quem cai treina 1 luta em vez de ${M.TREINO}`,
+    Enfermaria: `${prod}. Feridos se curam ${fmt(30 * n)}% mais rápido, e ${A.CURATIVO} remédios curam na hora`,
     'Canil e Gatil': `+${A.canilExtra({ nv: { 'Canil e Gatil': n } })} vagas no canil`,
     'Campo de Treino': `Quem fica fora da equipe ganha ${fmt(A.xpReservas({ nv: { 'Campo de Treino': n } }) * 100 * (1 + M.trabalhoDe(e, nome)))}% do XP da luta`,
     Destilaria: `${prod}, gastando ${A.GASTO.Destilaria[1] * n} de comida`,
@@ -126,8 +126,8 @@ const ABAS = {
       <div class="lista">${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
         const iguais = M.copias(e, h).length
-        const entrar = dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
-        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Qualidade ${h.qualidade} · nível ${h.nivel} · poder ${fmt(M.poder(e, h))}${M.podeSubir(h) && iguais > 1 ? `<br>${iguais} de 3 cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}</p>
+        const entrar = h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
+        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Qualidade ${h.qualidade} · nível ${h.nivel} · poder ${fmt(M.poder(e, h))}${M.podeSubir(h) && iguais > 1 ? `<br>${iguais} de 3 cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
           <div class="acoes">${entrar}${M.podeSubir(h) && iguais > 2 ? botao('ascender', 'Ascender', { id: h.id }, 'class="forte"') : ''}${dentro ? '' : botao('dispensar', 'Dispensar', { id: h.id })}</div></div></article>`
       }).join('')}</div>`
   }],
@@ -166,16 +166,7 @@ const ABAS = {
     const recursos = ['sucata', ...Object.keys(A.RECURSOS)].map((k) => `<div>${desenho(k)}<span><b data-rec="${k}">${fmt(k === 'sucata' ? e.sucata : a.rec[k])}</b>${k === 'sucata' ? '' : `<small> de ${fmt(A.estoqueMax(a))}</small>`}<br><small class="${b[k] < 0 ? 'menos' : 'mut'}">${b[k] < 0 ? '−' : '+'}${fmt(Math.abs(b[k]))} por hora</small></span></div>`).join('')
     const fome = A.comFome(a)
     const fila = a.obras.map((o, i) => `<li>${desenho(ICONE_OBRA[o.nome])}<span>${o.nome}, nível ${A.nivel(a, o.nome) + 1 + a.obras.slice(0, i).filter((x) => x.nome === o.nome).length}</span><span class="mut" ${i ? '' : 'data-obra'}>${i ? 'na fila' : tempo(o.resta)}</span></li>`).join('')
-    const porCategoria = ['Especial', 'Produção', 'Defesa', 'Suporte'].map((cat) => `<h3>${{ Especial: 'Comando', Produção: 'Produção', Defesa: 'Defesa', Suporte: 'Apoio' }[cat]}</h3><div class="lista">${[...A.CONSTRUCOES.values()].filter((c) => c.cat === cat).map((c) => {
-      const n = A.nivel(a, c.nome), futuro = A.nivelFuturo(a, c.nome)
-      const custo = A.custoObra(c.nome, futuro + 1)
-      const trava = !A.podeSubir(a, c.nome) ? (c.nome === A.CENTRAL ? 'Nível máximo' : A.nivelFuturo(a, A.CENTRAL) < c.abre ? `Abre com a Central no nível ${c.abre}` : `Suba a Central para o nível ${futuro + 1}`) : a.obras.length >= A.FILA ? `Fila cheia (${A.FILA} obras)` : Object.entries(custo).some(([k, v]) => k !== 'sucata' && v > A.estoqueMax(a)) ? `Custa mais do que o Depósito guarda (${fmt(A.estoqueMax(a))}). Melhore o Depósito primeiro` : ''
-      const h = M.doGrupo(e, a.trab[c.nome])
-      const vaga = A.TRABALHO(c) && n ? botao('vagaObra', h ? `${h.nome} <span class="mut">+${fmt(M.trabalhoDe(e, c.nome) * 100)}%</span>` : 'Pôr alguém para trabalhar', { n: c.nome }, h ? '' : 'class="livre"') : ''
-      return `<article class="cartao obra" style="--c:${n ? '#9cc46a' : '#48524c'}">${desenho(ICONE_OBRA[c.nome])}<div><h3>${c.nome} <small class="mut">${n ? `nível ${n}` : 'não construída'}</small></h3>
-        <p>${n ? efeitoObra(c.nome, n) : '<span class="mut">Ainda não existe.</span>'}</p>${trava ? '' : `<p class="mut">Nível ${futuro + 1}: ${efeitoObra(c.nome, futuro + 1)}</p>`}
-        <div class="acoes">${trava ? `<span class="mut">${trava}</span>` : botao('construir', `${n || futuro ? 'Melhorar' : 'Construir'} <span class="custo">${custos(custo)}</span><small>${tempo(A.tempoObra(c.nome, futuro + 1))}</small>`, { n: c.nome }, `class="forte" ${A.temRecursos(a, e.sucata, custo) ? '' : 'disabled'}`)}${vaga}</div></div></article>`
-    }).join('')}</div>`).join('')
+    const porCategoria = ['Especial', 'Produção', 'Defesa', 'Suporte'].map((cat) => `<h3>${{ Especial: 'Comando', Produção: 'Produção', Defesa: 'Defesa', Suporte: 'Apoio' }[cat]}</h3><div class="lista">${[...A.CONSTRUCOES.values()].filter((c) => c.cat === cat).map(cartaoObra).join('')}</div>`).join('')
     const max = A.pesquisaMax(a)
     const lab = A.nivel(a, 'Laboratório') ? `<h3>Pesquisas</h3><p class="mut">Valem para sempre, para todo o grupo.</p><div class="lista">${Object.entries(A.PESQUISAS).map(([k, p]) => {
       const nv = a.pesq[k] ?? 0
@@ -195,7 +186,7 @@ const ABAS = {
     const atual = Math.floor((e.fase - 1) / 10)
     const ultimo = Math.max(5, Math.ceil(e.recorde / 10))
     const setores = Array.from({ length: 5 }, (_, i) => ultimo - 5 + i) // depois da Base Militar, mostra os 5 mais novos
-    return `<div class="linha"><div><h2>Mapa</h2><p class="mut">${e.parada ? `A equipe fica repetindo a fase ${M.nomeFase(e.parada)}. Se cair, recua uma e continua lá.` : `A equipe avança sozinha. Quando cai, recua uma fase e vence ${M.TREINO} lutas antes de tentar de novo.`} Toque numa fase já alcançada para ficar nela.</p></div>
+    return `<div class="linha"><div><h2>Mapa</h2><p class="mut">${e.parada ? `A equipe fica repetindo a fase ${M.nomeFase(e.parada)}. Se cair, recua uma e continua lá.` : `A equipe avança sozinha. Quando perde, recua uma fase e vence ${M.TREINO} lutas antes de tentar de novo. Quem cai fica ferido e se cura no abrigo.`} Toque numa fase já alcançada para ficar nela.</p></div>
       ${e.parada ? botao('ir', 'Voltar a avançar', { f: 0 }, 'class="forte"') : ''}</div>
       <ol class="mapa">${setores.map((i) => {
         const base = i * 10
@@ -218,7 +209,7 @@ const ABAS = {
 // ---------- Ações ----------
 
 const ACOES = {
-  aba: ({ v }) => { aba = v },
+  aba: ({ v }) => { aba = v; if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
   melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
@@ -247,7 +238,10 @@ const ACOES = {
   fabricar: ({ c }) => { const it = agir('fabricar', c); if (it) recado(`Fabricado: ${it.nome} (${rar(it).name})`) },
   reforcar: ({ id }) => { if (agir('reforcar', Number(id))) { recado('Item reforçado'); if ($('caixa').open && slotAberto) abrirSlot(slotAberto) } },
   escolherPet: () => abrirPets(escolhido),
-  construir: ({ n }) => { if (agir('construir', n)) recado(`Obra de ${n} na fila`) },
+  ordem: () => { if (e.local === 'luta') agir('voltar'); else if (!agir('sair')) recado('Ninguém em condição de lutar. Ponha alguém saudável na equipe.') },
+  tratar: ({ id }) => { if (agir('tratar', Number(id))) recado('Curado') },
+  obra: ({ n }) => abrirObra(n),
+  construir: ({ n }) => { if (agir('construir', n)) { recado(`Obra de ${n} na fila`); if ($('caixa').open && obraAberta === n) abrirObra(n) } },
   pesquisar: ({ k }) => { if (agir('pesquisar', k)) recado(`${A.PESQUISAS[k].nome}: nível ${e.abrigo.pesq[k]}`) },
   vagaObra: ({ n }) => abrirTrabalho(n),
   trabalhar: ({ n, id }) => { agir('trabalhar', n, Number(id)); $('caixa').close() },
@@ -280,6 +274,7 @@ document.addEventListener('click', async (ev) => {
 })
 document.addEventListener('change', (ev) => {
   if (e && ev.target.matches('[data-descartar]')) { agir('descartar', ev.target.value); guardar() }
+  if (e && ev.target.id === 'recuo') { agir('recuo', ev.target.value); guardar() }
 })
 
 function abrirCaixa(html) {
@@ -290,15 +285,46 @@ function abrirCaixa(html) {
 let slotAberto = null
 function abrirSlot(s) {
   slotAberto = s
+  obraAberta = null
   const h = M.doGrupo(e, escolhido)
   const atual = h.equip[s]
   const lista = M.servem(e, h, s).map((it) => [it, M.ganhoDePoder(e, h, s, it)]).sort((a, b) => b[1] - a[1])
   abrirCaixa(`<h2>${I.SLOTS[s]} de ${h.nome}</h2>${atual ? item(atual, botao('desequipar', 'Tirar', { s }) + reforco(atual)) : '<p>Nada equipado.</p>'}
     <div class="lista">${lista.map(([it, g]) => item(it, `${diferenca(g)}<br>${botao('equipar', 'Equipar', { s, id: it.id }, g > 0 ? 'class="forte"' : '')}`)).join('') || `<p>Nenhum item da mochila serve para ${M.FUNCOES[M.funcao(h)]} aqui.</p>`}</div>`)
 }
-function abrirTrabalho(nome) {
+function cartaoObra(c) {
+  const a = e.abrigo
+  const n = A.nivel(a, c.nome), futuro = A.nivelFuturo(a, c.nome)
+  const custo = A.custoObra(c.nome, futuro + 1)
+  const trava = !A.podeSubir(a, c.nome) ? (c.nome === A.CENTRAL ? 'Nível máximo' : A.nivelFuturo(a, A.CENTRAL) < c.abre ? `Abre com a Central no nível ${c.abre}` : `Suba a Central para o nível ${futuro + 1}`) : a.obras.length >= A.FILA ? `Fila cheia (${A.FILA} obras)` : Object.entries(custo).some(([k, v]) => k !== 'sucata' && v > A.estoqueMax(a)) ? `Custa mais do que o Depósito guarda (${fmt(A.estoqueMax(a))}). Melhore o Depósito primeiro` : ''
+  const h = M.doGrupo(e, a.trab[c.nome])
+  const vaga = A.TRABALHO(c) && n ? botao('vagaObra', h ? `${h.nome} <span class="mut">+${fmt(M.trabalhoDe(e, c.nome) * 100)}%</span>` : 'Pôr alguém para trabalhar', { n: c.nome }, h ? '' : 'class="livre"') : ''
+  return `<article class="cartao obra" style="--c:${n ? '#9cc46a' : '#48524c'}">${desenho(ICONE_OBRA[c.nome])}<div><h3>${c.nome} <small class="mut">${n ? `nível ${n}` : 'não construída'}</small></h3>
+    <p>${n ? efeitoObra(c.nome, n) : '<span class="mut">Ainda não existe.</span>'}</p>${trava ? '' : `<p class="mut">Nível ${futuro + 1}: ${efeitoObra(c.nome, futuro + 1)}</p>`}
+    <div class="acoes">${trava ? `<span class="mut">${trava}</span>` : botao('construir', `${n || futuro ? 'Melhorar' : 'Construir'} <span class="custo">${custos(custo)}</span><small>${tempo(A.tempoObra(c.nome, futuro + 1))}</small>`, { n: c.nome }, `class="forte" ${A.temRecursos(a, e.sucata, custo) ? '' : 'disabled'}`)}${vaga}</div></div></article>`
+}
+let obraAberta = null
+function abrirObra(nome) {
   const c = A.CONSTRUCOES.get(nome)
-  const livres = e.grupo.filter((h) => !e.equipe.includes(h.id)).map((h) => [h, A.bonusTrabalho(h.qualidade, M.funcao(h), c)]).sort((x, y) => y[1] - x[1])
+  obraAberta = nome
+  abrirCaixa(`<div class="lista">${cartaoObra(c)}</div><div class="acoes">${botao('aba', 'Ver o abrigo inteiro', { v: 'abrigo' })}</div>`)
+}
+// Toque e mouse na cena do abrigo: a cena é ampliada e pode estar cortada (object-fit: cover).
+function obraNoPonto(ev) {
+  if (!e || e.local === 'luta') return null
+  const t = $('tela'), q = t.getBoundingClientRect()
+  const s = Math.max(q.width / t.width, q.height / t.height)
+  const x = (ev.clientX - q.left) / s / 3, y = (ev.clientY - q.top - (q.height - t.height * s) / 2) / s / 3
+  return areasDoAbrigo.find((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h)?.nome ?? null
+}
+$('tela').addEventListener('pointermove', (ev) => { const n = obraNoPonto(ev); focarAbrigo(n); $('tela').style.cursor = n ? 'pointer' : '' })
+$('tela').addEventListener('pointerleave', () => focarAbrigo(null))
+$('tela').addEventListener('click', (ev) => { const n = obraNoPonto(ev); if (n) abrirObra(n) })
+$('recuo').innerHTML = Object.entries(M.RECUAR).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')
+function abrirTrabalho(nome) {
+  obraAberta = null
+  const c = A.CONSTRUCOES.get(nome)
+  const livres = e.grupo.filter((h) => !e.equipe.includes(h.id) && !h.ferido).map((h) => [h, A.bonusTrabalho(h.qualidade, M.funcao(h), c)]).sort((x, y) => y[1] - x[1])
   const atual = M.doGrupo(e, e.abrigo.trab[nome])
   abrirCaixa(`<h2>Quem trabalha em ${nome}?</h2><p>Rende mais com Qualidade alta. ${M.FUNCOES[c.funcao]} rende o dobro aqui. Quem está na equipe não pode trabalhar.</p>
     ${atual ? `<div class="acoes">${botao('trabalhar', `Liberar ${atual.nome}`, { n: nome, id: 0 })}</div>` : ''}
@@ -385,9 +411,17 @@ function painel(ja) {
 
 function aoVivo() {
   const l = e.luta
-  texto('fase', 'Setor ' + M.nomeFase(e.fase))
-  texto('zona', e.parada ? 'Repetindo esta fase' : e.treino ? `Treinando: ${e.treino} para tentar de novo` : M.zona(e.fase))
-  texto('resto', `${l.espera.length + l.zumbis.length} de ${l.total} zumbis, ${Math.max(0, Math.ceil(l.resta))} s`)
+  const fora = e.local !== 'luta'
+  const feridos = e.grupo.filter((h) => h.ferido)
+  texto('fase', fora ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
+  texto('zona', fora ? (e.local === 'curando' ? `Cuidando dos feridos. A equipe sai em ${tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e))}` : 'Parados até você mandar sair') : e.parada ? 'Repetindo esta fase' : e.treino ? `Treinando: ${e.treino} para tentar de novo` : M.zona(e.fase))
+  texto('resto', fora ? `Próxima luta: setor ${M.nomeFase(e.fase)}` : `${l.espera.length + l.zumbis.length} de ${l.total} zumbis, ${Math.max(0, Math.ceil(l.resta))} s`)
+  texto('ordem', fora ? 'Sair para lutar' : 'Voltar ao abrigo')
+  $('ordem').classList.toggle('forte', fora)
+  $('tela').setAttribute('aria-label', fora ? 'O abrigo e suas construções' : 'Batalha automática entre sua equipe e os zumbis')
+  document.querySelector('.cena').classList.toggle('no-abrigo', fora)
+  if ($('recuo').value !== e.recuar && document.activeElement !== $('recuo')) $('recuo').value = e.recuar
+  for (const f of document.querySelectorAll('[data-ferido]')) { const h = M.doGrupo(e, Number(f.dataset.ferido)); if (h?.ferido) f.textContent = tempo(h.ferido / M.ritmoCura(e)) }
   texto('recorde', 'Recorde ' + M.nomeFase(e.recorde))
   texto('sucata', fmt(e.sucata))
   const trilha = Array.from({ length: 10 }, (_, i) => (i < (e.fase - 1) % 10 ? 'f' : i === (e.fase - 1) % 10 ? 'a' : '')).join()
@@ -468,8 +502,8 @@ function recuperar(segundos) {
   e.eventos.length = 0
   if (segundos >= 60) {
     const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
-    texto('voltat', `Sua equipe lutou por ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}.`)
-    $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
+    texto('voltat', `Passaram ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}. ${e.local === 'luta' ? 'A equipe está lutando.' : e.local === 'curando' ? 'A equipe está no abrigo cuidando dos feridos.' : 'A equipe está no abrigo, esperando você mandar sair.'}`)
+    $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : []), ...(g.feridos ? [['Vezes que alguém caiu', g.feridos]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
     if (!$('volta').open) $('volta').showModal()
   }
   guardar()

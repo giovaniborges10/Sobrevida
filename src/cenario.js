@@ -142,3 +142,35 @@ export function cenario(z) {
   for (let i = 0; i < 26; i++) r(['#b9b09a', '#7a6c48', '#8a3a30', '#59605b'][n(0, 3)], n(0, LARG), n(RUA + 2, 156), n(1, 4), n(1, 2)) // lixo
   return (prontos[z] = cv)
 }
+
+// Pátio do abrigo: céu, cidade ao longe, cerca de chapas e chão de terra. As construções entram por cima, em cena.js.
+export const FUNDO_ABRIGO = 84 // linha das construções do fundo
+let patio = null
+export function quintal() {
+  if (patio) return patio
+  const [cv, c] = tela(LARG, ALT)
+  const { r, lin } = pincel(c)
+  let s = 977
+  const a = () => (s = (s * 16807) % 2147483647) / 2147483647
+  const n = (i, f) => i + Math.floor(a() * (f - i + 1))
+  const Z = ZONAS[0]
+  Z.ceu.forEach((cor, i) => r(cor, 0, i * 14, LARG, ALT))
+  for (let x = -4; x < LARG;) { const l = n(14, 34), h = n(10, 30); r(Z.longe, x, 62 - h, l, h); for (let jx = x + 3; jx < x + l - 3; jx += 5) for (let jy = 66 - h; jy < 58; jy += 6) if (a() < 0.06) r('#c98f3f', jx, jy, 2, 2); x += l + n(0, 6) }
+  // cerca de chapas, com remendos e arame em cima
+  const CHAPAS = ['#5a5f58', '#62564a', '#4e5852', '#6a5a48', '#585e60']
+  for (let x = 0; x < LARG; x += 12) {
+    const cor = CHAPAS[n(0, 4)], topo = 52 + n(0, 5)
+    r(cor, x, topo, 12, FUNDO_ABRIGO - topo)
+    for (let k = x + 2; k < x + 12; k += 3) r(tom(cor, -12), k, topo + 1, 1, FUNDO_ABRIGO - topo - 1)
+    r(tom(cor, 18), x, topo, 12, 1)
+    if (a() < 0.3) { const y = n(topo + 4, 74); r('#7a4a2a', x + n(1, 5), y, 5, 4); r('#9a6238', x + 2, y, 2, 1) }
+  }
+  for (let x = 0; x < LARG; x += 2) r('#8a8f86', x, 49 + ((x >> 2) % 2), 1, 1)
+  for (let x = 6; x < LARG; x += 24) r('#3e3a32', x, 46, 2, 40)
+  // chão de terra batida, mais claro perto da fogueira
+  r('#3a3428', 0, FUNDO_ABRIGO, LARG, ALT - FUNDO_ABRIGO)
+  for (let y = FUNDO_ABRIGO; y < ALT; y++) for (let i = 0; i < 26; i++) r(a() < 0.5 ? '#433c2e' : '#2f2a20', n(0, LARG), y, n(1, 4), 1)
+  for (let i = 0; i < 40; i++) r('#575040', n(0, LARG), n(FUNDO_ABRIGO + 2, ALT), 2, 1)
+  lin('#4a4334', 0, 146, LARG, 140, 3) // trilha
+  return (patio = cv)
+}
