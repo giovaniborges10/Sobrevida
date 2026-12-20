@@ -242,6 +242,157 @@ export function retrato(h) {
   })
 }
 
+// ---------- Pets ----------
+
+// Cada pet: desenho da família e as cores dele.
+const VISUAL_PET = {
+  Neguinho: ['cao', { pelo: '#26221f', claro: '#3a3430', orelha: 'caida' }],
+  Julie: ['cao', { pelo: '#e6e1d6', claro: '#f4f0e6', mancha: '#2a2522', orelha: 'franja', laco: '#c0506a' }],
+  Mila: ['cao', { pelo: '#c79a52', claro: '#dcb46a', mancha: '#2a2420', orelha: 'pe', sela: true }],
+  Niko: ['cao', { pelo: '#e6e1d6', claro: '#f4f0e6', mancha: '#2a2522', orelha: 'franja', juba: true }],
+  Timão: ['cao', { pelo: '#ece8de', claro: '#faf7f0', mancha: '#8a5a32', orelha: 'dobrada' }],
+  Fumaça: ['gato', { pelo: '#7d8287', claro: '#9aa0a4', olho: '#d8c050' }],
+  Faísca: ['gato', { pelo: '#d4823a', claro: '#e8a45a', listra: '#a85a24', olho: '#6aa84a' }],
+  Pipoca: ['gato', { pelo: '#ece8e0', claro: '#faf8f2', olho: '#5a9ad0' }],
+  Milo: ['gato', { pelo: '#e2a868', claro: '#f0c48a', listra: '#c4864a', olho: '#c09a3a' }],
+  Luna: ['gato', { pelo: '#ece8e0', claro: '#faf8f2', metade: '#7d8287', olho: '#7ab06a' }],
+  Correio: ['ave', { pena: '#8a9096', clara: '#a8aeb4', peito: '#6a7a8a', pescoco: '#4e8a7a', bico: '#3a3634', olho: '#d06a2a' }],
+  Falador: ['ave', { pena: '#3f9a4a', clara: '#5ab45a', peito: '#d8c040', pescoco: '#c8402e', bico: '#2a2624', olho: '#e8dcc0', curvo: true }],
+  Sentinela: ['ave', { pena: '#25272c', clara: '#3a3e48', peito: '#2e3038', pescoco: '#2a2c34', bico: '#1a1a1e', olho: '#1a1a1a' }],
+  Harpia: ['ave', { pena: '#6e7076', clara: '#b8b8b4', peito: '#e2e0d8', pescoco: '#3a3a3e', bico: '#2a2624', olho: '#c89a3a', curvo: true, crista: true }],
+  Celeste: ['ave', { pena: '#2e6eb4', clara: '#4a90d0', peito: '#e8c040', pescoco: '#2e6eb4', bico: '#1e1e22', olho: '#e8dcc0', curvo: true }],
+  'Varre-Varre': ['aspirador', {}],
+  Zumbido: ['drone', {}],
+  'K9-Ferrugem': ['robocao', {}],
+  'Sentinela-7': ['torre', {}],
+  ÍRIS: ['tela', {}],
+  Fuinha: ['furao', {}],
+  'Cobaia 47': ['rato', {}],
+}
+const DESENHO_PET = {
+  cao({ r }, v) {
+    const s = tom(v.pelo, -22), mancha = v.mancha ?? s
+    if (v.orelha === 'caida') { r(s, 7, 10, 5, 12); r(s, 24, 10, 5, 12) }
+    if (v.orelha === 'franja') { r(mancha, 6, 9, 6, 16); r(mancha, 24, 9, 6, 16); r(tom(mancha, 20), 7, 11, 2, 10); r(tom(mancha, 20), 27, 11, 2, 10) }
+    if (v.orelha === 'pe') { for (let i = 0; i < 7; i++) { r(mancha, 10 + Math.floor(i / 2), 3 + i, 5 - i * 0.6, 1); r(mancha, 22 - Math.floor(i / 3), 3 + i, 4, 1) } r('#c98a7a', 12, 7, 1, 3); r('#c98a7a', 23, 7, 1, 3) }
+    if (v.orelha === 'dobrada') { r(mancha, 10, 7, 5, 4); r(mancha, 21, 7, 5, 4); r(tom(mancha, -20), 13, 10, 2, 1); r(tom(mancha, -20), 21, 10, 2, 1) }
+    if (v.juba) { r(s, 8, 6, 20, 22); r(v.pelo, 9, 5, 18, 3) }
+    // ombros e cabeça
+    r(s, 6, 28, 24, 8); r(v.pelo, 8, 27, 20, 9); r(v.claro, 14, 28, 8, 8)
+    r(v.pelo, 10, 8, 16, 17); r(v.pelo, 11, 25, 14, 2); r(s, 10, 8, 3, 16); r(v.claro, 22, 10, 2, 5)
+    if (v.sela) { r(mancha, 11, 7, 14, 5); r(tom(mancha, 20), 17, 7, 4, 1) }
+    if (v.mancha && !v.sela && v.orelha === 'dobrada') { r(mancha, 19, 9, 6, 8); r(tom(mancha, 20), 22, 10, 2, 2) }
+    if (v.orelha === 'franja') { r(v.claro, 14, 5, 8, 4); r(v.laco ?? v.claro, 16, 3, 4, 3); if (v.laco) { r(tom(v.laco, 30), 17, 3, 1, 1); r(v.laco, 14, 4, 2, 2); r(v.laco, 20, 4, 2, 2) } }
+    // focinho, nariz, olhos
+    r(v.claro, 13, 17, 10, 8); r(tom(v.claro, -14), 13, 23, 10, 2); r('#151312', 16, 17, 4, 3); r('#5a5450', 17, 17, 1, 1)
+    r('#151312', 17, 20, 1, 3); r('#151312', 15, 23, 6, 1); r('#a8464a', 17, 24, 2, 2)
+    for (const x of [13, 20]) { r('#151312', x, 13, 3, 3); r('#efe8d8', x + 1, 13) }
+    if (v.pelo === '#26221f') for (const x of [13, 20]) r('#5a4a3a', x - 1, 11, 4, 1)
+  },
+  gato({ r }, v) {
+    const s = tom(v.pelo, -22)
+    const meio = (cor, x, y, w, h) => { r(cor, x, y, w, h); if (v.metade && x + w > 18) r(v.metade, Math.max(18, x), y, x + w - Math.max(18, x), h) }
+    // orelhas pontudas
+    for (let i = 0; i < 5; i++) { meio(v.pelo, 11 - i, 6 + i, 2 + i * 1.4, 1); meio(v.pelo, 25 - i * 0.4, 6 + i, 2 + i * 1.4, 1) }
+    r('#d88a8a', 10, 9, 2, 2); r('#d88a8a', 25, 9, 2, 2)
+    meio(s, 6, 29, 24, 7); meio(v.pelo, 8, 28, 20, 8); meio(v.claro, 14, 29, 8, 7)
+    meio(v.pelo, 9, 10, 18, 16); meio(v.pelo, 11, 26, 14, 1); meio(v.pelo, 8, 14, 20, 8)
+    r(tom(v.metade ?? v.pelo, -18), 8, 13, 3, 10)
+    if (v.listra) for (const x of [14, 17, 20]) r(v.listra, x, 10, 2, 4)
+    if (v.listra) { r(v.listra, 8, 17, 3, 1); r(v.listra, 25, 17, 3, 1) }
+    meio(v.claro, 13, 19, 10, 6)
+    for (const x of [12, 20]) { r(v.olho, x, 14, 4, 3); r('#141414', x + 1, 14, 2, 3); r('#f4f0e0', x + 3, 14) }
+    r('#d07a82', 17, 19, 2, 2); r('#5a3a3a', 17, 21, 1, 2); r('#5a3a3a', 15, 23, 6, 1)
+    for (const [x, y] of [[4, 19], [4, 22], [28, 19], [28, 22]]) r('#e8e2d2', x, y, 4, 1)
+  },
+  ave({ r }, v) {
+    const s = tom(v.pena, -24)
+    // corpo de lado, olhando para a direita
+    r(s, 6, 22, 20, 14); r(v.pena, 8, 21, 18, 15); r(v.peito, 18, 22, 9, 14); r(tom(v.peito, -18), 18, 30, 9, 2)
+    r(s, 5, 26, 6, 8); for (let i = 0; i < 4; i++) r(tom(v.clara, -10 * i), 7 + i * 3, 25 + i, 2, 8)
+    r(v.pescoco, 14, 15, 12, 8); r(tom(v.pescoco, 24), 20, 17, 4, 3)
+    r(v.pena, 12, 5, 15, 13); r(v.clara, 21, 6, 5, 5); r(s, 12, 6, 3, 11)
+    if (v.crista) { for (const [x, h] of [[11, 7], [14, 9], [17, 6]]) r(v.pescoco, x, 5 - h + 3, 3, h); r(v.peito, 18, 8, 9, 9) }
+    // bico
+    if (v.curvo) { r(v.bico, 26, 9, 5, 4); r(v.bico, 28, 12, 3, 3); r(v.bico, 29, 15, 2, 1); r(tom(v.bico, 40), 27, 9, 3, 1) }
+    else { r(v.bico, 26, 10, 6, 3); r(tom(v.bico, 40), 26, 10, 3, 1); r('#e8e0d0', 25, 9, 2, 2) }
+    r(v.olho, 21, 9, 3, 3); r('#101010', 22, 10, 1, 1); r('#f4f0e0', 23, 9)
+    if (v.pena === '#3f9a4a') { r('#c8402e', 24, 6, 3, 3); r('#d8c040', 13, 14, 5, 3) }
+  },
+  aspirador({ r }) {
+    r('#3a3e44', 4, 18, 28, 14); r('#5a6068', 5, 16, 26, 14); r('#7a828a', 7, 15, 22, 4); r('#9aa4ac', 12, 15, 10, 1)
+    r('#2a2e32', 4, 28, 28, 3); r('#c04a3a', 15, 20, 6, 4); r('#f07a5a', 16, 21, 2, 1)
+    for (const x of [8, 25]) { r('#1e2024', x, 31, 4, 3) }
+    r('#6a5a3a', 2, 30, 6, 2); r('#8a7a52', 28, 31, 6, 1) // poeira
+  },
+  drone({ r, lin }) {
+    for (const x of [3, 25]) { r('#2a2e32', x, 9, 8, 2); r('#8a929a', x + 1, 8, 6, 1); r('#4a4e54', x + 3, 11, 2, 5) }
+    lin('#4a4e54', 9, 15, 13, 18, 2); lin('#4a4e54', 27, 15, 23, 18, 2)
+    r('#c89a3a', 11, 16, 14, 9); r('#e0b44a', 13, 16, 10, 2); r('#8a6a2a', 11, 23, 14, 2)
+    r('#1a1c20', 15, 19, 6, 4); r('#5ac0d0', 16, 20, 2, 2)
+    r('#7a5a3a', 13, 26, 10, 7); r('#9a7a50', 14, 26, 8, 2); r('#5a3a22', 17, 27, 2, 6) // caixinha
+  },
+  robocao({ r }) {
+    const ferro = '#8a6a50', fer = '#a8603a'
+    r(ferro, 9, 3, 5, 7); r(ferro, 23, 3, 5, 7); r('#5a4434', 10, 4, 3, 5); r('#5a4434', 24, 4, 3, 5)
+    r('#5a4a40', 6, 28, 24, 8); r('#7a6858', 8, 27, 20, 9); r('#c07a3a', 16, 29, 4, 3)
+    r(ferro, 9, 8, 18, 18); r('#a88a6a', 21, 10, 4, 5); r('#5a4434', 9, 8, 3, 18)
+    r(fer, 11, 21, 4, 3); r(fer, 23, 12, 2, 4); r(fer, 13, 9, 3, 2) // ferrugem
+    r('#6a5444', 12, 18, 12, 7); r('#2a2420', 16, 18, 4, 2)
+    r('#2a2420', 13, 23, 10, 1); for (let x = 14; x < 22; x += 2) r('#cfc6b4', x, 22)
+    for (const x of [12, 20]) { r('#1a1614', x, 12, 5, 4); r('#e04a2a', x + 1, 13, 3, 2); r('#ffb07a', x + 2, 13) }
+    r('#3a302a', 17, 3, 2, 5); r('#e04a2a', 17, 2, 2, 1)
+  },
+  torre({ r, lin }) {
+    lin('#4a4e54', 12, 26, 7, 35, 2); lin('#4a4e54', 24, 26, 29, 35, 2); lin('#3a3e44', 18, 27, 18, 35, 2)
+    r('#5a6460', 8, 14, 20, 13); r('#7a8682', 10, 14, 16, 3); r('#3e4644', 8, 24, 20, 3)
+    r('#2a2e30', 26, 17, 9, 4); r('#4a5250', 26, 17, 9, 1); r('#1a1c1e', 33, 18, 2, 2)
+    r('#c8a03a', 11, 19, 3, 3); r('#1a1c1e', 15, 18, 8, 5); r('#e04a2a', 16, 19, 2, 2)
+    r('#3e4644', 14, 9, 8, 6); r('#5a6460', 15, 9, 6, 2); r('#7aa0a8', 20, 11, 1, 2)
+    r('#c8a03a', 9, 27, 2, 1)
+  },
+  tela({ r }) {
+    r('#3a3e44', 5, 5, 26, 22); r('#5a6068', 6, 4, 24, 2); r('#0e1418', 7, 7, 22, 17)
+    for (let y = 8; y < 24; y += 2) r('#122028', 7, y, 22, 1)
+    r('#1e5a6a', 11, 10, 14, 11); r('#2a90a8', 13, 11, 10, 9); r('#7ae0f0', 15, 13, 6, 5); r('#e8fcff', 16, 14, 3, 3); r('#0e1418', 17, 15, 1, 1)
+    r('#2a2e32', 15, 27, 6, 4); r('#4a4e54', 9, 31, 18, 3); r('#7ae0f0', 26, 25, 2, 1)
+  },
+  furao({ r }) {
+    r('#c8b898', 4, 26, 30, 10); r('#e0d4b8', 8, 25, 22, 10); r('#5a4a3a', 2, 30, 6, 6)
+    r('#d8ccb0', 10, 9, 18, 17); r('#efe6d0', 12, 18, 14, 8); r('#b8a888', 10, 9, 3, 16)
+    r('#c8b898', 9, 6, 5, 5); r('#c8b898', 24, 6, 5, 5); r('#d88a8a', 10, 7, 3, 3); r('#d88a8a', 25, 7, 3, 3)
+    r('#4a3a2e', 10, 13, 18, 5); r('#6a5644', 11, 12, 16, 1) // máscara
+    for (const x of [12, 21]) { r('#141210', x, 14, 4, 3); r('#efe8d8', x + 2, 14) }
+    r('#a85a5a', 17, 20, 3, 2); r('#5a3a3a', 18, 22, 1, 2); r('#5a3a3a', 16, 24, 5, 1)
+    for (const [x, y] of [[5, 21], [27, 21]]) r('#efe6d0', x, y, 5, 1)
+  },
+  rato({ r }) {
+    r('#e2ddd2', 6, 27, 24, 9); r('#f4f0e8', 8, 26, 20, 10)
+    r('#e8b0b0', 4, 5, 10, 10); r('#e8b0b0', 22, 5, 10, 10); r('#f4d0d0', 6, 7, 6, 6); r('#f4d0d0', 24, 7, 6, 6)
+    r('#ece8de', 10, 10, 16, 15); r('#f8f6f0', 13, 17, 10, 9); r('#d0cabe', 10, 10, 3, 14)
+    for (const x of [12, 21]) { r('#c01e24', x, 14, 3, 3); r('#ff8a80', x + 2, 14) }
+    r('#e88a90', 17, 21, 3, 2); r('#9a6a6a', 18, 23, 1, 2)
+    for (const [x, y] of [[4, 22], [4, 25], [27, 22], [27, 25]]) r('#d8d2c4', x, y, 5, 1)
+    r('#4a8ac0', 22, 30, 6, 3); r('#ffffff', 23, 31, 4, 1) // etiqueta de laboratório
+  },
+}
+const FUNDO_PET = { cao: '#3a3328', gato: '#33303a', ave: '#2c3640', aspirador: '#2e3434', drone: '#2e3434', robocao: '#2e3434', torre: '#2e3434', tela: '#2e3434', furao: '#3a3328', rato: '#2c3a34' }
+export function retratoPet(nome) {
+  return guardar('p ' + nome, () => {
+    const [forma, v] = VISUAL_PET[nome]
+    const [corpo, c] = tela(RETRATO, RETRATO)
+    DESENHO_PET[forma](pincel(c), v)
+    contornar(corpo)
+    const [cv, f] = tela(RETRATO, RETRATO)
+    const q = pincel(f).r
+    const fundo = FUNDO_PET[forma]
+    q(fundo, 0, 0, 36, 36); q(tom(fundo, 10), 0, 0, 36, 12)
+    for (let y = 22; y < 36; y++) for (let x = y % 2; x < 36; x += 2) q(tom(fundo, -10), x, y)
+    f.drawImage(corpo, 0, 0)
+    return cv
+  })
+}
+
 // ---------- Zumbis ----------
 
 const CORPO_Z = {
@@ -322,6 +473,8 @@ const ICONES = {
   cabeca({ r, b }) { b('#6f7a5a', 5, 6, 14, 9); r('#8f9a74', 9, 5, 8, 2); b('#545d43', 3, 14, 18, 3); r('#2b2420', 7, 17, 1, 4); r('#2b2420', 16, 17, 1, 4) },
   peito({ r, b }) { b('#4f5a48', 5, 4, 5, 6); b('#4f5a48', 14, 4, 5, 6); b('#5f6b56', 4, 8, 16, 13); b('#4a5443', 6, 14, 5, 5); b('#4a5443', 13, 14, 5, 5); r('#b89a3c', 12, 9, 1, 11) },
   botas({ r, b }) { b('#5a4230', 6, 4, 7, 12); b('#6b4f39', 6, 14, 14, 5); r('#2b211a', 5, 19, 16, 2); for (let i = 0; i < 4; i++) r('#c9b98c', 11, 6 + i * 2, 2, 1) },
+  pets({ r, b }) { b('#7a5a3a', 7, 11, 10, 9); for (const [x, y] of [[4, 6], [9, 3], [14, 3], [19, 6]]) b('#7a5a3a', x, y, 4, 5); r('#a07a52', 9, 12, 5, 2) },
+  oficina({ r, b, lin }) { b('#5a5040', 3, 15, 18, 6); r('#7a6e58', 3, 15, 18, 1); lin('#8a929a', 6, 13, 15, 4, 2); b('#8a929a', 13, 2, 7, 5); r('#2b2420', 15, 4, 3, 1); b('#a8322a', 4, 9, 4, 6) },
   acessorio({ r, b }) { b('#454d4f', 6, 8, 12, 12); r('#757f80', 8, 2, 1, 7); r('#a8322a', 14, 10, 2, 2); for (let i = 0; i < 4; i++) r('#1b1f1e', 8, 11 + i * 2, 5, 1); r('#8fb0b5', 14, 14, 3, 3) },
 }
 export function icone(nome) {

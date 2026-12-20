@@ -133,3 +133,13 @@ body{font-size:16px;padding-bottom:76px}
 .mapa li{flex-direction:column;align-items:stretch;gap:8px;padding:8px}.mapa canvas{width:100%;height:auto}.nos button::before{inset:calc(50% - 13px) calc(50% - 13px)}
 #escolha{padding:30px 10px 20px}#lista .retrato{width:72px;height:72px}#recado{bottom:90px}
 dialog{border-width:10px;border-image-width:10px;padding:14px}#caixa .cartao{padding:10px 8px 10px 14px;gap:10px}#caixa .cartao .retrato{width:54px;height:54px}#caixa .cartao h3{font-size:23px}}
+
+.item>div:last-child{display:grid;gap:6px;justify-items:end}
+.oficina{margin-bottom:18px;padding-bottom:12px;border-bottom:3px dashed #48524c}.oficina .acoes button{min-width:110px}
+.vagas{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:12px 0 18px}
+.vagas button{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;text-align:left;background:var(--fundo2);box-shadow:inset 5px 0 var(--c,#48524c);clip-path:var(--pix);padding:8px 10px 8px 16px;font:inherit;line-height:1.2}
+.vagas button:hover{background:#37413c}.vagas b{color:var(--c,inherit)}.vagas .livre{opacity:.8}
+.familias{list-style:none;padding:0;margin:8px 0 18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 16px}.familias li{color:#8f9a92}.familias .ativa{color:inherit}.familias b{color:inherit}
+.efeitos{list-style:none;margin:4px 0 0;padding:0;font-size:17px}.efeitos .afixo{color:var(--agua)}
+#painel h3{margin-top:14px}
+@media (max-width:700px){.item{grid-template-columns:40px 1fr}.item>div:last-child{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}}

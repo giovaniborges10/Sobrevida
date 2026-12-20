@@ -4,6 +4,7 @@ import jogo from '../dados/jogo.json' with { type: 'json' }
 import * as M from '../src/motor.js'
 import * as I from '../src/itens.js'
 import { HABILIDADES } from '../src/habilidades.js'
+import * as Pt from '../src/pets.js'
 
 const sementes = (n) => ({ luta: n, item: n + 1000, grupo: n + 2000 })
 const gerador = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
@@ -205,7 +206,93 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   M.avancar(e, 600)
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [4, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [5, e.recorde, e.sucata, 0, 0, 0])
+})
+
+const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
+
+test('todo pet tem efeito, e o primeiro Blindado vencido traz um e abre a Oficina', () => {
+  for (const p of Pt.PETS.values()) assert.ok(p.efeito && Pt.textoPet(pet(p.nome)).length > 5, p.nome)
+  const e = comGrupo(['Selene', 'Luís do TI', 'Chico Tatuado'])
+  e.grupo.slice(1).forEach((h) => M.escalar(e, h.id))
+  e.melhorias = { ATQ: 40, VID: 40, DEF: 40 }
+  M.irPara(e, 0)
+  e.fase = e.recorde = 10
+  M.irPara(e, 0)
+  assert.equal(M.oficinaAberta(e), false)
+  M.avancar(e, 120)
+  assert.ok(e.recorde > 10 && M.oficinaAberta(e))
+  assert.equal(e.pets.length, 1)
+  assert.ok(Pt.petValido(e.pets[0]))
+})
+
+test('Oficina: fabrica na categoria pedida e reforça até o recorde', () => {
+  const e = M.novoJogo('Chico Tatuado', sementes(4))
+  e.recorde = e.fase = 25
+  assert.equal(M.fabricar(e, 'botas'), null)
+  e.sucata = M.custoFabricar(e) * 3
+  const it = M.fabricar(e, 'botas')
+  assert.deepEqual([I.CATALOGO.get(it.nome).categoria, it.nv, I.RARIDADES.get(it.raridade).i >= 2], ['botas', 25, true])
+  assert.equal(M.fabricar(e, 'pizza'), null)
+  const velho = item('Porta de Fusca', { id: 950, nv: 3 })
+  e.grupo[0].equip.arma = velho
+  const antes = M.poder(e, e.grupo[0])
+  e.sucata = 1e9
+  assert.equal(M.reforcar(e, 950), true)
+  assert.equal(velho.nv, 25)
+  assert.ok(M.poder(e, e.grupo[0]) > antes)
+  assert.equal(M.reforcar(e, 950), false)
+})
+
+test('pets: dono ganha o secundário, a equipe o bônus, e cópias não somam', () => {
+  const e = comGrupo(['Selene', 'Glênio'])
+  e.grupo.slice(1).forEach((h) => M.escalar(e, h.id))
+  const [a, b, c] = e.grupo
+  e.pets = [pet('Neguinho', { id: 801, sec: ['VID', 5] }), pet('Neguinho', { id: 802 }), pet('Fumaça', { id: 803 }), pet('Mila', { id: 804 })]
+  const vidaB = M.atributos(e, b).VID
+  const atqB = M.atributos(e, b).ATQ
+  const atqC = M.atributos(e, c).ATQ
+  assert.ok(M.darPet(e, a.id, 801))
+  assert.ok(M.atributos(e, a).VID > M.atributos(e, { ...a, pet: undefined }).VID * 1.04) // secundário só no dono
+  assert.equal(Math.round(M.atributos(e, b).VID), Math.round(vidaB))
+  assert.ok(Math.abs(M.atributos(e, b).ATQ / atqB - 1.03) < 0.001) // +3% de ataque para todos
+  M.darPet(e, b.id, 802)
+  assert.ok(Math.abs(M.atributos(e, c).ATQ / atqC - 1.03) < 0.01)
+  assert.equal(Pt.bonusDaEquipe(M.petsDaEquipe(e)).familias.length, 0)
+  M.tirarPet(e, b.id)
+  M.darPet(e, b.id, 804)
+  e.pets.push(pet('Timão', { id: 805 }))
+  M.darPet(e, c.id, 805)
+  assert.deepEqual(Pt.bonusDaEquipe(M.petsDaEquipe(e)).familias, ['caes']) // 3 cães diferentes
+  M.tirar(e, c.id)
+  assert.ok(M.dispensar(e, c.id) > 0)
+  assert.ok(e.pets.some((p) => p.id === 805)) // pet volta para o canil
+  e.sucata = 1e9
+  assert.ok(M.treinarPet(e, 801) && M.doGrupo(e, a.id).pet.nv === 2)
+  assert.ok(M.soltarPet(e, 803) > 0 && !e.pets.some((p) => p.id === 803))
+})
+
+test('Luna levanta quem cai, uma vez por fase', () => {
+  const e = M.novoJogo('Xande', sementes(2))
+  e.pets = [pet('Luna', { id: 801 })]
+  M.darPet(e, 1, 801)
+  const p = e.luta.herois[0]
+  p.vida = -5
+  M.passo(e)
+  assert.ok(!p.caido && p.vida > 0)
+  p.vida = -5
+  M.passo(e)
+  assert.ok(p.caido)
+})
+
+test('save v4, de antes dos pets, ganha um pet por Blindado vencido', () => {
+  const e = comGrupo(['Selene'])
+  e.recorde = e.fase = 34
+  const { pets, ...antigo } = JSON.parse(M.salvar(e, 1000))
+  const um = M.carregar(JSON.stringify({ ...antigo, v: 4 }), 1000).estado
+  const dois = M.carregar(JSON.stringify({ ...antigo, v: 4 }), 1000).estado
+  assert.equal(um.pets.length, 3)
+  assert.equal(M.serializar(um), M.serializar(dois)) // navegador e servidor chegam ao mesmo resultado
 })
 
 test('8 horas fora com equipe cheia são calculadas rápido', () => {
