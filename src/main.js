@@ -2,7 +2,9 @@ import * as M from './motor.js'
 import * as P from './partida.js'
 import * as I from './itens.js'
 import { HABILIDADES } from './habilidades.js'
-import { desenhar, heroi } from './cena.js'
+import { desenhar, CENA } from './cena.js'
+import { retrato as pintarRetrato, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
+import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
@@ -12,6 +14,7 @@ const pct = (n) => n.toFixed(1).replace('.', ',').replace(',0', '') + '%'
 const texto = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s }
 const tempo = (s) => { const m = Math.floor(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
 const ROTULOS = { VID: 'Vida', ATQ: 'Ataque', DEF: 'Defesa', VEL: 'Velocidade', CRT: 'Crítico', RES: 'Resistência' }
+const FORMAS = { muralha: 'escudo', medico: 'pistola', atirador: 'pistola', retalhador: 'taco', engenheiro: 'pistola', batedor: 'faca' } // armas iniciais
 const CATEGORIAS = { arma: 'Armas', cabeca: 'Cabeça', peito: 'Peito', botas: 'Botas', acessorio: 'Acessórios' }
 
 let partida = null
@@ -24,12 +27,15 @@ let filtro = ''
 let velocidade = 1
 let ultimo = Date.now()
 let sobra = 0
+vestirPagina()
+Object.assign($('tela'), { width: CENA.largura, height: CENA.altura })
 const c = $('tela').getContext('2d')
 
 // ---------- Pedaços de HTML ----------
 
 const rar = (x) => I.RARIDADES.get(x.raridade)
-const retrato = (h) => `<canvas width="100" height="120" data-retrato="${h.id}" aria-hidden="true"></canvas>`
+const retrato = (h) => `<canvas class="retrato" width="${RETRATO}" height="${RETRATO}" data-retrato="${h.nome}" aria-hidden="true"></canvas>`
+const desenho = (nome) => `<canvas class="icone" width="24" height="24" data-icone="${nome}" aria-hidden="true"></canvas>`
 const botao = (acao, rotulo, dados = {}, extra = '') => `<button type="button" data-a="${acao}" data-k="${acao}${Object.values(dados).join('-')}" ${Object.entries(dados).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${extra}>${rotulo}</button>`
 const tipoItem = (it) => { const b = I.CATALOGO.get(it.nome); return b.categoria === 'arma' ? b.tipo : b.categoria === 'acessorio' ? 'Acessório' : `${CATEGORIAS[b.categoria]}, ${b.tipo.toLowerCase()}` }
 
@@ -38,7 +44,7 @@ function bonus(it) {
   const partes = Object.keys(ROTULOS).filter((k) => b[k]).map((k) => `+${Math.round(b[k])}${k === 'RES' ? '' : '%'} ${ROTULOS[k].toLowerCase()}`)
   return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
 }
-const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}"><div><b>${it.nome}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
+const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
 const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' : `<span class="${n > 0 ? 'mais' : 'menos'}">${n > 0 ? '+' : '−'}${fmt(Math.abs(n))} de poder</span>`)
 
 // ---------- Abas ----------
@@ -50,18 +56,15 @@ const ABAS = {
     escolhido = h.id
     const a = M.atributos(e, h)
     const q = I.faixa(h.qualidade)
-    const cartoes = time.map((x) => `<button type="button" data-a="abrir" data-k="abrir${x.id}" data-id="${x.id}" aria-pressed="${x === h}" style="--c:${rar(x).color}">${retrato(x)}<b>${x.nome}</b><small>Nível ${x.nivel}</small><span class="barra vida"><i data-vida="${x.id}"></i></span></button>`)
-    while (cartoes.length < M.EQUIPE_MAX) cartoes.push(`<button type="button" class="vazio" data-a="aba" data-k="vaga${cartoes.length}" data-v="grupo">Vaga livre</button>`)
     const slots = Object.entries(I.SLOTS).map(([s, nome]) => {
       const it = h.equip[s]
       const melhor = Math.max(0, ...M.servem(e, h, s).map((x) => M.ganhoDePoder(e, h, s, x)))
       const inicial = s === 'arma' ? `${M.ficha(h).weapon} <span class="mut">(inicial)</span>` : '<span class="mut">Vazio</span>'
-      return `<button type="button" data-a="slot" data-k="slot${s}" data-s="${s}" ${it ? `style="--c:${rar(it).color}"` : ''}><span class="mut">${nome}</span><span>${it ? `<b>${it.nome}</b> <span class="mut">${rar(it).name}, Q${it.q}</span>` : inicial}</span>${melhor > 0.5 ? '<span class="mais">Há melhor</span>' : '<span></span>'}</button>`
+      const figura = it ? iconeDoItem(it) : s === 'arma' ? FORMAS[M.funcao(h)] : s.replace(/\d/, '')
+      return `<button type="button" data-a="slot" data-k="slot${s}" data-s="${s}" class="${it || s === 'arma' ? '' : 'livre'}" ${it ? `style="--c:${rar(it).color}"` : ''}>${desenho(figura)}<span><span class="mut">${nome}</span><br>${it ? `<b>${it.nome}</b> <span class="mut">${rar(it).name}, Q${it.q}</span>` : inicial}</span>${melhor > 0.5 ? '<span class="mais">Há melhor</span>' : '<span></span>'}</button>`
     }).join('')
-    return `<div class="linha"><h2>Equipe</h2>${botao('melhores', 'Equipar os melhores itens', {}, 'class="forte"')}</div>
-      <div class="time">${cartoes.join('')}</div>
-      <div class="detalhe"><div>
-        <div class="linha"><div><h2 class="r" style="--c:${rar(h).color}">${h.nome}</h2><p class="mut">${M.FUNCOES[M.funcao(h)]}, ${rar(h).name}</p></div><div class="qual" style="color:${q.color}"><b>${h.qualidade}</b><span>${q.name}</span></div></div>
+    return `<div class="detalhe"><div>
+        <div class="linha ficha">${retrato(h)}<div><h2 class="r" style="--c:${rar(h).color}">${h.nome}</h2><p class="mut">${M.FUNCOES[M.funcao(h)]}, ${rar(h).name}</p></div><div class="qual" style="color:${q.color}"><b>${h.qualidade}</b><span>${q.name}</span></div></div>
         <p class="linha mut" style="margin-top:10px"><span>Nível ${h.nivel} de ${M.nivelMaximo(h)}</span><span data-xpt="${h.id}"></span></p><div class="barra"><i data-xp="${h.id}"></i></div>
         <dl class="atributos">${Object.entries(ROTULOS).map(([k, n]) => `<div><dt>${n}</dt><dd>${k === 'CRT' ? pct(a.CRT) : fmt(a[k])}</dd></div>`).join('')}</dl>
         <p class="mut"><b>${M.ficha(h).skill.split(':')[0]}:</b> ${HABILIDADES[h.nome].efeito}.</p>
@@ -95,6 +98,22 @@ const ABAS = {
       ${lista.length ? `<div class="lista">${lista.map((it) => item(it, botao('desmontar', `Desmontar<br><span class="mut">+${fmt(I.valorSucata(it))}</span>`, { id: it.id }))).join('')}</div>` : '<p class="mut" style="margin-top:20px">Nada por aqui. Os zumbis às vezes deixam itens, e os Blindados sempre deixam um.</p>'}`
   }],
 
+  mapa: ['Mapa', () => 0, () => {
+    const atual = Math.min(4, Math.floor((e.fase - 1) / 10))
+    return `<h2>Mapa</h2><p class="mut">A equipe avança sozinha e recua uma fase quando cai. Depois da Base Militar, os setores continuam cada vez mais difíceis.</p>
+      <ol class="mapa">${M.ZONAS.map((nome, i) => {
+        const base = i * 10
+        const aberta = e.recorde > base
+        const chefe = e.recorde > base + 10
+        const nos = Array.from({ length: 10 }, (_, k) => {
+          const f = base + k + 1
+          const estado = e.fase === f ? 'aqui' : f < e.recorde ? 'feita' : f === e.recorde ? 'nova' : ''
+          return `<i class="${estado}${k === 9 ? ' chefe' : ''}" ${estado === 'aqui' ? 'aria-label="Equipe aqui"' : ''}>${k + 1}</i>`
+        }).join('')
+        return `<li class="${aberta ? '' : 'fechada'}" ${i === atual ? 'aria-current="true"' : ''}><canvas width="200" height="80" data-zona="${i}" aria-hidden="true"></canvas><div><h3>Setor ${i + 1}: ${nome}</h3><p class="mut">${!aberta ? `Abre ao vencer o setor ${M.nomeFase(base)}` : chefe ? 'Blindado vencido' : 'O Blindado espera na fase 10'}</p><div class="nos">${nos}</div></div></li>`
+      }).join('')}</ol>`
+  }],
+
   melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira.</p>
       <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>+6% de ${ROTULOS[k].toLowerCase()}, nível ${e.melhorias[k]}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
       <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
@@ -105,7 +124,7 @@ const ABAS = {
 
 const ACOES = {
   aba: ({ v }) => { aba = v },
-  abrir: ({ id }) => { escolhido = Number(id) },
+  abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
   melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
   resgatar: () => { const h = agir('resgatar'); if (h) mostrarAchado(h, 'Sobrevivente resgatado') },
@@ -154,7 +173,7 @@ document.addEventListener('change', (ev) => {
 
 function abrirCaixa(html) {
   $('caixac').innerHTML = html
-  retratos($('caixac'))
+  pintar($('caixac'))
   if (!$('caixa').open) $('caixa').showModal()
 }
 function abrirSlot(s) {
@@ -204,8 +223,19 @@ let apertando = false // não troca o HTML no meio de um clique
 addEventListener('pointerdown', () => { apertando = true }, true)
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTimeout(() => { apertando = false }), true)
 
-function retratos(onde) {
-  for (const t of onde.querySelectorAll('[data-retrato]')) heroi(t.getContext('2d'), 32, 112, M.doGrupo(e, Number(t.dataset.retrato)))
+// Copia para a página os desenhos já prontos.
+function pintar(onde) {
+  for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }), 0, 0)
+  for (const t of onde.querySelectorAll('[data-icone]')) t.getContext('2d').drawImage(icone(t.dataset.icone), 0, 0)
+  for (const t of onde.querySelectorAll('[data-zona]')) t.getContext('2d').drawImage(cenario(Number(t.dataset.zona)), 90, 44, 200, 80, 0, 0, 200, 80)
+}
+
+function faixaDaEquipe() {
+  const cartoes = M.membros(e).map((h) => `<button type="button" data-a="abrir" data-k="abrir${h.id}" data-id="${h.id}" aria-pressed="${aba === 'equipe' && h.id === escolhido}" style="--c:${rar(h).color}">
+    <span class="foto">${retrato(h)}<em data-caido="${h.id}" hidden>Caiu</em></span>
+    <span class="dados"><b>${h.nome}</b><small>Nv. ${h.nivel}<span>${fmt(M.poder(e, h))}</span></small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span><small class="hab" data-hab="${h.id}"></small></span></button>`)
+  while (cartoes.length < M.EQUIPE_MAX) cartoes.push(`<button type="button" class="vazio" data-a="aba" data-k="vaga${cartoes.length}" data-v="grupo">Vaga livre</button>`)
+  return cartoes.join('')
 }
 
 function painel(ja) {
@@ -213,10 +243,11 @@ function painel(ja) {
   const ocupado = apertando || document.activeElement?.tagName === 'SELECT'
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
-    const foco = document.activeElement?.closest?.('#painel, #abas') ? document.activeElement.dataset.k : null
-    $('abas').innerHTML = Object.entries(ABAS).map(([k, [n, conta]]) => botao('aba', n + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`)).join('')
+    const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
+    $('abas').innerHTML = Object.entries(ABAS).map(([k, [n, conta]]) => botao('aba', desenho(k) + `<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`)).join('')
     $('painel').innerHTML = ABAS[aba][2]()
-    retratos($('painel'))
+    $('time').innerHTML = faixaDaEquipe()
+    for (const id of ['abas', 'painel', 'time']) pintar($(id))
     if (foco) document.querySelector(`main [data-k="${foco}"]`)?.focus({ preventScroll: true })
     texto('poder', fmt(M.membros(e).reduce((s, h) => s + M.poder(e, h), 0)))
   }
@@ -230,14 +261,19 @@ function aoVivo() {
   texto('resto', `${l.espera.length + l.zumbis.length} de ${l.total} zumbis`)
   texto('recorde', 'Recorde ' + M.nomeFase(e.recorde))
   texto('sucata', fmt(e.sucata))
+  const trilha = Array.from({ length: 10 }, (_, i) => (i < (e.fase - 1) % 10 ? 'f' : i === (e.fase - 1) % 10 ? 'a' : '')).join()
+  if ($('trilha').dataset.v !== trilha) { $('trilha').dataset.v = trilha; $('trilha').innerHTML = trilha.split(',').map((x) => `<i class="${x}"></i>`).join('') }
   for (const p of l.herois) {
-    const v = document.querySelector(`[data-vida="${p.h.id}"]`)
-    if (v) v.style.transform = `scaleX(${Math.max(0, p.vida) / p.a.VID})`
-    const x = document.querySelector(`[data-xp="${p.h.id}"]`)
-    if (!x) continue
     const cheio = p.h.nivel >= M.nivelMaximo(p.h)
-    x.style.transform = `scaleX(${cheio ? 1 : p.h.xp / M.xpProximo(p.h.nivel)})`
-    document.querySelector(`[data-xpt="${p.h.id}"]`).textContent = cheio ? 'Nível máximo' : `${fmt(p.h.xp)} / ${fmt(M.xpProximo(p.h.nivel))} XP`
+    for (const v of document.querySelectorAll(`[data-vida="${p.h.id}"]`)) v.style.transform = `scaleX(${Math.max(0, p.vida) / p.a.VID})`
+    for (const x of document.querySelectorAll(`[data-xp="${p.h.id}"]`)) x.style.transform = `scaleX(${cheio ? 1 : p.h.xp / M.xpProximo(p.h.nivel)})`
+    const t = document.querySelector(`[data-xpt="${p.h.id}"]`)
+    if (t) t.textContent = cheio ? 'Nível máximo' : `${fmt(p.h.xp)} / ${fmt(M.xpProximo(p.h.nivel))} XP`
+    const caido = document.querySelector(`[data-caido="${p.h.id}"]`)
+    if (caido) caido.hidden = !p.caido
+    const hab = document.querySelector(`[data-hab="${p.h.id}"]`)
+    const s = p.hab.recarga ? `${p.caido ? '' : `${Math.max(0, Math.ceil(p.espera))} s `}${M.ficha(p.h).skill.split(':')[0]}` : M.ficha(p.h).skill.split(':')[0]
+    if (hab && hab.textContent !== s) hab.textContent = s
   }
   for (const b of document.querySelectorAll('[data-preco]')) b.disabled = e.sucata < Number(b.dataset.preco)
 }
@@ -267,10 +303,10 @@ function parar(tela = 'carregando') {
 
 function mostrarEscolha(substituir = false) {
   parar('escolha')
-  $('lista').innerHTML = M.INICIAIS.map((s, i) => `<button type="button" data-inicial="${i}"><canvas width="100" height="120" aria-hidden="true"></canvas><div><h3>${s.name}</h3><small>${M.FUNCOES[s.role]}</small><span><b>${s.skill.split(':')[0]}:</b> ${HABILIDADES[s.name].efeito}</span></div></button>`).join('')
+  $('lista').innerHTML = M.INICIAIS.map((s, i) => `<button type="button" data-inicial="${i}">${retrato({ nome: s.name })}<div><h3>${s.name}</h3><small>${M.FUNCOES[s.role]}</small><span><b>${s.skill.split(':')[0]}:</b> ${HABILIDADES[s.name].efeito}</span></div></button>`).join('')
+  pintar($('lista'))
   $('lista').querySelectorAll('button').forEach((b, i) => {
     const s = M.INICIAIS[i]
-    heroi(b.firstChild.getContext('2d'), 32, 112, { id: 0, nome: s.name, equip: {} })
     b.onclick = async () => {
       if (!conta) { comecar(P.criarPartida(M.novoJogo(s.name))); return guardar() }
       telas('carregando')
@@ -483,6 +519,7 @@ const aoSair = () => (conta ? sincronizar(true) : guardar())
 addEventListener('pagehide', aoSair)
 document.addEventListener('visibilitychange', () => (document.hidden ? aoSair() : (enviarEm = Math.min(enviarEm, Date.now() + 3000))))
 requestAnimationFrame(quadro)
+pintar(document.querySelector('.recursos'))
 
 const { data: { session } } = await auth.getSession()
 if (session) await entrou(session, false)
