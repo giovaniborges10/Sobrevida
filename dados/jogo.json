@@ -1,0 +1,2114 @@
+{
+  "versao": "0.4",
+  "funcoes": {
+    "muralha": "Muralha",
+    "medico": "Médico de Campo",
+    "atirador": "Atirador",
+    "retalhador": "Retalhador",
+    "engenheiro": "Engenheiro",
+    "batedor": "Batedor"
+  },
+  "atributos": [
+    "VID",
+    "ATQ",
+    "DEF",
+    "VEL",
+    "CRT",
+    "RES"
+  ],
+  "base_por_funcao": {
+    "muralha": [
+      1200,
+      40,
+      60,
+      80,
+      3,
+      30
+    ],
+    "medico": [
+      800,
+      35,
+      30,
+      100,
+      5,
+      50
+    ],
+    "atirador": [
+      650,
+      90,
+      20,
+      105,
+      12,
+      20
+    ],
+    "retalhador": [
+      900,
+      75,
+      35,
+      95,
+      8,
+      25
+    ],
+    "engenheiro": [
+      750,
+      60,
+      30,
+      90,
+      6,
+      35
+    ],
+    "batedor": [
+      700,
+      65,
+      25,
+      120,
+      15,
+      25
+    ]
+  },
+  "raridades": [
+    {
+      "id": "sucata",
+      "name": "Sucata",
+      "title": "Lixo reaproveitável",
+      "color": "#9d9d9d",
+      "colorLight": "#7a7a7a",
+      "note": "Só para itens. Vira material na Oficina."
+    },
+    {
+      "id": "comum",
+      "name": "Comum",
+      "title": "Andarilho",
+      "color": "#f2f2f2",
+      "colorLight": "#5c5c5c",
+      "mult": 1.0,
+      "lvl": 20,
+      "skills": 1,
+      "rate": 55,
+      "note": "Gente comum que aprendeu a sobreviver.",
+      "qmin": 0
+    },
+    {
+      "id": "incomum",
+      "name": "Incomum",
+      "title": "Calejado",
+      "color": "#3ddc2f",
+      "colorLight": "#1f8f14",
+      "mult": 1.15,
+      "lvl": 30,
+      "skills": 1,
+      "rate": 25,
+      "note": "Já viu coisa demais e continua de pé.",
+      "qmin": 10
+    },
+    {
+      "id": "raro",
+      "name": "Raro",
+      "title": "Veterano",
+      "color": "#3a8eea",
+      "colorLight": "#0063c4",
+      "mult": 1.35,
+      "lvl": 40,
+      "skills": 2,
+      "rate": 13,
+      "note": "Tem um ofício que vale ouro no fim do mundo.",
+      "qmin": 20
+    },
+    {
+      "id": "epico",
+      "name": "Épico",
+      "title": "Elite",
+      "color": "#b45cf2",
+      "colorLight": "#8a2bd1",
+      "mult": 1.6,
+      "lvl": 50,
+      "skills": 2,
+      "rate": 5.5,
+      "note": "Treinamento militar, científico ou pura lenda de rua.",
+      "qmin": 35
+    },
+    {
+      "id": "lendario",
+      "name": "Lendário",
+      "title": "Mito do Apocalipse",
+      "color": "#ff8a1f",
+      "colorLight": "#c75d00",
+      "mult": 2.0,
+      "lvl": 60,
+      "skills": 3,
+      "rate": 1.4,
+      "note": "Histórias sobre eles correm de abrigo em abrigo.",
+      "qmin": 50
+    },
+    {
+      "id": "reliquia",
+      "name": "Relíquia",
+      "title": "Paciente Zero",
+      "color": "#e6cc80",
+      "colorLight": "#9a7a1c",
+      "mult": 2.5,
+      "lvl": 70,
+      "skills": 3,
+      "rate": 0.1,
+      "note": "Imunes ao vírus. Ganham uma passiva única ligada à imunidade.",
+      "qmin": 65
+    }
+  ],
+  "faixas_qualidade": [
+    {
+      "name": "Ferido",
+      "min": 0,
+      "max": 29,
+      "chance": 25,
+      "color": "#8c7f76"
+    },
+    {
+      "name": "Cansado",
+      "min": 30,
+      "max": 49,
+      "chance": 30,
+      "color": "#b9a58f"
+    },
+    {
+      "name": "Firme",
+      "min": 50,
+      "max": 69,
+      "chance": 25,
+      "color": "#5fa8a0"
+    },
+    {
+      "name": "Forte",
+      "min": 70,
+      "max": 84,
+      "chance": 13,
+      "color": "#d9a23a"
+    },
+    {
+      "name": "Excepcional",
+      "min": 85,
+      "max": 94,
+      "chance": 6,
+      "color": "#ef5a3c"
+    },
+    {
+      "name": "Perfeito",
+      "min": 95,
+      "max": 100,
+      "chance": 1,
+      "color": "#e6cc80"
+    }
+  ],
+  "sobreviventes": [
+    {
+      "name": "Chico Tatuado",
+      "role": "muralha",
+      "rarity": "comum",
+      "weapon": "Porta de Fusca",
+      "skill": "Provocar: atrai a horda por 4 s",
+      "story": "Motoqueiro rabugento que odeia tudo, menos o grupo.",
+      "insp": "Francis, Left 4 Dead"
+    },
+    {
+      "name": "Dona Carol",
+      "role": "muralha",
+      "rarity": "incomum",
+      "weapon": "Panela de pressão",
+      "skill": "Marmita Quente: escudo e cura leve na equipe",
+      "story": "Parecia frágil no começo. Hoje ninguém mexe com o abrigo dela.",
+      "insp": "Carol, The Walking Dead"
+    },
+    {
+      "name": "Treinador",
+      "role": "muralha",
+      "rarity": "raro",
+      "weapon": "Taco de beisebol",
+      "skill": "Grito de Vestiário: +15% de ataque da equipe por 6 s",
+      "story": "Técnico de futebol de colégio que nunca perdeu a voz.",
+      "insp": "Coach, Left 4 Dead 2"
+    },
+    {
+      "name": "Cris Ruivo",
+      "role": "muralha",
+      "rarity": "epico",
+      "weapon": "Escudo Antimotim",
+      "skill": "Soco Blindado: empurra a horda e atordoa por 2 s",
+      "story": "Ex-operações especiais com braços do tamanho de pedras.",
+      "insp": "Chris Redfield, Resident Evil"
+    },
+    {
+      "name": "Sang-ho",
+      "role": "muralha",
+      "rarity": "lendario",
+      "weapon": "Luvas de fita adesiva",
+      "skill": "Muralha Humana: bloqueia todo o dano da equipe por 3 s",
+      "story": "Atravessou um trem inteiro, vagão por vagão, para salvar a família.",
+      "insp": "Sang-hwa, Invasão Zumbi"
+    },
+    {
+      "name": "Selene",
+      "role": "medico",
+      "rarity": "comum",
+      "weapon": "Kit de primeiros socorros",
+      "skill": "Curativo: cura o aliado mais ferido",
+      "story": "Farmacêutica fria e prática, que decide rápido quem dá pra salvar.",
+      "insp": "Selena, Extermínio"
+    },
+    {
+      "name": "Seu Ercílio",
+      "role": "medico",
+      "rarity": "raro",
+      "weapon": "Maleta de veterinário",
+      "skill": "Remendo de Fazenda: remove infecção e dá regeneração",
+      "story": "Veterinário de fazenda. Gente ou cavalo, ele dá um jeito.",
+      "insp": "Hershel, The Walking Dead"
+    },
+    {
+      "name": "Dr. Roberto Nevile",
+      "role": "medico",
+      "rarity": "epico",
+      "weapon": "Seringa de Adrenalina",
+      "skill": "Protocolo Cura: cura em área e +15% de defesa",
+      "story": "Virologista que ficou sozinho na cidade com o cachorro.",
+      "insp": "Robert Neville, Eu Sou a Lenda"
+    },
+    {
+      "name": "Elis",
+      "role": "medico",
+      "rarity": "reliquia",
+      "weapon": "O próprio sangue",
+      "skill": "Soro Vivo: revive um aliado com 50% de vida",
+      "story": "Imune. Todo abrigo quer protegê-la, ou capturá-la.",
+      "insp": "Ellie, The Last of Us"
+    },
+    {
+      "name": "Luís do TI",
+      "role": "atirador",
+      "rarity": "comum",
+      "weapon": "Pistola 9 mm de Polícia",
+      "skill": "Rajada Otimista: 3 tiros rápidos",
+      "story": "Analista de TI que encara o apocalipse com bom humor.",
+      "insp": "Louis, Left 4 Dead"
+    },
+    {
+      "name": "Zoé",
+      "role": "atirador",
+      "rarity": "incomum",
+      "weapon": "Pistolas duplas",
+      "skill": "Mira de Cinéfila: +20% de crítico contra o mesmo alvo",
+      "story": "Universitária que viu filme de terror demais e aprendeu com eles.",
+      "insp": "Zoey, Left 4 Dead"
+    },
+    {
+      "name": "Jéssica Valentim",
+      "role": "atirador",
+      "rarity": "raro",
+      "weapon": "Pistola M1911 Velha Guarda",
+      "skill": "Esquiva Tática: desvia e contra-ataca com crítico",
+      "story": "Policial de elite que sobreviveu à primeira noite da cidade.",
+      "insp": "Jill Valentine, Resident Evil"
+    },
+    {
+      "name": "Tocantins",
+      "role": "atirador",
+      "rarity": "lendario",
+      "weapon": "Python do Xerife",
+      "skill": "Regra Nº 1: +50% de dano contra Corredores",
+      "story": "Cowboy que só atende por nome de lugar e faz tudo por um doce.",
+      "insp": "Tallahassee, Zumbilândia"
+    },
+    {
+      "name": "Xande",
+      "role": "retalhador",
+      "rarity": "comum",
+      "weapon": "Taco de Críquete do Pub",
+      "skill": "Plano B: +30% de ataque com a vida abaixo de 30%",
+      "story": "Vendedor sem rumo que finalmente achou um propósito.",
+      "insp": "Shaun, Todo Mundo Quase Morto"
+    },
+    {
+      "name": "Micaela",
+      "role": "retalhador",
+      "rarity": "raro",
+      "weapon": "Katana da Andarilha",
+      "skill": "Corte Silencioso: três golpes que não atraem a horda",
+      "story": "Andava sozinha, com dois errantes acorrentados como disfarce.",
+      "insp": "Michonne, The Walking Dead"
+    },
+    {
+      "name": "Cinza",
+      "role": "retalhador",
+      "rarity": "epico",
+      "weapon": "Motosserra Groovy",
+      "skill": "Groovy: +40% de velocidade de ataque por 5 s",
+      "story": "Vendedor de loja de ferragens com uma motosserra e zero juízo.",
+      "insp": "Ash, Uma Noite Alucinante"
+    },
+    {
+      "name": "Diácono",
+      "role": "retalhador",
+      "rarity": "lendario",
+      "weapon": "Machado de Bombeiro",
+      "skill": "Estrada da Fúria: atropela a fila e causa sangramento",
+      "story": "Motoqueiro caçador de recompensas que não larga a moto.",
+      "insp": "Deacon, Days Gone"
+    },
+    {
+      "name": "Erre",
+      "role": "retalhador",
+      "rarity": "reliquia",
+      "weapon": "Garras mutadas",
+      "skill": "Fome Controlada: cada abate cura 5% da vida",
+      "story": "Zumbi que voltou a sentir. Só lembra a primeira letra do nome.",
+      "insp": "R, Meu Namorado é um Zumbi"
+    },
+    {
+      "name": "Nina Gambiarra",
+      "role": "engenheiro",
+      "rarity": "comum",
+      "weapon": "Maçarico",
+      "skill": "Montar Torreta: atira sozinha por 8 s",
+      "story": "Consertava celular. Hoje conserta o fim do mundo.",
+      "insp": "Original do SOBREVIDA"
+    },
+    {
+      "name": "Elinho Mecânico",
+      "role": "engenheiro",
+      "rarity": "incomum",
+      "weapon": "Pistola de Pregos",
+      "skill": "Carro-Armadilha: monta uma armadilha que explode na horda",
+      "story": "Mecânico falador, sempre com uma história do primo.",
+      "insp": "Ellis, Left 4 Dead 2"
+    },
+    {
+      "name": "Dr. Gerson Freire",
+      "role": "engenheiro",
+      "rarity": "epico",
+      "weapon": "Pé de Cabra Física Teórica",
+      "skill": "Pulso Elétrico: atordoa a horda por 2 s",
+      "story": "Físico teórico que nunca disse uma palavra, e nem precisa.",
+      "insp": "Gordon Freeman, Half-Life"
+    },
+    {
+      "name": "Glênio",
+      "role": "batedor",
+      "rarity": "comum",
+      "weapon": "Facão de Mato",
+      "skill": "Atalho: +10% de loot na fase",
+      "story": "Ex-entregador de pizza que conhece cada beco da cidade.",
+      "insp": "Glenn, The Walking Dead"
+    },
+    {
+      "name": "Franco Oeste",
+      "role": "batedor",
+      "rarity": "incomum",
+      "weapon": "Câmera Fotográfica",
+      "skill": "Flash: atordoa os inimigos por 1,5 s",
+      "story": "Fotojornalista atrás do furo do século. Já cobriu guerras, sabe?",
+      "insp": "Frank West, Dead Rising"
+    },
+    {
+      "name": "Caio Grua",
+      "role": "batedor",
+      "rarity": "raro",
+      "weapon": "Facas de Arremesso",
+      "skill": "Parkour: esquiva garantida e acha baús escondidos",
+      "story": "Agente infiltrado que aprendeu a viver nos telhados.",
+      "insp": "Kyle Crane, Dying Light"
+    },
+    {
+      "name": "Dario Dias",
+      "role": "batedor",
+      "rarity": "lendario",
+      "weapon": "Besta do Caçador",
+      "skill": "Rastreador: crítico garantido nos próximos 3 ataques",
+      "story": "Caçador calado que rastreia qualquer coisa no mato.",
+      "insp": "Daryl Dixon, The Walking Dead"
+    }
+  ],
+  "pets": [
+    {
+      "nome": "Neguinho",
+      "familia": "caes",
+      "raridade": "comum",
+      "aparencia": "Vira-lata preto",
+      "bonus": "+3% de dano da equipe"
+    },
+    {
+      "nome": "Julie",
+      "familia": "caes",
+      "raridade": "incomum",
+      "aparencia": "Shih-tzu fêmea, branca e preta",
+      "bonus": "+5% de cura recebida. Com o Niko na equipe: +5% de ataque"
+    },
+    {
+      "nome": "Mila",
+      "familia": "caes",
+      "raridade": "raro",
+      "aparencia": "Pastora-alemã amarela e preta",
+      "bonus": "Fareja emboscadas: -10% de dano no primeiro ataque"
+    },
+    {
+      "nome": "Niko",
+      "familia": "caes",
+      "raridade": "epico",
+      "aparencia": "Shih-tzu macho, branco e preto",
+      "bonus": "Cão-Leão: +8% de defesa para Muralhas. Com a Julie na equipe: +5% de ataque"
+    },
+    {
+      "nome": "Timão",
+      "familia": "caes",
+      "raridade": "lendario",
+      "aparencia": "Fox Paulistinha branco",
+      "bonus": "Alerta Total: zumbis 15% mais lentos e a equipe nunca é emboscada"
+    },
+    {
+      "nome": "Fumaça",
+      "familia": "gatos",
+      "raridade": "comum",
+      "aparencia": "Gato cinza",
+      "bonus": "+2% de chance de crítico"
+    },
+    {
+      "nome": "Faísca",
+      "familia": "gatos",
+      "raridade": "incomum",
+      "aparencia": "Gato laranja",
+      "bonus": "+4% de esquiva"
+    },
+    {
+      "nome": "Pipoca",
+      "familia": "gatos",
+      "raridade": "raro",
+      "aparencia": "Gato branco",
+      "bonus": "+6% de chance de loot dobrado"
+    },
+    {
+      "nome": "Milo",
+      "familia": "gatos",
+      "raridade": "epico",
+      "aparencia": "Gato laranja clarinho",
+      "bonus": "+10% de dano crítico"
+    },
+    {
+      "nome": "Luna",
+      "familia": "gatos",
+      "raridade": "lendario",
+      "aparencia": "Gata meio branca, meio cinza",
+      "bonus": "Sete Vidas: revive um sobrevivente uma vez por fase"
+    },
+    {
+      "nome": "Correio",
+      "familia": "passaros",
+      "raridade": "comum",
+      "aparencia": "Pombo-correio",
+      "bonus": "+3% de XP"
+    },
+    {
+      "nome": "Falador",
+      "familia": "passaros",
+      "raridade": "incomum",
+      "aparencia": "Papagaio",
+      "bonus": "Avisa a chegada do chefe: +5% de dano em chefes"
+    },
+    {
+      "nome": "Sentinela",
+      "familia": "passaros",
+      "raridade": "raro",
+      "aparencia": "Corvo",
+      "bonus": "+8% de recursos na exploração"
+    },
+    {
+      "nome": "Harpia",
+      "familia": "passaros",
+      "raridade": "epico",
+      "aparencia": "Gavião-real",
+      "bonus": "Revela baús escondidos no mapa"
+    },
+    {
+      "nome": "Celeste",
+      "familia": "passaros",
+      "raridade": "lendario",
+      "aparencia": "Arara-azul",
+      "bonus": "+15% de XP offline"
+    },
+    {
+      "nome": "Varre-Varre",
+      "familia": "robos",
+      "raridade": "comum",
+      "aparencia": "Aspirador teimoso",
+      "bonus": "+5% de sucata coletada"
+    },
+    {
+      "nome": "Zumbido",
+      "familia": "robos",
+      "raridade": "incomum",
+      "aparencia": "Drone de entrega",
+      "bonus": "+1 h no limite de ganhos offline"
+    },
+    {
+      "nome": "K9-Ferrugem",
+      "familia": "robos",
+      "raridade": "raro",
+      "aparencia": "Cão-robô",
+      "bonus": "Escudo de 5% da vida no início da luta"
+    },
+    {
+      "nome": "Sentinela-7",
+      "familia": "robos",
+      "raridade": "epico",
+      "aparencia": "Torreta andante",
+      "bonus": "Atira junto com a equipe"
+    },
+    {
+      "nome": "ÍRIS",
+      "familia": "robos",
+      "raridade": "lendario",
+      "aparencia": "IA do abrigo",
+      "bonus": "+20% de produção do abrigo"
+    },
+    {
+      "nome": "Fuinha",
+      "familia": "exoticos",
+      "raridade": "incomum",
+      "aparencia": "Furão",
+      "bonus": "Chance de roubar um item do inimigo"
+    },
+    {
+      "nome": "Cobaia 47",
+      "familia": "exoticos",
+      "raridade": "reliquia",
+      "aparencia": "Rato de laboratório imune",
+      "bonus": "Produz 1 soro por dia: cura total de uma equipe"
+    }
+  ],
+  "tipos_de_arma": [
+    {
+      "tipo": "Escudos",
+      "funcoes": [
+        "muralha"
+      ],
+      "exemplos": "Porta de carro, placa, antimotim",
+      "municao": ""
+    },
+    {
+      "tipo": "Impacto leve",
+      "funcoes": [
+        "muralha",
+        "retalhador",
+        "engenheiro",
+        "batedor"
+      ],
+      "exemplos": "Taco, cassetete, pé de cabra",
+      "municao": ""
+    },
+    {
+      "tipo": "Impacto pesado",
+      "funcoes": [
+        "muralha",
+        "retalhador"
+      ],
+      "exemplos": "Marreta, picareta",
+      "municao": ""
+    },
+    {
+      "tipo": "Lâminas curtas",
+      "funcoes": [
+        "medico",
+        "retalhador",
+        "batedor"
+      ],
+      "exemplos": "Faca, facão, canivete",
+      "municao": ""
+    },
+    {
+      "tipo": "Lâminas longas",
+      "funcoes": [
+        "retalhador"
+      ],
+      "exemplos": "Katana, machete, espada",
+      "municao": ""
+    },
+    {
+      "tipo": "Machados",
+      "funcoes": [
+        "muralha",
+        "retalhador"
+      ],
+      "exemplos": "Machado de bombeiro, machado viking",
+      "municao": ""
+    },
+    {
+      "tipo": "Hastes",
+      "funcoes": [
+        "muralha",
+        "retalhador"
+      ],
+      "exemplos": "Lança, foice, tridente",
+      "municao": ""
+    },
+    {
+      "tipo": "Motorizadas",
+      "funcoes": [
+        "retalhador"
+      ],
+      "exemplos": "Motosserra, serra circular",
+      "municao": "Combustível"
+    },
+    {
+      "tipo": "Improvisadas",
+      "funcoes": [
+        "muralha",
+        "medico",
+        "atirador",
+        "retalhador",
+        "engenheiro",
+        "batedor"
+      ],
+      "exemplos": "Guitarra, frigideira, placa de trânsito",
+      "municao": ""
+    },
+    {
+      "tipo": "Pistolas",
+      "funcoes": [
+        "medico",
+        "atirador",
+        "engenheiro",
+        "batedor"
+      ],
+      "exemplos": "9 mm, M1911, sinalizadora",
+      "municao": "9 mm / .45"
+    },
+    {
+      "tipo": "Revólveres",
+      "funcoes": [
+        "medico",
+        "atirador",
+        "batedor"
+      ],
+      "exemplos": ".38, Magnum .357",
+      "municao": ".38 / .357"
+    },
+    {
+      "tipo": "Submetralhadoras",
+      "funcoes": [
+        "atirador",
+        "batedor"
+      ],
+      "exemplos": "SMG compacta",
+      "municao": "9 mm"
+    },
+    {
+      "tipo": "Espingardas",
+      "funcoes": [
+        "muralha",
+        "atirador"
+      ],
+      "exemplos": "Cano serrado, pump, automática",
+      "municao": "Cartucho 12"
+    },
+    {
+      "tipo": "Fuzis",
+      "funcoes": [
+        "atirador"
+      ],
+      "exemplos": "Kalash 47, FAL",
+      "municao": "5.56 / 7.62"
+    },
+    {
+      "tipo": "Rifles de precisão",
+      "funcoes": [
+        "atirador"
+      ],
+      "exemplos": "Caça .308, .50",
+      "municao": ".308 / .50"
+    },
+    {
+      "tipo": "Metralhadoras",
+      "funcoes": [
+        "muralha",
+        "atirador"
+      ],
+      "exemplos": "Metralhadora .30, minigun",
+      "municao": "7.62"
+    },
+    {
+      "tipo": "Arcos",
+      "funcoes": [
+        "atirador",
+        "batedor"
+      ],
+      "exemplos": "Bambu, composto",
+      "municao": "Flechas"
+    },
+    {
+      "tipo": "Bestas",
+      "funcoes": [
+        "atirador",
+        "engenheiro",
+        "batedor"
+      ],
+      "exemplos": "Improvisada, de caça",
+      "municao": "Virotes"
+    },
+    {
+      "tipo": "Lança-chamas",
+      "funcoes": [
+        "retalhador",
+        "engenheiro"
+      ],
+      "exemplos": "Dedetizadora, desodorante + isqueiro",
+      "municao": "Combustível"
+    },
+    {
+      "tipo": "Lançadores",
+      "funcoes": [
+        "atirador",
+        "engenheiro"
+      ],
+      "exemplos": "Lança-granadas, fogos de artifício",
+      "municao": "Granada 40 mm"
+    },
+    {
+      "tipo": "Ferramentas",
+      "funcoes": [
+        "engenheiro"
+      ],
+      "exemplos": "Pistola de pregos, maçarico, rebitadeira",
+      "municao": "Pregos / Combustível"
+    },
+    {
+      "tipo": "Elétricas",
+      "funcoes": [
+        "medico",
+        "engenheiro"
+      ],
+      "exemplos": "Taser, bastão de choque, bobina Tesla",
+      "municao": "Baterias"
+    },
+    {
+      "tipo": "Médicas",
+      "funcoes": [
+        "medico"
+      ],
+      "exemplos": "Dardos, seringa, desfibrilador",
+      "municao": "Dardos / Baterias"
+    }
+  ],
+  "itens": [
+    {
+      "nome": "Tampa de Bueiro",
+      "categoria": "arma",
+      "raridade": "sucata",
+      "tipo": "Escudos",
+      "efeito": "Bloqueia pouco, mas faz barulho",
+      "homenagem": ""
+    },
+    {
+      "nome": "Porta de Fusca",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Escudos",
+      "efeito": "+DEF; quem nunca arrancou uma porta?",
+      "homenagem": ""
+    },
+    {
+      "nome": "Placa de PARE",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Escudos",
+      "efeito": "+DEF e chance de atordoar",
+      "homenagem": ""
+    },
+    {
+      "nome": "Escudo Antimotim",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Escudos",
+      "efeito": "Reduz 20% do dano à distância",
+      "homenagem": ""
+    },
+    {
+      "nome": "Cassetete",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Impacto leve",
+      "efeito": "Golpe rápido",
+      "homenagem": ""
+    },
+    {
+      "nome": "Taco de Críquete do Pub",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Impacto leve",
+      "efeito": "+Crítico contra Errantes",
+      "homenagem": "Todo Mundo Quase Morto"
+    },
+    {
+      "nome": "Pé de Cabra Física Teórica",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Impacto leve",
+      "efeito": "Abre baús trancados no mapa",
+      "homenagem": "Half-Life"
+    },
+    {
+      "nome": "Taco Lurdinha",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Impacto leve",
+      "efeito": "Arame farpado: sangramento forte",
+      "homenagem": "The Walking Dead"
+    },
+    {
+      "nome": "Marreta de Obra",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Impacto pesado",
+      "efeito": "Dano alto, ataque lento",
+      "homenagem": ""
+    },
+    {
+      "nome": "Picareta de Mineiro",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Impacto pesado",
+      "efeito": "Perfura blindados",
+      "homenagem": ""
+    },
+    {
+      "nome": "Marreta do Colosso",
+      "categoria": "arma",
+      "raridade": "reliquia",
+      "tipo": "Impacto pesado",
+      "efeito": "Tremor em área; cada golpe infecta quem usa",
+      "homenagem": "World Boss do SOBREVIDA"
+    },
+    {
+      "nome": "Faca de Cozinha",
+      "categoria": "arma",
+      "raridade": "sucata",
+      "tipo": "Lâminas curtas",
+      "efeito": "Melhor que nada",
+      "homenagem": ""
+    },
+    {
+      "nome": "Facão de Mato",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Lâminas curtas",
+      "efeito": "Corte em área pequena",
+      "homenagem": ""
+    },
+    {
+      "nome": "Faca Bowie",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Lâminas curtas",
+      "efeito": "+Crítico e sangramento",
+      "homenagem": ""
+    },
+    {
+      "nome": "Machete do Canavial",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Lâminas longas",
+      "efeito": "Corta dois alvos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Espada de Cavalaria",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Lâminas longas",
+      "efeito": "Peça de museu, ainda afiada",
+      "homenagem": ""
+    },
+    {
+      "nome": "Katana da Andarilha",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Lâminas longas",
+      "efeito": "Golpes silenciosos",
+      "homenagem": "The Walking Dead"
+    },
+    {
+      "nome": "Machado de Bombeiro",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Machados",
+      "efeito": "Arromba portas e cabeças",
+      "homenagem": ""
+    },
+    {
+      "nome": "Machado Viking de Museu",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Machados",
+      "efeito": "Fúria: cada abate aumenta o dano",
+      "homenagem": ""
+    },
+    {
+      "nome": "Lança de Cabo de Vassoura",
+      "categoria": "arma",
+      "raridade": "sucata",
+      "tipo": "Hastes",
+      "efeito": "Mantém distância",
+      "homenagem": ""
+    },
+    {
+      "nome": "Foice de Roça",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Hastes",
+      "efeito": "Corte em arco",
+      "homenagem": ""
+    },
+    {
+      "nome": "Tridente de Pesca",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Hastes",
+      "efeito": "Prende o alvo por 1 s",
+      "homenagem": ""
+    },
+    {
+      "nome": "Serra Circular Portátil",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Motorizadas",
+      "efeito": "Dano contínuo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Motosserra Groovy",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Motorizadas",
+      "efeito": "Rasga a horda; gasta combustível",
+      "homenagem": "Uma Noite Alucinante"
+    },
+    {
+      "nome": "Placa de Trânsito",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Improvisadas",
+      "efeito": "Qualquer um usa",
+      "homenagem": ""
+    },
+    {
+      "nome": "Frigideira de Ferro",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Improvisadas",
+      "efeito": "Bloqueia projéteis",
+      "homenagem": "PUBG"
+    },
+    {
+      "nome": "Guitarra Elétrica",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Improvisadas",
+      "efeito": "Acordes que atordoam",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pistola 9 mm de Polícia",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Pistolas",
+      "efeito": "Confiável",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pistola Sinalizadora",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Pistolas",
+      "efeito": "Incendeia e ilumina a fase",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pistola M1911 Velha Guarda",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Pistolas",
+      "efeito": "Tiro pesado, +Crítico",
+      "homenagem": "Resident Evil"
+    },
+    {
+      "nome": "Águia do Deserto .50",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Pistolas",
+      "efeito": "Atravessa dois alvos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Revólver .38 Cano Curto",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Revólveres",
+      "efeito": "Barato e fácil de achar",
+      "homenagem": ""
+    },
+    {
+      "nome": "Magnum .357",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Revólveres",
+      "efeito": "Dano alto, recarga lenta",
+      "homenagem": ""
+    },
+    {
+      "nome": "Python do Xerife",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Revólveres",
+      "efeito": "Primeiro tiro sempre crítico",
+      "homenagem": "The Walking Dead"
+    },
+    {
+      "nome": "SMG Ratatá",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Submetralhadoras",
+      "efeito": "Rajadas rápidas",
+      "homenagem": ""
+    },
+    {
+      "nome": "SMG de Coronha Dobrável",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Submetralhadoras",
+      "efeito": "+Velocidade de ataque",
+      "homenagem": ""
+    },
+    {
+      "nome": "Escopeta Cano Serrado",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Espingardas",
+      "efeito": "Dano em cone",
+      "homenagem": ""
+    },
+    {
+      "nome": "Calibre 12 do Vovô",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Espingardas",
+      "efeito": "Empurra os inimigos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Escopeta Automática AA-12",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Espingardas",
+      "efeito": "Rajada de chumbo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pump Boomstick",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Espingardas",
+      "efeito": "Dano dobrado de perto",
+      "homenagem": "Uma Noite Alucinante"
+    },
+    {
+      "nome": "Fuzil 5.56 de Patrulha",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Fuzis",
+      "efeito": "Equilibrado",
+      "homenagem": ""
+    },
+    {
+      "nome": "Kalash 47",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Fuzis",
+      "efeito": "Não emperra nunca, nem na lama",
+      "homenagem": ""
+    },
+    {
+      "nome": "FAL do Quartel",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Fuzis",
+      "efeito": "Dano alto por tiro",
+      "homenagem": ""
+    },
+    {
+      "nome": "Rifle de Caça .308",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Rifles de precisão",
+      "efeito": "+50% contra chefes",
+      "homenagem": ""
+    },
+    {
+      "nome": "Rifle .50 Sem Retorno",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Rifles de precisão",
+      "efeito": "Atravessa a fila inteira",
+      "homenagem": ""
+    },
+    {
+      "nome": "Metralhadora .30 de Jipe",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Metralhadoras",
+      "efeito": "Fogo contínuo, -VEL",
+      "homenagem": ""
+    },
+    {
+      "nome": "Minigun de Helicóptero",
+      "categoria": "arma",
+      "raridade": "reliquia",
+      "tipo": "Metralhadoras",
+      "efeito": "Destrói hordas; superaquece",
+      "homenagem": ""
+    },
+    {
+      "nome": "Arco de Bambu",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Arcos",
+      "efeito": "Silencioso",
+      "homenagem": ""
+    },
+    {
+      "nome": "Arco Composto de Competição",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Arcos",
+      "efeito": "+Crítico, silencioso",
+      "homenagem": ""
+    },
+    {
+      "nome": "Besta Improvisada",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Bestas",
+      "efeito": "Virote recuperável",
+      "homenagem": ""
+    },
+    {
+      "nome": "Besta do Caçador",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Bestas",
+      "efeito": "Crítico garantido em alvos parados",
+      "homenagem": "The Walking Dead"
+    },
+    {
+      "nome": "Desodorante e Isqueiro",
+      "categoria": "arma",
+      "raridade": "comum",
+      "tipo": "Lança-chamas",
+      "efeito": "Chama curta; não tente em casa",
+      "homenagem": ""
+    },
+    {
+      "nome": "Lança-chamas de Dedetizadora",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Lança-chamas",
+      "efeito": "Queima em área",
+      "homenagem": ""
+    },
+    {
+      "nome": "Lançador de Fogos de Artifício",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Lançadores",
+      "efeito": "Explosão colorida que distrai",
+      "homenagem": ""
+    },
+    {
+      "nome": "Lança-granadas Bloop",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Lançadores",
+      "efeito": "Explosão em área grande",
+      "homenagem": ""
+    },
+    {
+      "nome": "Maçarico",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Ferramentas",
+      "efeito": "Queima e conserta torretas",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pistola de Pregos",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Ferramentas",
+      "efeito": "Prega os alvos no chão",
+      "homenagem": ""
+    },
+    {
+      "nome": "Rebitadeira Pneumática",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Ferramentas",
+      "efeito": "Rajada perfurante",
+      "homenagem": ""
+    },
+    {
+      "nome": "Taser de Segurança",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Elétricas",
+      "efeito": "Atordoa 1 alvo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bastão de Choque",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Elétricas",
+      "efeito": "Choque em cadeia",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bobina Tesla Portátil",
+      "categoria": "arma",
+      "raridade": "lendario",
+      "tipo": "Elétricas",
+      "efeito": "Raios saltam entre 5 alvos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pistola de Dardos",
+      "categoria": "arma",
+      "raridade": "incomum",
+      "tipo": "Médicas",
+      "efeito": "Cura aliados ou seda inimigos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Seringa de Adrenalina",
+      "categoria": "arma",
+      "raridade": "raro",
+      "tipo": "Médicas",
+      "efeito": "+Velocidade da equipe",
+      "homenagem": ""
+    },
+    {
+      "nome": "Desfibrilador Portátil",
+      "categoria": "arma",
+      "raridade": "epico",
+      "tipo": "Médicas",
+      "efeito": "Revive com 30% de vida",
+      "homenagem": ""
+    },
+    {
+      "nome": "Boné Surrado",
+      "categoria": "cabeca",
+      "raridade": "sucata",
+      "tipo": "Leve",
+      "efeito": "Protege do sol, e só",
+      "homenagem": ""
+    },
+    {
+      "nome": "Capacete de Obra",
+      "categoria": "cabeca",
+      "raridade": "comum",
+      "tipo": "Média",
+      "efeito": "+DEF",
+      "homenagem": ""
+    },
+    {
+      "nome": "Capacete de Moto",
+      "categoria": "cabeca",
+      "raridade": "incomum",
+      "tipo": "Média",
+      "efeito": "+DEF e +RES",
+      "homenagem": ""
+    },
+    {
+      "nome": "Máscara de Hóquei",
+      "categoria": "cabeca",
+      "raridade": "raro",
+      "tipo": "Leve",
+      "efeito": "Assusta: -10% de ataque inimigo",
+      "homenagem": "Sexta-Feira 13"
+    },
+    {
+      "nome": "Máscara de Gás",
+      "categoria": "cabeca",
+      "raridade": "raro",
+      "tipo": "Leve",
+      "efeito": "+30% de RES contra gás e infecção",
+      "homenagem": ""
+    },
+    {
+      "nome": "Capacete de Bombeiro",
+      "categoria": "cabeca",
+      "raridade": "epico",
+      "tipo": "Pesada",
+      "efeito": "Imune a fogo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Capacete Balístico",
+      "categoria": "cabeca",
+      "raridade": "epico",
+      "tipo": "Pesada",
+      "efeito": "Reduz dano crítico recebido",
+      "homenagem": ""
+    },
+    {
+      "nome": "Elmo de Soldador",
+      "categoria": "cabeca",
+      "raridade": "lendario",
+      "tipo": "Pesada",
+      "efeito": "DEF altíssima; enxerga pouco",
+      "homenagem": ""
+    },
+    {
+      "nome": "Moletom Velho",
+      "categoria": "peito",
+      "raridade": "sucata",
+      "tipo": "Leve",
+      "efeito": "Quentinho",
+      "homenagem": ""
+    },
+    {
+      "nome": "Jaqueta de Couro",
+      "categoria": "peito",
+      "raridade": "comum",
+      "tipo": "Leve",
+      "efeito": "+DEF contra mordidas",
+      "homenagem": ""
+    },
+    {
+      "nome": "Jaqueta com Revistas Coladas",
+      "categoria": "peito",
+      "raridade": "incomum",
+      "tipo": "Leve",
+      "efeito": "Gambiarra que funciona",
+      "homenagem": "Guia de Sobrevivência a Zumbis"
+    },
+    {
+      "nome": "Colete de Fotojornalista",
+      "categoria": "peito",
+      "raridade": "incomum",
+      "tipo": "Leve",
+      "efeito": "+1 acessório extra de bolso",
+      "homenagem": "Dead Rising"
+    },
+    {
+      "nome": "Colete à Prova de Balas",
+      "categoria": "peito",
+      "raridade": "raro",
+      "tipo": "Média",
+      "efeito": "Reduz dano de saqueadores",
+      "homenagem": ""
+    },
+    {
+      "nome": "Armadura de Pneus",
+      "categoria": "peito",
+      "raridade": "epico",
+      "tipo": "Pesada",
+      "efeito": "Muita DEF",
+      "homenagem": ""
+    },
+    {
+      "nome": "Traje de Bombeiro",
+      "categoria": "peito",
+      "raridade": "epico",
+      "tipo": "Pesada",
+      "efeito": "Imune a fogo e explosões leves",
+      "homenagem": ""
+    },
+    {
+      "nome": "Armadura Antimotim",
+      "categoria": "peito",
+      "raridade": "lendario",
+      "tipo": "Pesada",
+      "efeito": "Bloqueia 1 ataque a cada 5",
+      "homenagem": ""
+    },
+    {
+      "nome": "Traje de Contenção Biológica",
+      "categoria": "peito",
+      "raridade": "reliquia",
+      "tipo": "Média",
+      "efeito": "Imunidade total à infecção",
+      "homenagem": ""
+    },
+    {
+      "nome": "Chinelo de Dedo",
+      "categoria": "botas",
+      "raridade": "sucata",
+      "tipo": "Leve",
+      "efeito": "Brasileiro raiz",
+      "homenagem": ""
+    },
+    {
+      "nome": "Tênis de Corrida",
+      "categoria": "botas",
+      "raridade": "comum",
+      "tipo": "Leve",
+      "efeito": "+VEL; regra nº 1: cardio",
+      "homenagem": "Zumbilândia"
+    },
+    {
+      "nome": "Galocha de Borracha",
+      "categoria": "botas",
+      "raridade": "incomum",
+      "tipo": "Leve",
+      "efeito": "Imune a choque",
+      "homenagem": ""
+    },
+    {
+      "nome": "Coturno Militar",
+      "categoria": "botas",
+      "raridade": "raro",
+      "tipo": "Média",
+      "efeito": "+DEF e +VEL",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bota com Biqueira de Aço",
+      "categoria": "botas",
+      "raridade": "raro",
+      "tipo": "Pesada",
+      "efeito": "Chute que derruba",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bota de Bombeiro",
+      "categoria": "botas",
+      "raridade": "epico",
+      "tipo": "Pesada",
+      "efeito": "Anda no fogo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Tênis de Parkour",
+      "categoria": "botas",
+      "raridade": "lendario",
+      "tipo": "Leve",
+      "efeito": "+Esquiva e acesso a telhados",
+      "homenagem": "Dying Light"
+    },
+    {
+      "nome": "Mochila de Trilha",
+      "categoria": "acessorio",
+      "raridade": "comum",
+      "tipo": "Qualquer",
+      "efeito": "+15% de loot carregado",
+      "homenagem": ""
+    },
+    {
+      "nome": "Lanterna de Cabeça",
+      "categoria": "acessorio",
+      "raridade": "comum",
+      "tipo": "Qualquer",
+      "efeito": "Sem penalidade em fases noturnas",
+      "homenagem": ""
+    },
+    {
+      "nome": "Rádio Portátil",
+      "categoria": "acessorio",
+      "raridade": "incomum",
+      "tipo": "Qualquer",
+      "efeito": "+1 missão da Rádio Resistência",
+      "homenagem": ""
+    },
+    {
+      "nome": "Walkman com Fita",
+      "categoria": "acessorio",
+      "raridade": "incomum",
+      "tipo": "Qualquer",
+      "efeito": "+5% de velocidade, a trilha anima",
+      "homenagem": ""
+    },
+    {
+      "nome": "Binóculo",
+      "categoria": "acessorio",
+      "raridade": "raro",
+      "tipo": "Qualquer",
+      "efeito": "Vê o chefe antes: +10% de dano nele",
+      "homenagem": ""
+    },
+    {
+      "nome": "Isqueiro de Prata",
+      "categoria": "acessorio",
+      "raridade": "raro",
+      "tipo": "Qualquer",
+      "efeito": "Ataques com chance de queimar",
+      "homenagem": ""
+    },
+    {
+      "nome": "Relógio do Vovô",
+      "categoria": "acessorio",
+      "raridade": "raro",
+      "tipo": "Qualquer",
+      "efeito": "+1 h no limite offline",
+      "homenagem": ""
+    },
+    {
+      "nome": "Óculos de Visão Noturna",
+      "categoria": "acessorio",
+      "raridade": "epico",
+      "tipo": "Qualquer",
+      "efeito": "+Crítico à noite",
+      "homenagem": ""
+    },
+    {
+      "nome": "Plaqueta de Identificação",
+      "categoria": "acessorio",
+      "raridade": "epico",
+      "tipo": "Qualquer",
+      "efeito": "+ATQ por aliado caído",
+      "homenagem": ""
+    },
+    {
+      "nome": "Câmera Fotográfica",
+      "categoria": "acessorio",
+      "raridade": "epico",
+      "tipo": "Qualquer",
+      "efeito": "Flash atordoa a cada 10 s",
+      "homenagem": "Dead Rising"
+    },
+    {
+      "nome": "Amuleto do Paciente Zero",
+      "categoria": "acessorio",
+      "raridade": "reliquia",
+      "tipo": "Qualquer",
+      "efeito": "Revive uma vez como meio-zumbi",
+      "homenagem": ""
+    },
+    {
+      "nome": "9 mm Ponta Oca",
+      "categoria": "municao",
+      "raridade": "raro",
+      "tipo": "Pistolas, Submetralhadoras",
+      "efeito": "+25% de dano em zumbis",
+      "homenagem": ""
+    },
+    {
+      "nome": ".38 de Recarga Caseira",
+      "categoria": "municao",
+      "raridade": "comum",
+      "tipo": "Revólveres",
+      "efeito": "Barata, às vezes falha",
+      "homenagem": ""
+    },
+    {
+      "nome": ".357 Perfurante",
+      "categoria": "municao",
+      "raridade": "raro",
+      "tipo": "Revólveres",
+      "efeito": "Ignora DEF",
+      "homenagem": ""
+    },
+    {
+      "nome": "Cartucho 12 Chumbo Grosso",
+      "categoria": "municao",
+      "raridade": "comum",
+      "tipo": "Espingardas",
+      "efeito": "+Empurrão",
+      "homenagem": ""
+    },
+    {
+      "nome": "Cartucho 12 Bafo de Dragão",
+      "categoria": "municao",
+      "raridade": "epico",
+      "tipo": "Espingardas",
+      "efeito": "Incendeia em cone",
+      "homenagem": ""
+    },
+    {
+      "nome": "5.56 Perfurante",
+      "categoria": "municao",
+      "raridade": "raro",
+      "tipo": "Fuzis",
+      "efeito": "Atravessa blindados",
+      "homenagem": ""
+    },
+    {
+      "nome": "7.62 Traçante",
+      "categoria": "municao",
+      "raridade": "epico",
+      "tipo": "Fuzis, Metralhadoras",
+      "efeito": "+Crítico e ilumina",
+      "homenagem": ""
+    },
+    {
+      "nome": ".50 Explosiva",
+      "categoria": "municao",
+      "raridade": "lendario",
+      "tipo": "Rifles de precisão",
+      "efeito": "Explode no impacto",
+      "homenagem": ""
+    },
+    {
+      "nome": "Flechas de Ponta Larga",
+      "categoria": "municao",
+      "raridade": "incomum",
+      "tipo": "Arcos",
+      "efeito": "Sangramento",
+      "homenagem": ""
+    },
+    {
+      "nome": "Virotes Incendiários",
+      "categoria": "municao",
+      "raridade": "epico",
+      "tipo": "Bestas",
+      "efeito": "Queimam o alvo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pregos Galvanizados",
+      "categoria": "municao",
+      "raridade": "comum",
+      "tipo": "Ferramentas",
+      "efeito": "+Dano da pistola de pregos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Galão de Gasolina",
+      "categoria": "municao",
+      "raridade": "comum",
+      "tipo": "Motorizadas, Lança-chamas",
+      "efeito": "Combustível extra",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bateria de Carro",
+      "categoria": "municao",
+      "raridade": "incomum",
+      "tipo": "Elétricas, Médicas",
+      "efeito": "+Carga e choque mais forte",
+      "homenagem": ""
+    },
+    {
+      "nome": "Granada 40 mm",
+      "categoria": "municao",
+      "raridade": "raro",
+      "tipo": "Lançadores",
+      "efeito": "Explosão maior",
+      "homenagem": ""
+    },
+    {
+      "nome": "Dardos de Sedativo",
+      "categoria": "municao",
+      "raridade": "incomum",
+      "tipo": "Médicas",
+      "efeito": "Adormece por 2 s",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bala de Soro Imune",
+      "categoria": "municao",
+      "raridade": "reliquia",
+      "tipo": "Qualquer arma de fogo",
+      "efeito": "Chance de curar um infectado de vez",
+      "homenagem": ""
+    },
+    {
+      "nome": "Molotov",
+      "categoria": "bomba",
+      "raridade": "comum",
+      "tipo": "Fogo",
+      "efeito": "Poça de fogo",
+      "homenagem": ""
+    },
+    {
+      "nome": "Granada de Fumaça",
+      "categoria": "bomba",
+      "raridade": "comum",
+      "tipo": "Controle",
+      "efeito": "Inimigos erram mais",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bomba de Pregos",
+      "categoria": "bomba",
+      "raridade": "incomum",
+      "tipo": "Estilhaço",
+      "efeito": "Sangramento em área",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bomba de Barulho",
+      "categoria": "bomba",
+      "raridade": "incomum",
+      "tipo": "Isca",
+      "efeito": "Atrai a horda para longe",
+      "homenagem": "The Last of Us"
+    },
+    {
+      "nome": "Granada de Fragmentação",
+      "categoria": "bomba",
+      "raridade": "raro",
+      "tipo": "Estilhaço",
+      "efeito": "Dano em área alto",
+      "homenagem": ""
+    },
+    {
+      "nome": "Gás Lacrimogêneo",
+      "categoria": "bomba",
+      "raridade": "raro",
+      "tipo": "Controle",
+      "efeito": "Saqueadores ficam lentos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bomba Bip",
+      "categoria": "bomba",
+      "raridade": "epico",
+      "tipo": "Isca",
+      "efeito": "Apita, junta a horda e explode",
+      "homenagem": "Left 4 Dead"
+    },
+    {
+      "nome": "Mina Terrestre Militar",
+      "categoria": "bomba",
+      "raridade": "epico",
+      "tipo": "Armadilha",
+      "efeito": "Explode quando pisam",
+      "homenagem": ""
+    },
+    {
+      "nome": "Explosivo Plástico",
+      "categoria": "bomba",
+      "raridade": "lendario",
+      "tipo": "Demolição",
+      "efeito": "Dano enorme; abre passagens",
+      "homenagem": ""
+    },
+    {
+      "nome": "Tijolo",
+      "categoria": "arremesso",
+      "raridade": "sucata",
+      "tipo": "Contundente",
+      "efeito": "Clássico",
+      "homenagem": ""
+    },
+    {
+      "nome": "Pedra Portuguesa",
+      "categoria": "arremesso",
+      "raridade": "comum",
+      "tipo": "Contundente",
+      "efeito": "Arrancada da calçada",
+      "homenagem": ""
+    },
+    {
+      "nome": "Facas de Arremesso",
+      "categoria": "arremesso",
+      "raridade": "incomum",
+      "tipo": "Lâmina",
+      "efeito": "3 cargas",
+      "homenagem": ""
+    },
+    {
+      "nome": "Boleadeira Gaúcha",
+      "categoria": "arremesso",
+      "raridade": "raro",
+      "tipo": "Controle",
+      "efeito": "Prende as pernas",
+      "homenagem": ""
+    },
+    {
+      "nome": "Machadinha",
+      "categoria": "arremesso",
+      "raridade": "raro",
+      "tipo": "Lâmina",
+      "efeito": "Dano alto",
+      "homenagem": ""
+    },
+    {
+      "nome": "Estrela Ninja",
+      "categoria": "arremesso",
+      "raridade": "raro",
+      "tipo": "Lâmina",
+      "efeito": "Sangramento",
+      "homenagem": ""
+    },
+    {
+      "nome": "Lança de Arremesso",
+      "categoria": "arremesso",
+      "raridade": "epico",
+      "tipo": "Perfurante",
+      "efeito": "Atravessa dois alvos",
+      "homenagem": ""
+    },
+    {
+      "nome": "Bumerangue de Lâmina",
+      "categoria": "arremesso",
+      "raridade": "epico",
+      "tipo": "Lâmina",
+      "efeito": "Acerta na ida e na volta",
+      "homenagem": ""
+    },
+    {
+      "nome": "Disco de Serra",
+      "categoria": "arremesso",
+      "raridade": "lendario",
+      "tipo": "Lâmina",
+      "efeito": "Ricocheteia entre 4 alvos",
+      "homenagem": ""
+    }
+  ],
+  "construcoes": [
+    {
+      "name": "Central de Comando",
+      "cat": "Especial",
+      "unlock": 1,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 200,
+        "Comida": 100
+      },
+      "time": 10,
+      "worker": "",
+      "fx": "Define o nível do abrigo. Nenhuma construção passa do nível da Central"
+    },
+    {
+      "name": "Horta",
+      "cat": "Produção",
+      "unlock": 1,
+      "res": "Comida",
+      "prod": 60,
+      "cost": {
+        "Sucata": 60,
+        "Água": 40
+      },
+      "time": 2,
+      "worker": "medico",
+      "fx": "Produz comida"
+    },
+    {
+      "name": "Cisterna",
+      "cat": "Produção",
+      "unlock": 1,
+      "res": "Água",
+      "prod": 60,
+      "cost": {
+        "Sucata": 70
+      },
+      "time": 2,
+      "worker": "engenheiro",
+      "fx": "Coleta e purifica água"
+    },
+    {
+      "name": "Ferro-velho",
+      "cat": "Produção",
+      "unlock": 1,
+      "res": "Sucata",
+      "prod": 80,
+      "cost": {
+        "Comida": 50,
+        "Água": 50
+      },
+      "time": 2,
+      "worker": "batedor",
+      "fx": "Desmonta carros e lixo em sucata"
+    },
+    {
+      "name": "Alojamento",
+      "cat": "Suporte",
+      "unlock": 1,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 120,
+        "Comida": 60
+      },
+      "time": 5,
+      "worker": "",
+      "fx": "+4 vagas de sobrevivente por nível"
+    },
+    {
+      "name": "Depósito",
+      "cat": "Suporte",
+      "unlock": 2,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 150
+      },
+      "time": 5,
+      "worker": "",
+      "fx": "Aumenta o estoque máximo e protege 10% + 2% por nível contra saques"
+    },
+    {
+      "name": "Muros",
+      "cat": "Defesa",
+      "unlock": 2,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 180
+      },
+      "time": 6,
+      "worker": "muralha",
+      "fx": "Defesa do abrigo contra hordas e saques"
+    },
+    {
+      "name": "Oficina",
+      "cat": "Especial",
+      "unlock": 3,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 250,
+        "Combustível": 20
+      },
+      "time": 8,
+      "worker": "engenheiro",
+      "fx": "Fabrica, conserta e desmonta itens"
+    },
+    {
+      "name": "Enfermaria",
+      "cat": "Produção",
+      "unlock": 3,
+      "res": "Remédios",
+      "prod": 15,
+      "cost": {
+        "Sucata": 200,
+        "Água": 100
+      },
+      "time": 8,
+      "worker": "medico",
+      "fx": "Produz remédios. Feridos voltam 2 vezes mais rápido"
+    },
+    {
+      "name": "Canil e Gatil",
+      "cat": "Suporte",
+      "unlock": 4,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 160,
+        "Comida": 120
+      },
+      "time": 6,
+      "worker": "batedor",
+      "fx": "Pets reservas ganham XP. +1 vaga de pet a cada 5 níveis"
+    },
+    {
+      "name": "Torre de Vigia",
+      "cat": "Defesa",
+      "unlock": 5,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 220
+      },
+      "time": 8,
+      "worker": "atirador",
+      "fx": "Atira nas hordas e avisa saques com antecedência"
+    },
+    {
+      "name": "Destilaria",
+      "cat": "Produção",
+      "unlock": 5,
+      "res": "Combustível",
+      "prod": 25,
+      "cost": {
+        "Sucata": 240,
+        "Comida": 80
+      },
+      "time": 10,
+      "worker": "engenheiro",
+      "fx": "Transforma restos de comida em combustível (gasta 10 de comida por hora)"
+    },
+    {
+      "name": "Gerador",
+      "cat": "Produção",
+      "unlock": 6,
+      "res": "Energia",
+      "prod": 20,
+      "cost": {
+        "Sucata": 300,
+        "Combustível": 40
+      },
+      "time": 12,
+      "worker": "engenheiro",
+      "fx": "Gera energia (gasta 10 de combustível por hora)"
+    },
+    {
+      "name": "Campo de Treino",
+      "cat": "Suporte",
+      "unlock": 6,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 260,
+        "Comida": 100
+      },
+      "time": 10,
+      "worker": "retalhador",
+      "fx": "Sobreviventes reservas ganham XP sem lutar"
+    },
+    {
+      "name": "Rádio",
+      "cat": "Especial",
+      "unlock": 7,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 280,
+        "Energia": 30
+      },
+      "time": 12,
+      "worker": "",
+      "fx": "Missões da Rádio Resistência e chamado de caravanas"
+    },
+    {
+      "name": "Armadilhas",
+      "cat": "Defesa",
+      "unlock": 8,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 300,
+        "Combustível": 30
+      },
+      "time": 12,
+      "worker": "engenheiro",
+      "fx": "Dano automático nas hordas que chegam"
+    },
+    {
+      "name": "Ponto de Troca",
+      "cat": "Especial",
+      "unlock": 9,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 320,
+        "Comida": 150
+      },
+      "time": 14,
+      "worker": "",
+      "fx": "Recebe o Seu Jorge e libera o Mercado entre jogadores"
+    },
+    {
+      "name": "Laboratório",
+      "cat": "Especial",
+      "unlock": 10,
+      "res": "",
+      "prod": 0,
+      "cost": {
+        "Sucata": 400,
+        "Energia": 60,
+        "Remédios": 40
+      },
+      "time": 20,
+      "worker": "medico",
+      "fx": "Pesquisas com bônus permanentes e Soro de Potencial"
+    }
+  ]
+}
