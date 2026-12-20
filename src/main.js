@@ -47,10 +47,21 @@ function bonus(it) {
   return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
 }
 const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
-const ICONE_OBRA = { 'Central de Comando': 'abrigo', Horta: 'comida', Cisterna: 'agua', 'Ferro-velho': 'sucata', Alojamento: 'grupo', Depósito: 'mochila', Enfermaria: 'remedios', 'Canil e Gatil': 'pets', Destilaria: 'combustivel', Gerador: 'energia', 'Campo de Treino': 'equipe', Laboratório: 'laboratorio' }
+const ICONE_OBRA = { 'Central de Comando': 'abrigo', Horta: 'comida', Cisterna: 'agua', 'Ferro-velho': 'sucata', Alojamento: 'grupo', Depósito: 'mochila', Enfermaria: 'remedios', 'Canil e Gatil': 'pets', Destilaria: 'combustivel', Gerador: 'energia', 'Campo de Treino': 'equipe', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre', Armadilhas: 'armadilhas' }
 const NOME_REC = { sucata: 'sucata', ...Object.fromEntries(Object.entries(A.RECURSOS).map(([k, v]) => [k, v.toLowerCase()])) }
 const trabalhoDo = (h) => Object.keys(e.abrigo.trab).find((k) => e.abrigo.trab[k] === h.id)
 const custos = (custo) => Object.entries(custo).map(([k, v]) => `<span class="${(k === 'sucata' ? e.sucata : e.abrigo.rec[k]) >= v ? '' : 'falta'}">${desenho(k)}${fmt(v)}</span>`).join('')
+function defesa() {
+  const a = e.abrigo
+  if (!A.hordasAtivas(a)) return `<section class="defesa"><h3>Hordas</h3><p class="mut">Quando a Central chegar ao nível ${A.HORDA_CENTRAL}, hordas vão atacar o abrigo a cada ${A.HORDA / 3600} horas. Construa Muros antes.</p></section>`
+  const p = M.previsaoHorda(e)
+  const d = M.defesaTotal(e), f = A.forcaHorda(a)
+  const u = a.ultima
+  const ultima = !u ? '' : u.vitoria ? `<p class="mut">Última horda: repelida, +${fmt(u.sucata)} de sucata.</p>` : `<p class="mut">Última horda: invadiu e levou ${Object.entries(u.perdas).map(([k, v]) => `${fmt(v)} de ${NOME_REC[k]}`).join(', ') || 'nada'}.</p>`
+  return `<section class="defesa ${p.vitoria ? 'segura' : 'risco'}"><div class="linha"><h3>Próxima horda em <span data-horda>${tempo(a.horda)}</span></h3><span>Defesa <b>${fmt(d)}</b> contra força <b>${fmt(f)}</b></span></div>
+    <div class="barra"><i style="transform:scaleX(${Math.min(1, d / f)})"></i></div>
+    <p class="${p.vitoria ? 'mais' : 'menos'}">${p.vitoria ? `O abrigo aguenta. Vitória dá ${fmt(p.sucata)} de sucata.` : `A horda passa: leva ${fmt(p.leva * 100)}% do estoque. O Depósito protege ${fmt(A.protegido(a) * 100)}%. Melhore as defesas e ponha gente nelas.`}</p>${ultima}</section>`
+}
 function efeitoObra(nome, n) {
   const c = A.CONSTRUCOES.get(nome)
   const prod = c.res ? `${fmt(M.producaoDe(e, nome, n))} de ${NOME_REC[c.res]} por hora` : ''
@@ -64,6 +75,9 @@ function efeitoObra(nome, n) {
     Destilaria: `${prod}, gastando ${A.GASTO.Destilaria[1] * n} de comida`,
     Gerador: `${prod}, gastando ${A.GASTO.Gerador[1] * n} de combustível`,
     Laboratório: `Pesquisas até o nível ${5 * n}`,
+    Muros: `${fmt(M.defesaDe(e, nome, n))} de defesa contra hordas`,
+    'Torre de Vigia': `${fmt(M.defesaDe(e, nome, n))} de defesa: atira nas hordas que chegam`,
+    Armadilhas: `${fmt(M.defesaDe(e, nome, n))} de defesa: dano automático nas hordas`,
   }[nome] ?? prod
 }
 const fotoPet = (nome) => `<canvas class="retrato" width="${RETRATO}" height="${RETRATO}" data-pet="${nome}" aria-hidden="true"></canvas>`
@@ -152,7 +166,7 @@ const ABAS = {
     const recursos = ['sucata', ...Object.keys(A.RECURSOS)].map((k) => `<div>${desenho(k)}<span><b data-rec="${k}">${fmt(k === 'sucata' ? e.sucata : a.rec[k])}</b>${k === 'sucata' ? '' : `<small> de ${fmt(A.estoqueMax(a))}</small>`}<br><small class="${b[k] < 0 ? 'menos' : 'mut'}">${b[k] < 0 ? '−' : '+'}${fmt(Math.abs(b[k]))} por hora</small></span></div>`).join('')
     const fome = A.comFome(a)
     const fila = a.obras.map((o, i) => `<li>${desenho(ICONE_OBRA[o.nome])}<span>${o.nome}, nível ${A.nivel(a, o.nome) + 1 + a.obras.slice(0, i).filter((x) => x.nome === o.nome).length}</span><span class="mut" ${i ? '' : 'data-obra'}>${i ? 'na fila' : tempo(o.resta)}</span></li>`).join('')
-    const porCategoria = ['Especial', 'Produção', 'Suporte'].map((cat) => `<h3>${{ Especial: 'Comando', Produção: 'Produção', Suporte: 'Apoio' }[cat]}</h3><div class="lista">${[...A.CONSTRUCOES.values()].filter((c) => c.cat === cat).map((c) => {
+    const porCategoria = ['Especial', 'Produção', 'Defesa', 'Suporte'].map((cat) => `<h3>${{ Especial: 'Comando', Produção: 'Produção', Defesa: 'Defesa', Suporte: 'Apoio' }[cat]}</h3><div class="lista">${[...A.CONSTRUCOES.values()].filter((c) => c.cat === cat).map((c) => {
       const n = A.nivel(a, c.nome), futuro = A.nivelFuturo(a, c.nome)
       const custo = A.custoObra(c.nome, futuro + 1)
       const trava = !A.podeSubir(a, c.nome) ? (c.nome === A.CENTRAL ? 'Nível máximo' : A.nivelFuturo(a, A.CENTRAL) < c.abre ? `Abre com a Central no nível ${c.abre}` : `Suba a Central para o nível ${futuro + 1}`) : a.obras.length >= A.FILA ? `Fila cheia (${A.FILA} obras)` : Object.entries(custo).some(([k, v]) => k !== 'sucata' && v > A.estoqueMax(a)) ? `Custa mais do que o Depósito guarda (${fmt(A.estoqueMax(a))}). Melhore o Depósito primeiro` : ''
@@ -171,7 +185,8 @@ const ABAS = {
     }).join('')}</div>` : ''
     return `<h2>Abrigo</h2><p class="mut">Cada sobrevivente gasta ${A.CONSUMO} de comida e ${A.CONSUMO} de água por hora. Quem fica fora da equipe pode trabalhar numa construção: rende mais com Qualidade alta, e o dobro se a função combina.</p>
       <div class="estoque">${recursos}</div>
-      <p class="${fome ? 'menos' : 'mais'}">${fome ? 'Falta comida ou água: a produção cai 30% e a equipe luta com 10% menos ataque e vida.' : 'Comida e água em dia: +10% de produção.'}</p>
+      <p class="abrigo-moral ${fome ? 'menos' : 'mais'}">${fome ? 'Falta comida ou água: a produção cai 30% e a equipe luta com 10% menos ataque e vida.' : 'Comida e água em dia: +10% de produção.'}</p>
+      ${defesa()}
       ${fila ? `<ol class="fila">${fila}</ol>` : `<p class="mut">Nenhuma obra em andamento. Cabem ${A.FILA} na fila.</p>`}
       ${porCategoria}${lab}`
   }],
@@ -392,6 +407,8 @@ function aoVivo() {
   for (const b of document.querySelectorAll('[data-preco]')) b.disabled = e.sucata < Number(b.dataset.preco)
   for (const r of document.querySelectorAll('[data-rec]')) r.textContent = fmt(r.dataset.rec === 'sucata' ? e.sucata : e.abrigo.rec[r.dataset.rec])
   const obra = document.querySelector('[data-obra]')
+  const horda = document.querySelector('[data-horda]')
+  if (horda) horda.textContent = tempo(e.abrigo.horda)
   if (obra && e.abrigo.obras[0]) obra.textContent = tempo(e.abrigo.obras[0].resta)
 }
 
@@ -452,7 +469,7 @@ function recuperar(segundos) {
   if (segundos >= 60) {
     const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
     texto('voltat', `Sua equipe lutou por ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}.`)
-    $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde]].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
+    $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
     if (!$('volta').open) $('volta').showModal()
   }
   guardar()

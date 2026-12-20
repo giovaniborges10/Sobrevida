@@ -100,7 +100,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 6, sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 7, sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -113,6 +113,7 @@ function preparar(e) {
   // Só a tela lê, por isso ficam fora do save. rev muda sempre que o painel precisa ser redesenhado.
   Object.defineProperty(e, 'eventos', { value: [] })
   Object.defineProperty(e, 'rev', { value: 0, writable: true })
+  Object.defineProperty(e, 'hordas', { value: 0, writable: true }) // contagem para o resumo da volta
   iniciarFase(e)
   return e
 }
@@ -385,8 +386,30 @@ export function balanco(e) {
   }
   return b
 }
+export const defesaDe = (e, nome, n = A.nivel(e.abrigo, nome)) => A.defesaBase(nome, n) * (1 + trabalhoDe(e, nome))
+export const defesaTotal = (e) => Object.keys(A.DEFESA).reduce((s, k) => s + defesaDe(e, k), 0)
+export const premioHorda = (e) => Math.round(100 * A.nivel(e.abrigo, A.CENTRAL) * pot(CRESCE.sucata, e.recorde - 1))
+// Resultado de uma horda contra o abrigo do jeito que ele está: vitória dá sucata; derrota leva parte do estoque.
+export function previsaoHorda(e) {
+  const a = e.abrigo
+  const r = Math.min(1, defesaTotal(e) / A.forcaHorda(a))
+  const leva = r >= 1 ? 0 : A.PERDA_MAX * (1 - r) * (1 - A.protegido(a))
+  return { vitoria: r >= 1, r, leva, sucata: r >= 1 ? premioHorda(e) : 0 }
+}
+function horda(e) {
+  const a = e.abrigo
+  const p = previsaoHorda(e)
+  const perdas = {}
+  for (const k in a.rec) if (p.leva && a.rec[k] > 0) { perdas[k] = a.rec[k] * p.leva; a.rec[k] -= perdas[k] }
+  e.sucata += p.sucata
+  a.ultima = { vitoria: p.vitoria, sucata: p.sucata, perdas }
+  e.hordas++
+  aviso(e, 'horda', FRENTE_X, { vitoria: p.vitoria, sucata: p.sucata })
+  atualizar(e)
+}
 function abrigoSegundo(e) {
   const a = e.abrigo
+  if (A.hordasAtivas(a) && --a.horda <= 0) { a.horda = A.HORDA; horda(e) }
   const obra = a.obras[0]
   if (obra && --obra.resta <= 0) {
     a.nv[obra.nome] = A.nivel(a, obra.nome) + 1
@@ -449,7 +472,8 @@ function abrigoValido(e) {
     Array.isArray(a.obras) && a.obras.length <= A.FILA && a.obras.every((o, i) => A.CONSTRUCOES.has(o.nome) && entre(o.resta, 0, A.tempoObra(o.nome, A.nivel(a, o.nome) + 1 + a.obras.slice(0, i).filter((x) => x.nome === o.nome).length))) &&
     [...A.CONSTRUCOES.keys()].every((k) => A.nivelFuturo(a, k) <= (k === A.CENTRAL ? A.CENTRAL_MAX : A.nivelFuturo(a, A.CENTRAL))) &&
     Object.entries(a.trab).every(([k, id]) => A.CONSTRUCOES.has(k) && A.TRABALHO(A.CONSTRUCOES.get(k)) && A.nivel(a, k) > 0 && doGrupo(e, id) && !e.equipe.includes(id)) && new Set(ids).size === ids.length &&
-    Object.entries(a.pesq).every(([k, n]) => Object.hasOwn(A.PESQUISAS, k) && conta(n, A.pesquisaMax(a)) && n >= 1)
+    Object.entries(a.pesq).every(([k, n]) => Object.hasOwn(A.PESQUISAS, k) && conta(n, A.pesquisaMax(a)) && n >= 1) && entre(a.horda, 0, A.HORDA) &&
+    (a.ultima === null || (typeof a.ultima.vitoria === 'boolean' && entre(a.ultima.sucata, 0, 1e15) && Object.entries(a.ultima.perdas).every(([k, v]) => Object.hasOwn(A.RECURSOS, k) && entre(v, 0, 1e12))))
 }
 
 // ---------- Pets ----------
@@ -801,7 +825,7 @@ function venceu(e) {
 
 // Avança o tempo e devolve o que foi ganho.
 export function avancar(e, segundos, andar = (n) => { while (n-- > 0) passo(e) }) {
-  const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, prox: e.prox }
+  const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, prox: e.prox, hordas: e.hordas }
   const t = limita(segundos, 0, LIMITE_FORA)
   andar(Math.round(t / PASSO))
   const { prox: itens, ...g } = Object.fromEntries(Object.keys(antes).map((k) => [k, e[k] - antes[k]]))
@@ -840,7 +864,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets].map((x) => x.id)
-  return e.v === 6 && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 7 && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -856,6 +880,7 @@ export function restaurar(e) {
     if (e.v === 3) e = converterV3(e)
     if (e.v === 4) e = converterV4(e)
     if (e.v === 5) e = { ...e, v: 6, abrigo: A.novoAbrigo() }
+    if (e.v === 6) e = { ...e, v: 7, abrigo: { horda: A.HORDA, ultima: null, ...e.abrigo } }
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

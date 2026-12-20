@@ -45,6 +45,7 @@ function lerEventos(e, fmt) {
     if (v.tipo === 'nivel') escrever(x, CHAO - 66, 'Nível ' + v.nivel, '#f0bf4c', 24, 1.4)
     if (v.tipo === 'habilidade') escrever(x, CHAO - 74 - (v.id % 3) * 9, v.nome, '#9fc7c2', 22, 1.1)
     if (v.tipo === 'item') escrever(Math.min(x, 320), CHAO - 88, v.nome, RARIDADES.get(v.raridade).color, 26, 2)
+    if (v.tipo === 'horda') escrever(LARG / 2, 128, v.vitoria ? `Horda repelida no abrigo! +${fmt(v.sucata)} de sucata` : 'Uma horda invadiu o abrigo!', v.vitoria ? '#9cc46a' : '#e8705a', 28, 3)
     if (v.tipo === 'obra') escrever(LARG / 2, 104, `Obra pronta: ${v.nome}, nível ${v.nivel}`, '#9cc46a', 26, 2.6)
     if (v.tipo === 'pet') escrever(LARG / 2, 80, `Pet encontrado: ${v.nome}`, RARIDADES.get(v.raridade).color, 32, 3)
     if (v.tipo === 'resgate') escrever(LARG / 2, 58, 'Sobrevivente encontrado!', '#f0bf4c', 38, 2.4)
