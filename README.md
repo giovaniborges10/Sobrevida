@@ -2,7 +2,7 @@
 
 Jogo idle de navegador: um esquadrão de sobreviventes contra zumbis, saqueadores (NPCs) e outros jogadores.
 
-**Versão do design:** v0.4 · **Código do jogo:** protótipo da Fase 1 (v0.1.0)
+**Versão do design:** v0.4 · **Código do jogo:** Fase 2, equipe e equipamentos (v0.2.0)
 
 ## Jogar
 
@@ -18,7 +18,9 @@ O progresso fica salvo no navegador. No protótipo, o ganho offline é calculado
 
 ## Arquivos
 
-- [src/motor.js](src/motor.js): regras de combate, XP, melhorias e save, sem nada de tela. Os números de equilíbrio estão no topo
+- [src/motor.js](src/motor.js): combate, grupo, equipe, XP e save, sem nada de tela. Os números de equilíbrio estão no topo
+- [src/itens.js](src/itens.js): tipos de arma, sorteio de itens, afixos e quem pode usar o quê
+- [src/habilidades.js](src/habilidades.js): a habilidade de cada sobrevivente
 - [src/cena.js](src/cena.js): desenho da batalha
 - [src/main.js](src/main.js): menus e ciclo do jogo
 - [docs/conversa.md](docs/conversa.md): conversa original em que o jogo foi criado
@@ -34,11 +36,18 @@ Zonas, inimigos, NPCs, afixos, eventos do abrigo e roadmap ainda estão só na W
 - 23 tipos de arma com restrição por função e 133 itens
 - Abrigo com 6 recursos e 18 construções
 
+## Ainda não está no jogo
+
+- Slots de munição, bomba e arremesso, que dependem da Oficina
+- Desgaste e conserto de armas e armaduras
+- Efeito próprio de cada item do catálogo e efeito único de Lendários e Relíquias. Hoje contam o tipo, a raridade, a Qualidade, o nível e os afixos
+- Afixo Silencioso, Soro de Potencial e pets
+
 ## Próximos passos
 
-1. Jogar o protótipo e ajustar o ritmo do combate
-2. Fase 2: equipe de 5 sobreviventes, raridades e equipamentos
-3. Desenhar a Oficina (fabricar, consertar e desmontar itens)
+1. Jogar a Fase 2 e ajustar o ritmo
+2. Fase 3: login, save na nuvem e progresso offline calculado no servidor
+3. Fase 4: Abrigo, Oficina e pets
 
 ## Branches
 
