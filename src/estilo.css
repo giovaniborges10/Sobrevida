@@ -89,13 +89,14 @@ select{font:500 17px "Barlow Semi Condensed",sans-serif;color:inherit;background
 .mapa canvas{flex:none;width:250px;height:100px}.mapa .fechada canvas{filter:grayscale(1) brightness(.45)}.mapa .fechada h3{color:var(--mut)}
 .mapa li>div{flex:1}.mapa h3{font-size:27px}
 .nos{display:flex;margin-top:10px;max-width:640px}
-.nos i{position:relative;flex:1;font:600 16px/28px var(--t);text-align:center;color:#8c9386;background:linear-gradient(#48524c,#48524c) center/100% 4px no-repeat}
-.nos i::before{content:"";position:absolute;inset:0 calc(50% - 14px);background:#1b201e;box-shadow:inset 0 0 0 3px #48524c;clip-path:var(--pix);z-index:0}
-.nos i{z-index:0}.nos i::before{z-index:-1}
-.nos .feita{color:#1b201e}.nos .feita::before{background:var(--musgo);box-shadow:none}
-.nos .nova{color:var(--osso)}.nos .nova::before{box-shadow:inset 0 0 0 3px var(--mostarda)}
-.nos .aqui{color:#1b201e}.nos .aqui::before{background:#ffe2a0;box-shadow:none}
+.nos button,.nos button:hover{position:relative;flex:1;min-width:0;min-height:44px;padding:0;box-shadow:none;clip-path:none;opacity:1;font:600 16px/28px var(--t);text-align:center;color:#8c9386;background:linear-gradient(#48524c,#48524c) center/100% 4px no-repeat}
+.nos button::before{content:"";position:absolute;inset:calc(50% - 14px);background:#1b201e;box-shadow:inset 0 0 0 3px #48524c;clip-path:var(--pix);z-index:0}
+.nos button{z-index:0}.nos button::before{z-index:-1}
+.nos button.feita{color:#1b201e}.nos .feita::before{background:var(--musgo);box-shadow:none}
+.nos button.nova{color:var(--osso)}.nos .nova::before{box-shadow:inset 0 0 0 3px var(--mostarda)}
+.nos button.aqui{color:#1b201e}.nos .aqui::before{background:#ffe2a0;box-shadow:none}
 .nos .chefe:not(.feita,.aqui)::before{box-shadow:inset 0 0 0 3px #b8392f}
+.nos button[aria-pressed=true]::after{content:"";position:absolute;left:calc(50% - 12px);width:24px;bottom:2px;height:4px;background:var(--mostarda)}
 
 #escolha{padding:40px 24px 34px;margin-top:14px;margin-bottom:60px}
 #escolha h1{font-size:clamp(44px,7vw,72px)}#escolha>p{color:var(--mut);max-width:60ch;margin-top:8px}
@@ -129,6 +130,6 @@ body{font-size:16px;padding-bottom:76px}
 #time{gap:4px}#time button{--p:3px;min-height:0;padding:9px 4px}.foto .retrato{width:54px;height:54px}.dados b{font-size:18px}.dados small{display:block;font-size:13px}.dados small span{display:none}.barra{height:7px}.foto em{font-size:18px}#time .vazio{font-size:17px}
 #painel{padding:26px 8px 24px}.lista,#lista{grid-template-columns:1fr}
 .slots button,.item{padding:8px 8px 8px 12px;gap:4px 10px}.ficha .retrato{width:72px;height:72px}
-.mapa li{flex-direction:column;align-items:stretch;gap:8px;padding:8px}.mapa canvas{width:100%;height:auto}.nos i{font-size:16px;line-height:24px}.nos i::before{inset:0 calc(50% - 12px)}
+.mapa li{flex-direction:column;align-items:stretch;gap:8px;padding:8px}.mapa canvas{width:100%;height:auto}.nos button::before{inset:calc(50% - 13px) calc(50% - 13px)}
 #escolha{padding:30px 10px 20px}#lista .retrato{width:72px;height:72px}#recado{bottom:90px}
 dialog{border-width:10px;border-image-width:10px;padding:14px}#caixa .cartao{padding:10px 8px 10px 14px;gap:10px}#caixa .cartao .retrato{width:54px;height:54px}#caixa .cartao h3{font-size:23px}}

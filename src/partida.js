@@ -3,7 +3,7 @@
 import * as M from './motor.js'
 
 // Suba este número a cada mudança nas regras do jogo e publique a função "jogo" junto.
-export const VERSAO = 1
+export const VERSAO = 2
 export const ACOES_MAX = 2000 // por envio
 export const PASSOS_MAX = (2 * 3600) / M.PASSO // por envio, para caber no limite de CPU do servidor
 
@@ -19,6 +19,7 @@ const ACOES = {
   equiparMelhores: (e) => M.equiparMelhores(e),
   desmontar: (e, ids) => M.desmontar(e, Array.isArray(ids) ? ids : []),
   melhorar: (e, m) => M.melhorar(e, m),
+  irPara: (e, f) => M.irPara(e, f),
   descartar: (e, r) => M.descartarAte(e, r),
 }
 

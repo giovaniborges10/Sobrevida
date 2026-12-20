@@ -19,6 +19,7 @@ function jogar(p, voltas) {
     if (i % 11 === 10 && fora) P.agir(p, 'dispensar', fora.id)
     if (i % 9 === 8 && e.mochila.length) P.agir(p, 'desmontar', [e.mochila[0].id])
     if (i === 20) P.agir(p, 'descartar', 'comum')
+    if (i % 17 === 16) P.agir(p, 'irPara', i % 2 ? 0 : 1)
     const h = e.grupo.find((x) => x.equip.botas)
     if (i % 13 === 12 && h) P.agir(p, 'desequipar', h.id, 'botas')
   }
@@ -56,12 +57,12 @@ test('ações sem sentido são recusadas ou não fazem nada', () => {
   const texto = inicio()
   for (const a of [['x'], [[5, 'sucata', 99]], [[5, 'constructor']], [[9, 'resgatar'], [5, 'resgatar']], [[500, 'resgatar']], [[-1, 'resgatar']], [[1.5, 'resgatar']]]) assert.equal(P.refazer(abrir(texto), a, 100), null)
   const nada = M.serializar(P.refazer(abrir(texto), [], 100).e)
-  const inuteis = [['equipar', 99, 'arma', 1], ['equipar', 1, '__proto__', 1], ['desequipar', 1, 'constructor'], ['melhorar', 'toString'], ['escalar', 77], ['tirar', 1], ['trocar', 1, 1], ['dispensar', 1], ['ascender', null], ['desmontar', 'tudo'], ['desmontar', [null, {}]], ['descartar', 'x']]
+  const inuteis = [['equipar', 99, 'arma', 1], ['equipar', 1, '__proto__', 1], ['desequipar', 1, 'constructor'], ['melhorar', 'toString'], ['escalar', 77], ['tirar', 1], ['trocar', 1, 1], ['dispensar', 1], ['ascender', null], ['desmontar', 'tudo'], ['desmontar', [null, {}]], ['descartar', 'x'], ['irPara', 99], ['irPara', -1], ['irPara', '1'], ['irPara', 0.5]]
   assert.equal(M.serializar(P.refazer(abrir(texto), inuteis.map((a) => [50, ...a]), 100).e), nada)
 })
 
 test('regras mudaram? suba VERSAO em src/partida.js e atualize este valor', () => {
   const p = P.criarPartida(abrir(inicio()))
   jogar(p, 60)
-  assert.deepEqual([P.VERSAO, P.resumo(M.serializar(p.e))], [1, '74c613a7a484301b'])
+  assert.deepEqual([P.VERSAO, P.resumo(M.serializar(p.e))], [2, '1f95bee3774c1267'])
 })
