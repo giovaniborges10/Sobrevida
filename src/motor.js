@@ -459,7 +459,8 @@ function agirZumbis(e, m, dt, rnd) {
     let ritmo = 1
     if (z.lento > 0) { z.lento -= dt; ritmo = 1 - z.lentoV / 100 }
     const parada = (presa ?? deFrente).x + 55 + lugar * FILA
-    z.x = Math.max(Math.min(z.x, parada), z.x - z.vel * ritmo * dt)
+    const anda = z.vel * ritmo * dt
+    z.x = z.x > parada ? Math.max(parada, z.x - anda) : Math.min(parada, z.x + anda) // volta se alguém da frente reviveu
     if (lugar < 3 && z.x <= parada + 1 && (z.golpe -= dt * ritmo) <= 0) { // só os 3 da frente alcançam
       const alvo = l.provocador ?? presa ?? deFrente
       z.golpe = 1.2

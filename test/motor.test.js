@@ -39,6 +39,21 @@ test('todas as habilidades rodam em combate sem quebrar os números', () => {
   }
 })
 
+test('zumbi que avançou volta para a frente quando alguém revive', () => {
+  const e = comGrupo(['Chico Tatuado'])
+  M.escalar(e, 2)
+  const l = e.luta
+  const [frente, tras] = l.herois
+  for (const p of l.herois) p.a.VID = p.vida = 1e9
+  frente.caido = true
+  for (let i = 0; i < 200; i++) M.passo(e, sorteio(i + 1))
+  assert.ok(l.zumbis[0].x < frente.x + 55)
+  frente.caido = false
+  for (const z of l.zumbis) z.vida = 1e9
+  for (let i = 0; i < 60; i++) M.passo(e, sorteio(i + 1))
+  assert.ok(l.zumbis.every((z) => z.x >= frente.x + 54) && tras.x < frente.x)
+})
+
 test('os primeiros resgates completam a equipe com funções diferentes', () => {
   for (let seed = 1; seed < 40; seed++) {
     const e = M.novoJogo('Xande', sorteio(seed))

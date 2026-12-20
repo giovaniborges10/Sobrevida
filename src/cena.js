@@ -86,7 +86,7 @@ function cenario(zona) {
   const g = c.createLinearGradient(0, 0, 0, CHAO)
   g.addColorStop(0, CEUS[zona][0]); g.addColorStop(1, CEUS[zona][1])
   c.fillStyle = g; c.fillRect(0, 0, 720, 360)
-  c.fillStyle = '#f1dcb4'; c.beginPath(); c.arc(400, 70, 30, 0, 7); c.fill()
+  c.fillStyle = '#f1dcb4'; c.beginPath(); c.arc(335, 70, 30, 0, 7); c.fill()
   for (const [cor, alt, janela] of [['#2b1513', 170, '#7a3a24'], ['#170c0c', 110, '#e8a648']]) {
     for (let x = -10; x < 720;) {
       const l = 48 + Math.floor(r() * 16) * P
