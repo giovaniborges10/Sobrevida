@@ -1,8 +1,9 @@
 // Regras do jogo, sem nada de tela: roda igual no navegador, nos testes e, no futuro, no servidor.
 import jogo from '../dados/jogo.json' with { type: 'json' }
 import { HABILIDADES } from './habilidades.js'
+import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
-  AFIXOS, CATALOGO, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
+  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
 } from './itens.js'
 
 export const PASSO = 0.05
@@ -33,6 +34,8 @@ export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const LIMITE_LUTA = 120 // segundos até a horda cercar a equipe
 export const GANHO_MELHORIA = 1.04
+export const OFICINA = 10 // a Oficina e os pets abrem depois do primeiro Blindado
+const CHANCE_PET = 0.08 // por Blindado já vencido antes
 
 export const MELHORIAS = {
   ATQ: { nome: 'Afiar as armas', i: 1 },
@@ -65,6 +68,7 @@ export const nomeFase = (f) => `${Math.floor((f - 1) / 10) + 1}-${((f - 1) % 10)
 export const zona = (f) => ZONAS[Math.min(ZONAS.length - 1, Math.floor((f - 1) / 10))]
 export const doGrupo = (e, id) => e.grupo.find((h) => h.id === id)
 export const membros = (e) => e.equipe.map((id) => doGrupo(e, id))
+export const petsDaEquipe = (e) => membros(e).filter((h) => h.pet).map((h) => h.pet)
 
 // ---------- Sorteios ----------
 
@@ -93,7 +97,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 4, sementes, prox: 1, grupo: [], equipe: [], mochila: [], resgates: 0, resgatados: 0, descartar: '',
+    v: 5, sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -118,7 +122,9 @@ export function atributos(e, h, equip = h.equip) {
   const { mult } = RARIDADES.get(h.raridade)
   const v = jogo.base_por_funcao[f].map((b, i) => b * mult * (0.7 + (0.6 * h.notas[i]) / 100) * (i < 3 ? 1 + 0.08 * (h.nivel - 1) : 1))
   for (const k in MELHORIAS) v[MELHORIAS[k].i] *= pot(GANHO_MELHORIA, e.melhorias[k])
-  const t = { ATQ: 0, VID: 0, DEF: 0, VEL: 0, CRT: 0, RES: 0 }
+  const pt = bonusDaEquipe(petsDaEquipe(e))
+  const t = { ATQ: pt.atq ?? 0, VID: pt.vid ?? 0, DEF: (pt.def ?? 0) + (f === 'muralha' ? pt.defMuralha ?? 0 : 0), VEL: 0, CRT: pt.critico ?? 0, RES: 0 }
+  if (h.pet) t[h.pet.sec[0]] += h.pet.sec[1]
   const afixos = {}
   for (const slot in equip) {
     const b = bonusItem(equip[slot])
@@ -210,6 +216,7 @@ export function dispensar(e, id) {
   if (!h || e.equipe.includes(id)) return 0
   const ganho = valorDispensa(e, h)
   e.mochila.push(...Object.values(h.equip))
+  if (h.pet) e.pets.push(h.pet)
   e.grupo = e.grupo.filter((x) => x !== h)
   e.sucata += ganho
   e.rev++
@@ -234,7 +241,7 @@ export function ascender(e, id) {
   const qualidade = limita(melhor.qualidade + 5, RARIDADES.get(raridade).qmin, 100)
   const notas = melhor.notas.map((n) => limita(n + qualidade - melhor.qualidade, 0, 100))
   Object.assign(h, { raridade, qualidade, notas, nivel: forte.nivel, xp: forte.xp })
-  for (const g of gastos) e.mochila.push(...Object.values(g.equip))
+  for (const g of gastos) { e.mochila.push(...Object.values(g.equip)); if (g.pet) e.pets.push(g.pet) }
   e.grupo = e.grupo.filter((x) => !gastos.includes(x))
   e.equipe = e.equipe.filter((x) => doGrupo(e, x))
   if (!e.equipe.length) e.equipe.push(h.id)
@@ -306,6 +313,84 @@ function guardarItem(e, it) {
   else if (e.mochila.length > MOCHILA_MAX) desmontar(e, [e.mochila.reduce((a, b) => (forcaItem(b) < forcaItem(a) ? b : a)).id]) // cheia: sai o mais fraco
 }
 
+// ---------- Oficina ----------
+
+export const oficinaAberta = (e) => e.recorde > OFICINA
+export const custoFabricar = (e) => Math.round(250 * pot(CRESCE.sucata, e.recorde - 1))
+// Fabrica um item da categoria escolhida, no nível do recorde e de raridade Incomum ou melhor.
+export function fabricar(e, categoria) {
+  if (!oficinaAberta(e) || !CATEGORIAS.includes(categoria) || e.sucata < custoFabricar(e)) return null
+  e.sucata -= custoFabricar(e)
+  const it = criarItem(e.prox++, e.recorde, sorteador(e, 'item'), true, categoria)
+  e.mochila.push(it)
+  if (e.mochila.length > MOCHILA_MAX) desmontar(e, [e.mochila.reduce((a, b) => (forcaItem(b) < forcaItem(a) ? b : a)).id])
+  else e.rev++
+  return it
+}
+
+const ondeEsta = (e, id) => {
+  const it = e.mochila.find((x) => x.id === id)
+  if (it) return { it }
+  for (const h of e.grupo) for (const s in h.equip) if (h.equip[s].id === id) return { it: h.equip[s], h }
+  return {}
+}
+export const custoReforco = (e, it) => Math.max(1, 2 * valorSucata({ ...it, nv: e.recorde }) - valorSucata(it))
+// Sobe o nível de um item, guardado ou equipado, até o recorde.
+export function reforcar(e, id) {
+  const { it } = ondeEsta(e, id)
+  if (!oficinaAberta(e) || !it || it.nv >= e.recorde || e.sucata < custoReforco(e, it)) return false
+  e.sucata -= custoReforco(e, it)
+  it.nv = e.recorde
+  atualizar(e)
+  return true
+}
+
+// ---------- Pets ----------
+
+export function darPet(e, heroi, petId) {
+  const h = doGrupo(e, heroi)
+  const pet = e.pets.find((p) => p.id === petId)
+  if (!h || !pet) return false
+  e.pets = e.pets.filter((p) => p !== pet)
+  if (h.pet) e.pets.push(h.pet)
+  h.pet = pet
+  atualizar(e)
+  return true
+}
+export function tirarPet(e, heroi) {
+  const h = doGrupo(e, heroi)
+  if (!h?.pet) return false
+  e.pets.push(h.pet)
+  delete h.pet
+  atualizar(e)
+  return true
+}
+const acharPet = (e, id) => e.pets.find((p) => p.id === id) ?? e.grupo.find((h) => h.pet?.id === id)?.pet
+export function treinarPet(e, id) {
+  const pet = acharPet(e, id)
+  if (!pet || pet.nv >= NIVEL_MAX || e.sucata < custoTreino(pet, e.recorde)) return false
+  e.sucata -= custoTreino(pet, e.recorde)
+  pet.nv++
+  atualizar(e)
+  return true
+}
+export function soltarPet(e, id) {
+  const pet = e.pets.find((p) => p.id === id)
+  if (!pet) return 0
+  const ganho = valorPet(pet, e.recorde)
+  e.pets = e.pets.filter((p) => p !== pet)
+  e.sucata += ganho
+  e.rev++
+  return ganho
+}
+function acharNovoPet(e, rnd) {
+  const pet = criarPet(e.prox++, rnd)
+  if (e.pets.length >= CANIL_MAX) e.sucata += valorPet(pet, e.recorde) // canil cheio: vira sucata
+  else e.pets.push(pet)
+  e.rev++
+  aviso(e, 'pet', FRENTE_X, { nome: pet.nome, raridade: pet.raridade })
+}
+
 export function melhorar(e, m) {
   if (!Object.hasOwn(MELHORIAS, m)) return false
   const preco = custo(e, m)
@@ -319,6 +404,7 @@ export function melhorar(e, m) {
 // Recalcula quem está lutando sem reiniciar a fase.
 function atualizar(e) {
   e.rev++
+  e.luta.pet = bonusDaEquipe(petsDaEquipe(e))
   for (const p of e.luta.herois) {
     const antes = p.a.VID
     p.a = atributos(e, p.h)
@@ -354,8 +440,11 @@ function iniciarFase(e) {
       guarda: 0, escudo: 0, esquiva: 0, certeiro: 0, pressa: 0, regen: 0, regenV: 0, infec: 0,
     }
   })
+  const pet = bonusDaEquipe(petsDaEquipe(e))
+  if (pet.escudo) for (const p of herois) p.escudo = (p.a.VID * pet.escudo) / 100
   e.luta = {
-    herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, resta: LIMITE_LUTA,
+    // vidas e soro: uma vez por fase, só valem com o pet certo na equipe
+    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, resta: LIMITE_LUTA,
     provocador: null, bAtq: 0, bDef: 0, imune: 0, torreta: 0, tiro: 0, dono: null,
   }
   posicionar(e.luta)
@@ -373,10 +462,10 @@ function acoes(e, rnd) {
       const af = p.a.afixos
       const mira = p.ultimo === z ? p.hab.mira ?? 0 : 0
       const crit = critico ?? rnd() * 100 < p.a.CRT + mira
-      let d = p.a.ATQ * p.a.dano * mult * (0.9 + rnd() * 0.2) * (crit ? 2 : 1) * (l.bAtq > 0 ? 1.15 : 1)
+      let d = p.a.ATQ * p.a.dano * mult * (0.9 + rnd() * 0.2) * (crit ? 2 + (l.pet.danoCrit ?? 0) / 100 : 1) * (l.bAtq > 0 ? 1.15 : 1)
       if (p.hab.furia && p.vida < p.a.VID * 0.3) d *= p.hab.furia
       if (p.hab.caca === z.tipo) d *= 1.5
-      if (ZUMBIS[z.tipo].chefe) d *= 1 + (af.chefe ?? 0) / 100
+      if (ZUMBIS[z.tipo].chefe) d *= 1 + ((af.chefe ?? 0) + (l.pet.chefe ?? 0)) / 100
       d *= 100 / (100 + z.def * (1 - Math.min(90, af.perfura ?? 0) / 100))
       z.vida -= d
       z.autor = p
@@ -399,7 +488,7 @@ function acoes(e, rnd) {
     curar(p, v, quieto) {
       if (p.caido) return
       const antes = p.vida
-      p.vida = Math.min(p.a.VID, p.vida + v)
+      p.vida = Math.min(p.a.VID, p.vida + v * (1 + (l.pet.cura ?? 0) / 100))
       if (!quieto && p.vida - antes > 1) aviso(e, 'cura', p.x, { valor: p.vida - antes })
     },
     ferir(p, dano, z) {
@@ -409,7 +498,9 @@ function acoes(e, rnd) {
         if (z) m.golpear(p, z, 1, true)
         return
       }
+      if (l.pet.esquiva && rnd() * 100 < l.pet.esquiva) return
       let d = ((dano * 100) / (100 + p.a.DEF * (l.bDef > 0 ? 1.15 : 1))) * (p.guarda > 0 ? 0.5 : 1)
+      if (l.pet.inicio && LIMITE_LUTA - l.resta < 10) d *= 1 - l.pet.inicio / 100
       const barra = Math.min(p.escudo, d)
       p.escudo -= barra
       d -= barra
@@ -450,15 +541,17 @@ function abater(e, m, z) {
   }
   const bonus = 1 + lootEquipe(l)
   e.abates++
-  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus
+  const dobra = l.pet.dobro && rnd() * 100 < l.pet.dobro ? 2 : 1
+  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + (l.pet.sucata ?? 0) / 100) * dobra
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
-  if (base.chefe || rnd() < CHANCE_ITEM * bonus) {
+  if (base.chefe && e.fase > OFICINA - 1 && (e.fase === e.recorde || rnd() < CHANCE_PET)) acharNovoPet(e, rnd) // todo Blindado inédito traz um pet
+  if (base.chefe || rnd() < CHANCE_ITEM * bonus * (1 + (l.pet.item ?? 0) / 100)) {
     const it = criarItem(e.prox++, e.fase, rnd, base.chefe)
     guardarItem(e, it)
     aviso(e, 'item', z.x, { raridade: it.raridade, nome: it.nome })
   }
-  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1))
+  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100))
 }
 
 function nascer(e) {
@@ -502,7 +595,7 @@ function agirZumbis(e, m, dt, rnd) {
     let ritmo = 1
     if (z.lento > 0) { z.lento -= dt; ritmo = 1 - z.lentoV / 100 }
     const parada = (presa ?? deFrente).x + 55 + lugar * FILA
-    const anda = z.vel * ritmo * dt
+    const anda = z.vel * ritmo * (1 - (l.pet.lento ?? 0) / 100) * dt
     z.x = z.x > parada ? Math.max(parada, z.x - anda) : Math.min(parada, z.x + anda) // volta se alguém da frente reviveu
     if (lugar < 3 && z.x <= parada + 1 && (z.golpe -= dt * ritmo) <= 0) { // só os 3 da frente alcançam
       const alvo = l.provocador ?? presa ?? deFrente
@@ -538,12 +631,27 @@ export function passo(e) {
       aviso(e, 'torreta', z.x)
     }
   }
+  if (l.pet.tiro && (l.tiroPet -= dt) <= 0) {
+    l.tiroPet = 1
+    const dono = l.herois.find((p) => !p.caido && p.h.pet?.nome === 'Sentinela-7')
+    const z = l.zumbis.find((q) => q.vida > 0)
+    if (dono && z) { m.golpear(dono, z, l.pet.tiro / 100, false); aviso(e, 'torreta', z.x) }
+  }
   agirZumbis(e, m, dt, rnd)
 
   const mortos = l.zumbis.filter((z) => z.vida <= 0)
   if (mortos.length) l.zumbis = l.zumbis.filter((z) => z.vida > 0)
   for (const z of mortos) abater(e, m, z)
-  for (const p of l.herois) if (!p.caido && p.vida <= 0) { p.vida = 0; p.caido = true }
+  for (const p of l.herois) if (!p.caido && p.vida <= 0) {
+    if (l.vidas > 0 && l.pet.reviver) { l.vidas--; p.vida = (p.a.VID * l.pet.reviver) / 100; aviso(e, 'habilidade', p.x, { id: p.h.id, nome: 'Sete Vidas' }); continue }
+    p.vida = 0
+    p.caido = true
+  }
+  if (l.soro && l.pet.soro && l.herois.some((p) => !p.caido && p.vida < p.a.VID * 0.3)) {
+    l.soro = 0
+    for (const p of l.herois) if (!p.caido) p.vida = p.a.VID
+    aviso(e, 'habilidade', FRENTE_X, { id: 0, nome: 'Soro da Cobaia 47' })
+  }
 
   l.resta -= dt
   if (!l.zumbis.length && !l.espera.length && l.herois.some((p) => !p.caido)) venceu(e)
@@ -565,7 +673,7 @@ function venceu(e) {
   e.luta.pausa = 1
   const inedita = e.fase === e.recorde
   if (!inedita) e.busca++
-  if ((inedita && e.fase % 2 === 0) || e.busca >= BUSCA) {
+  if ((inedita && e.fase % 2 === 0) || e.busca >= BUSCA - (e.luta.pet.busca ?? 0)) {
     if (!inedita) e.busca = 0
     e.resgates++
     aviso(e, 'resgate', FRENTE_X)
@@ -592,6 +700,13 @@ export const salvar = (e, agora = Date.now()) => JSON.stringify({ ...e, luta: un
 
 // Saves antigos. Fase 1: um sobrevivente só, que abre o grupo e ganha os resgates das fases já vencidas. Fase 2: sem sementes. v3: sem escolha de fase.
 const converterV3 = (e) => ({ ...e, ...RITMO, v: 4 })
+// v4: sem pets. Quem já venceu Blindados recebe um pet por Blindado, até 10, sorteados com a semente do save.
+function converterV4(e) {
+  const novo = { ...e, v: 5, pets: [], sementes: { ...e.sementes } }
+  const rnd = sorteador(novo, 'item')
+  for (let i = 0; i < Math.min(10, Math.floor((novo.recorde - 1) / 10)); i++) novo.pets.push(criarPet(novo.prox++, rnd))
+  return novo
+}
 function converterV1({ heroi, qualidade, notas, nivel, xp, ...resto }) {
   return {
     ...resto, v: 2, prox: 2, equipe: [1], mochila: [], resgates: Math.floor((resto.recorde - 1) / 2), resgatados: 0, descartar: '',
@@ -605,11 +720,12 @@ const itemValido = (e, it) => CATALOGO.get(it.nome)?.raridade === it.raridade &&
   it.afixos.length <= QUANTOS[it.raridade] && it.afixos.every(([k, v]) => Object.hasOwn(AFIXOS, k) && entre(v, 1, AFIXOS[k].v * 1.7))
 const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.lvl > 0 && RARIDADES.get(h.raridade).i >= RARIDADES.get(ficha(h).rarity).i &&
   conta(h.id) && conta(h.qualidade, 100) && h.notas.length === 6 && h.notas.every((n) => conta(n, 100)) && conta(h.nivel, nivelMaximo(h)) && h.nivel >= 1 && entre(h.xp, 0, 1e15) &&
-  Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
+  (h.pet === undefined || petValido(h.pet)) && Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
 function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
-  const ids = [...itens, ...e.grupo].map((x) => x.id)
-  return e.v === 4 && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
+  const ids = [...itens, ...e.grupo, ...pets].map((x) => x.id)
+  return e.v === 5 && Array.isArray(e.pets) && e.pets.length <= CANIL_MAX && e.pets.every(petValido) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= GRUPO_MAX && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -623,6 +739,7 @@ export function restaurar(e) {
     if (e.v === 1) e = converterV1(e)
     if (e.v === 2) e = { ...e, v: 3, sementes: novasSementes() }
     if (e.v === 3) e = converterV3(e)
+    if (e.v === 4) e = converterV4(e)
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

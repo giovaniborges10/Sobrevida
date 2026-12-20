@@ -16,6 +16,7 @@ await build({
         raridades: j.raridades.map(({ title, color, colorLight, note, ...r }) => r),
         sobreviventes: so(j.sobreviventes, 'name', 'role', 'rarity', 'weapon', 'skill').map((x) => ({ ...x, skill: x.skill.split(':')[0] })),
         tipos_de_arma: so(j.tipos_de_arma, 'tipo', 'funcoes'),
+        pets: so(j.pets, 'nome', 'familia', 'raridade'),
         itens: so(j.itens.filter((i) => ['arma', 'cabeca', 'peito', 'botas', 'acessorio'].includes(i.categoria)), 'nome', 'categoria', 'raridade', 'tipo'),
       }
       return { code: JSON.stringify(enxuto), map: null }

@@ -3,7 +3,7 @@ import jogo from '../dados/jogo.json' with { type: 'json' }
 
 export const RARIDADES = new Map(jogo.raridades.map((r, i) => [r.id, { ...r, i, mult: r.mult ?? 0.8, qmin: r.qmin ?? 0 }]))
 export const SLOTS = { arma: 'Arma', cabeca: 'Cabeça', peito: 'Peito', botas: 'Botas', acessorio1: 'Acessório 1', acessorio2: 'Acessório 2' }
-const CATEGORIAS = ['arma', 'cabeca', 'peito', 'botas', 'acessorio']
+export const CATEGORIAS = ['arma', 'cabeca', 'peito', 'botas', 'acessorio']
 export const categoriaDoSlot = (slot) => (slot.startsWith('acessorio') ? 'acessorio' : slot)
 export const CATALOGO = new Map(jogo.itens.filter((i) => CATEGORIAS.includes(i.categoria)).map((i) => [i.nome, i]))
 const FUNCOES_DA_ARMA = new Map(jogo.tipos_de_arma.map((t) => [t.tipo, t.funcoes]))
@@ -77,10 +77,11 @@ const nota = (q) => 0.7 + (0.6 * q) / 100
 export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + 0.05 * (it.nv - 1))
 export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * pot(1.1, it.nv - 1))
 
-export function criarItem(id, fase, rnd, chefe = false) {
+// categoria: só a Oficina escolhe; no sorteio normal fica de fora e não muda a sequência dos sorteios.
+export function criarItem(id, fase, rnd, chefe = false, escolhida = null) {
   const possiveis = Object.keys(CHANCES).filter((r) => !chefe || RARIDADES.get(r).i >= 2) // chefe: Incomum ou melhor
   const raridade = sortear(rnd, possiveis, (r) => CHANCES[r])
-  const categoria = sortear(rnd, CATEGORIAS, (c) => (c === 'arma' ? 36 : 16))
+  const categoria = escolhida ?? sortear(rnd, CATEGORIAS, (c) => (c === 'arma' ? 36 : 16))
   const todos = [...CATALOGO.values()].filter((i) => i.raridade === raridade)
   const daCategoria = todos.filter((i) => i.categoria === categoria)
   const base = sortear(rnd, daCategoria.length ? daCategoria : todos, () => 1)

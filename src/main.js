@@ -1,9 +1,10 @@
 import * as M from './motor.js'
 import * as P from './partida.js'
 import * as I from './itens.js'
+import * as Pt from './pets.js'
 import { HABILIDADES } from './habilidades.js'
 import { desenhar, CENA } from './cena.js'
-import { retrato as pintarRetrato, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
+import { retrato as pintarRetrato, retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
 
@@ -45,6 +46,16 @@ function bonus(it) {
   return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
 }
 const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
+const fotoPet = (nome) => `<canvas class="retrato" width="${RETRATO}" height="${RETRATO}" data-pet="${nome}" aria-hidden="true"></canvas>`
+const petsTodos = () => [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
+const donoDe = (pet) => e.grupo.find((h) => h.pet === pet)
+const familia = (pet) => Pt.FAMILIAS[Pt.PETS.get(pet.nome).familia].nome
+function cartaoPet(pet, lado) {
+  return `<article class="cartao" style="--c:${rar(pet).color}">${fotoPet(pet.nome)}<div><h3>${pet.nome}</h3><p class="mut">${familia(pet)} · ${rar(pet).name} · Qualidade ${pet.q} · nível ${pet.nv} de ${Pt.NIVEL_MAX}</p>
+    <ul class="efeitos"><li>${Pt.textoPet(pet)}.</li><li class="afixo">${Pt.textoSecundario(pet)}.</li></ul><div class="acoes">${lado}</div></div></article>`
+}
+const treino = (p) => (p.nv < Pt.NIVEL_MAX ? botao('treinarPet', `Treinar<br><span class="mut">${fmt(Pt.custoTreino(p, e.recorde))}</span>`, { id: p.id }, `class="forte" data-preco="${Pt.custoTreino(p, e.recorde)}"`) : '<span class="mut">Nível máximo</span>')
+const reforco = (it) => (M.oficinaAberta(e) && it.nv < e.recorde ? botao('reforcar', `Reforçar (nível ${e.recorde})<br><span class="mut">${fmt(M.custoReforco(e, it))} de sucata</span>`, { id: it.id }, `data-preco="${M.custoReforco(e, it)}"`) : '')
 const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' : `<span class="${n > 0 ? 'mais' : 'menos'}">${n > 0 ? '+' : '−'}${fmt(Math.abs(n))} de poder</span>`)
 
 // ---------- Abas ----------
@@ -70,7 +81,7 @@ const ABAS = {
         <p class="mut"><b>${M.ficha(h).skill.split(':')[0]}:</b> ${HABILIDADES[h.nome].efeito}.</p>
         <p class="mut" style="margin-top:6px">${a.perto ? 'Luta de perto' : 'Ataca de longe'}, acerta ${a.alvos} ${a.alvos > 1 ? 'alvos' : 'alvo'} por golpe. Poder ${fmt(M.poder(e, h))}.</p>
         <div class="acoes">${botao('tirar', 'Tirar da equipe', { id: h.id }, time.length < 2 ? 'disabled' : '')}</div>
-      </div><div class="slots">${slots}</div></div>`
+      </div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div></div>`
   }],
 
   grupo: ['Grupo', () => e.resgates, () => {
@@ -91,11 +102,27 @@ const ABAS = {
     const lista = e.mochila.filter((it) => !filtro || I.CATALOGO.get(it.nome).categoria === filtro).sort((a, b) => rar(b).i - rar(a).i || I.forcaItem(b) - I.forcaItem(a))
     const opcoes = ['', 'sucata', 'comum', 'incomum', 'raro'].map((r) => `<option value="${r}" ${r === e.descartar ? 'selected' : ''}>${r ? `até ${I.RARIDADES.get(r).name}` : 'nada'}</option>`).join('')
     const fracos = lista.filter((it) => rar(it).i <= 1)
-    return `<div class="linha"><div><h2>Mochila</h2><p class="mut">${e.mochila.length} de ${M.MOCHILA_MAX} itens. Quando enche, o mais fraco vira sucata.</p></div>
+    const oficina = M.oficinaAberta(e) ? `<section class="oficina"><div class="linha"><div><h2>Oficina</h2><p class="mut">Fabrica um item Incomum ou melhor, no nível do seu recorde (${e.recorde}). Também reforça itens antigos até esse nível.</p></div></div>
+      <div class="acoes">${Object.entries(CATEGORIAS).map(([k, n]) => botao('fabricar', `${n}<br><span class="mut">${fmt(M.custoFabricar(e))}</span>`, { c: k }, `data-preco="${M.custoFabricar(e)}"`)).join('')}</div></section>` : ''
+    return `${oficina}<div class="linha"><div><h2>Mochila</h2><p class="mut">${e.mochila.length} de ${M.MOCHILA_MAX} itens. Quando enche, o mais fraco vira sucata.</p></div>
       <label class="mut">Desmontar ao achar: <select data-descartar data-k="descartar">${opcoes}</select></label></div>
       <div class="filtros">${botao('filtro', 'Tudo', { v: '' }, `aria-pressed="${!filtro}"`)}${Object.entries(CATEGORIAS).map(([k, n]) => botao('filtro', n, { v: k }, `aria-pressed="${filtro === k}"`)).join('')}</div>
       ${fracos.length ? `<div class="acoes">${botao('limpar', `Desmontar ${fracos.length} de Sucata e Comum`)}</div>` : ''}
-      ${lista.length ? `<div class="lista">${lista.map((it) => item(it, botao('desmontar', `Desmontar<br><span class="mut">+${fmt(I.valorSucata(it))}</span>`, { id: it.id }))).join('')}</div>` : '<p class="mut" style="margin-top:20px">Nada por aqui. Os zumbis às vezes deixam itens, e os Blindados sempre deixam um.</p>'}`
+      ${lista.length ? `<div class="lista">${lista.map((it) => item(it, botao('desmontar', `Desmontar<br><span class="mut">+${fmt(I.valorSucata(it))}</span>`, { id: it.id }) + reforco(it))).join('')}</div>` : '<p class="mut" style="margin-top:20px">Nada por aqui. Os zumbis às vezes deixam itens, e os Blindados sempre deixam um.</p>'}`
+  }],
+
+  pets: ['Pets', () => (M.oficinaAberta(e) ? Math.min(M.membros(e).filter((h) => !h.pet).length, e.pets.length) : 0), () => {
+    if (!M.oficinaAberta(e)) return `<h2>Pets</h2><p class="mut">Cães, gatos, pássaros, robôs e uns bichos estranhos andam pelas ruas. O primeiro aparece quando a equipe vence o Blindado do setor 1 (fase ${M.nomeFase(M.OFICINA)}).</p>`
+    const ativos = Pt.bonusDaEquipe(M.petsDaEquipe(e)).familias
+    const ordem = [...e.pets].sort((a, b) => rar(b).i - rar(a).i || Pt.forcaPet(b) - Pt.forcaPet(a))
+    const vagas = M.membros(e).map((h) => `<button type="button" data-a="petDe" data-k="petDe${h.id}" data-id="${h.id}" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${retrato(h)}<span><b>${h.nome}</b><br>${h.pet ? `<span class="mut">com</span> ${h.pet.nome}` : '<span class="mut">sem pet</span>'}</span>${h.pet ? fotoPet(h.pet.nome) : '<span></span>'}</button>`).join('')
+    return `<h2>Pets</h2><p class="mut">Cada sobrevivente da equipe leva um pet. O efeito do pet vale para a equipe toda, e o dono ganha um bônus a mais. Cópias do mesmo pet não somam. Todo Blindado vencido pela primeira vez traz um pet.</p>
+      <div class="vagas">${vagas}</div>
+      <h3>Famílias</h3><p class="mut">Três pets diferentes da mesma família na equipe dão um bônus extra.</p>
+      <ul class="familias">${Object.entries(Pt.FAMILIAS).map(([k, f]) => `<li class="${ativos.includes(k) ? 'ativa' : ''}"><b>${f.nome}</b> ${f.texto}${ativos.includes(k) ? ' <span class="mais">ativo</span>' : ''}</li>`).join('')}</ul>
+      <div class="linha"><h3>Canil</h3><p class="mut">${e.pets.length} de ${Pt.CANIL_MAX}. Com o canil cheio, um pet novo vira sucata.</p></div>
+      ${ordem.length ? `<div class="lista">${ordem.map((p) => cartaoPet(p, treino(p) + botao('soltarPet', `Soltar<br><span class="mut">+${fmt(Pt.valorPet(p, e.recorde))}</span>`, { id: p.id }))).join('')}</div>` : '<p class="mut">Todos os pets estão com a equipe.</p>'}
+      ${M.petsDaEquipe(e).length ? `<h3>Com a equipe</h3><div class="lista">${M.petsDaEquipe(e).map((p) => cartaoPet(p, `<span class="mut">Com ${donoDe(p).nome}</span>` + treino(p))).join('')}</div>` : ''}`
   }],
 
   mapa: ['Mapa', () => 0, () => {
@@ -151,6 +178,17 @@ const ACOES = {
   },
   limpar: () => recado(`+${fmt(agir('desmontar', e.mochila.filter((it) => rar(it).i <= 1 && (!filtro || I.CATALOGO.get(it.nome).categoria === filtro)).map((it) => it.id)))} de sucata`),
   ir: ({ f }) => { agir('irPara', Number(f)) },
+  fabricar: ({ c }) => { const it = agir('fabricar', c); if (it) recado(`Fabricado: ${it.nome} (${rar(it).name})`) },
+  reforcar: ({ id }) => { if (agir('reforcar', Number(id))) { recado('Item reforçado'); if ($('caixa').open && slotAberto) abrirSlot(slotAberto) } },
+  escolherPet: () => abrirPets(escolhido),
+  petDe: ({ id }) => abrirPets(Number(id)),
+  darPet: ({ h, id }) => { agir('darPet', Number(h), Number(id)); $('caixa').close() },
+  tirarPet: ({ h }) => { agir('tirarPet', Number(h)); $('caixa').close() },
+  treinarPet: ({ id }) => agir('treinarPet', Number(id)),
+  soltarPet: async ({ id }) => {
+    const p = e.pets.find((x) => x.id === Number(id))
+    if (p && (await perguntar(`Soltar ${p.nome}?`, `Você recebe ${fmt(Pt.valorPet(p, e.recorde))} de sucata e não dá para desfazer.`, 'Soltar'))) agir('soltarPet', p.id)
+  },
   melhorar: ({ m }) => agir('melhorar', m),
   equipar: ({ s, id }) => { agir('equipar', escolhido, s, Number(id)); $('caixa').close() },
   desequipar: ({ s }) => { agir('desequipar', escolhido, s); $('caixa').close() },
@@ -179,12 +217,21 @@ function abrirCaixa(html) {
   pintar($('caixac'))
   if (!$('caixa').open) $('caixa').showModal()
 }
+let slotAberto = null
 function abrirSlot(s) {
+  slotAberto = s
   const h = M.doGrupo(e, escolhido)
   const atual = h.equip[s]
   const lista = M.servem(e, h, s).map((it) => [it, M.ganhoDePoder(e, h, s, it)]).sort((a, b) => b[1] - a[1])
-  abrirCaixa(`<h2>${I.SLOTS[s]} de ${h.nome}</h2>${atual ? item(atual, botao('desequipar', 'Tirar', { s })) : '<p>Nada equipado.</p>'}
+  abrirCaixa(`<h2>${I.SLOTS[s]} de ${h.nome}</h2>${atual ? item(atual, botao('desequipar', 'Tirar', { s }) + reforco(atual)) : '<p>Nada equipado.</p>'}
     <div class="lista">${lista.map(([it, g]) => item(it, `${diferenca(g)}<br>${botao('equipar', 'Equipar', { s, id: it.id }, g > 0 ? 'class="forte"' : '')}`)).join('') || `<p>Nenhum item da mochila serve para ${M.FUNCOES[M.funcao(h)]} aqui.</p>`}</div>`)
+}
+function abrirPets(id) {
+  slotAberto = null
+  const h = M.doGrupo(e, id)
+  const ordem = [...e.pets].sort((a, b) => rar(b).i - rar(a).i || Pt.forcaPet(b) - Pt.forcaPet(a))
+  abrirCaixa(`<h2>Pet de ${h.nome}</h2>${h.pet ? cartaoPet(h.pet, botao('tirarPet', 'Tirar', { h: h.id })) : '<p>Sem pet.</p>'}
+    <div class="lista">${ordem.map((p) => cartaoPet(p, `${M.petsDaEquipe(e).some((x) => x.nome === p.nome && x !== h.pet) ? '<span class="mut">Já tem um igual na equipe</span>' : ''}${botao('darPet', 'Levar', { h: h.id, id: p.id }, 'class="forte"')}`)).join('') || '<p>Nenhum pet no canil.</p>'}</div>`)
 }
 const abrirTroca = (entra) => abrirCaixa(`<h2>Quem sai da equipe?</h2><p>${M.doGrupo(e, entra).nome} entra no lugar. Cada um mantém os próprios itens.</p>
   <div class="lista">${M.membros(e).map((h) => `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · poder ${fmt(M.poder(e, h))}</p></div>${botao('trocar', 'Trocar', { sai: h.id, entra })}</article>`).join('')}</div>`)
@@ -229,6 +276,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTim
 // Copia para a página os desenhos já prontos.
 function pintar(onde) {
   for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }), 0, 0)
+  for (const t of onde.querySelectorAll('[data-pet]')) t.getContext('2d').drawImage(retratoPet(t.dataset.pet), 0, 0)
   for (const t of onde.querySelectorAll('[data-icone]')) t.getContext('2d').drawImage(icone(t.dataset.icone), 0, 0)
   for (const t of onde.querySelectorAll('[data-zona]')) t.getContext('2d').drawImage(cenario(Number(t.dataset.zona)), 90, 44, 200, 80, 0, 0, 200, 80)
 }
