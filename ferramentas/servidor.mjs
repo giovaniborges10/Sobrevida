@@ -17,6 +17,7 @@ await build({
         sobreviventes: so(j.sobreviventes, 'name', 'role', 'rarity', 'weapon', 'skill').map((x) => ({ ...x, skill: x.skill.split(':')[0] })),
         tipos_de_arma: so(j.tipos_de_arma, 'tipo', 'funcoes'),
         pets: so(j.pets, 'nome', 'familia', 'raridade'),
+        construcoes: so(j.construcoes, 'name', 'cat', 'unlock', 'res', 'prod', 'cost', 'time', 'worker'),
         itens: so(j.itens.filter((i) => ['arma', 'cabeca', 'peito', 'botas', 'acessorio'].includes(i.categoria)), 'nome', 'categoria', 'raridade', 'tipo'),
       }
       return { code: JSON.stringify(enxuto), map: null }

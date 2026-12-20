@@ -1,6 +1,7 @@
 // Regras do jogo, sem nada de tela: roda igual no navegador, nos testes e, no futuro, no servidor.
 import jogo from '../dados/jogo.json' with { type: 'json' }
 import { HABILIDADES } from './habilidades.js'
+import * as A from './abrigo.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
   AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
@@ -68,6 +69,8 @@ export const nomeFase = (f) => `${Math.floor((f - 1) / 10) + 1}-${((f - 1) % 10)
 export const zona = (f) => ZONAS[Math.min(ZONAS.length - 1, Math.floor((f - 1) / 10))]
 export const doGrupo = (e, id) => e.grupo.find((h) => h.id === id)
 export const membros = (e) => e.equipe.map((id) => doGrupo(e, id))
+export const grupoMax = (e) => GRUPO_MAX + A.vagasExtras(e.abrigo)
+export const canilMax = (e) => CANIL_MAX + A.canilExtra(e.abrigo)
 export const petsDaEquipe = (e) => membros(e).filter((h) => h.pet).map((h) => h.pet)
 
 // ---------- Sorteios ----------
@@ -97,7 +100,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 5, sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], resgates: 0, resgatados: 0, descartar: '',
+    v: 6, sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -125,6 +128,8 @@ export function atributos(e, h, equip = h.equip) {
   const pt = bonusDaEquipe(petsDaEquipe(e))
   const t = { ATQ: pt.atq ?? 0, VID: pt.vid ?? 0, DEF: (pt.def ?? 0) + (f === 'muralha' ? pt.defMuralha ?? 0 : 0), VEL: 0, CRT: pt.critico ?? 0, RES: 0 }
   if (h.pet) t[h.pet.sec[0]] += h.pet.sec[1]
+  for (const k in e.abrigo.pesq) for (const [g, v] of Object.entries(A.PESQUISAS[k].ganho)) if (g in t) t[g] += v * e.abrigo.pesq[k]
+  if (A.comFome(e.abrigo) && abrigoAberto(e)) { t.ATQ -= 10; t.VID -= 10 } // sem comida ou água o grupo enfraquece
   const afixos = {}
   for (const slot in equip) {
     const b = bonusItem(equip[slot])
@@ -155,7 +160,7 @@ export function poder(e, h, equip) {
 // ---------- Grupo ----------
 
 export function resgatar(e) {
-  if (e.resgates < 1 || e.grupo.length >= GRUPO_MAX) return null
+  if (e.resgates < 1 || e.grupo.length >= grupoMax(e)) return null
   const rnd = sorteador(e, 'grupo')
   const r = sortear(rnd, [...RARIDADES.values()].filter((x) => x.rate), (x) => x.rate)
   let lista = jogo.sobreviventes.filter((s) => s.rarity === r.id)
@@ -196,6 +201,7 @@ export function trocar(e, sai, entra) {
 }
 
 function mudouEquipe(e) {
+  limparTrabalho(e)
   iniciarFase(e)
   e.rev++
 }
@@ -218,6 +224,7 @@ export function dispensar(e, id) {
   e.mochila.push(...Object.values(h.equip))
   if (h.pet) e.pets.push(h.pet)
   e.grupo = e.grupo.filter((x) => x !== h)
+  limparTrabalho(e)
   e.sucata += ganho
   e.rev++
   return ganho
@@ -345,6 +352,106 @@ export function reforcar(e, id) {
   return true
 }
 
+// ---------- Abrigo ----------
+
+export const abrigoAberto = (e) => e.recorde > A.ABRIGO
+const FERRO_VELHO = 0.25 // a sucata do Ferro-velho cresce com o recorde, mas fica bem abaixo da luta
+// Bônus do trabalhador da construção (0 sem ninguém).
+export function trabalhoDe(e, nome) {
+  const h = doGrupo(e, e.abrigo.trab[nome])
+  return h ? A.bonusTrabalho(h.qualidade, funcao(h), A.CONSTRUCOES.get(nome)) : 0
+}
+// Quem está na equipe ou saiu do grupo deixa o trabalho.
+function limparTrabalho(e) {
+  for (const k in e.abrigo.trab) if (!doGrupo(e, e.abrigo.trab[k]) || e.equipe.includes(e.abrigo.trab[k])) delete e.abrigo.trab[k]
+}
+// Produção por hora de uma construção, com trabalhador e moral. n: outro nível, para mostrar o próximo.
+export function producaoDe(e, nome, n = A.nivel(e.abrigo, nome)) {
+  const a = e.abrigo
+  const c = A.CONSTRUCOES.get(nome)
+  return A.producaoBase(nome, n) * (1 + trabalhoDe(e, nome)) * A.moral(a) * (c.res === 'sucata' ? FERRO_VELHO * pot(CRESCE.sucata, e.recorde - 1) * (1 + (3 * (a.pesq.reciclagem ?? 0)) / 100) : 1)
+}
+// Produção e gasto por hora de cada recurso, do jeito que o abrigo está agora.
+export function balanco(e) {
+  const a = e.abrigo
+  const b = { sucata: 0, comida: -A.CONSUMO * e.grupo.length, agua: -A.CONSUMO * e.grupo.length, remedios: 0, combustivel: 0, energia: 0 }
+  for (const [nome, c] of A.CONSTRUCOES) {
+    const n = A.nivel(a, nome)
+    if (!c.res || !n) continue
+    const gasto = A.GASTO[nome]
+    if (gasto && a.rec[gasto[0]] <= 0) continue // sem matéria-prima, parada
+    if (gasto) b[gasto[0]] -= gasto[1] * n
+    b[c.res] += producaoDe(e, nome, n)
+  }
+  return b
+}
+function abrigoSegundo(e) {
+  const a = e.abrigo
+  const obra = a.obras[0]
+  if (obra && --obra.resta <= 0) {
+    a.nv[obra.nome] = A.nivel(a, obra.nome) + 1
+    aviso(e, 'obra', FRENTE_X, { nome: obra.nome, nivel: a.nv[obra.nome] })
+    a.obras.shift()
+    atualizar(e)
+  }
+  const fome = A.comFome(a)
+  const max = A.estoqueMax(a)
+  for (const [k, v] of Object.entries(balanco(e))) {
+    if (k === 'sucata') e.sucata += v / 3600
+    else a.rec[k] = limita(a.rec[k] + v / 3600, 0, Math.max(max, a.rec[k]))
+  }
+  if (fome !== A.comFome(a)) atualizar(e)
+}
+export function construir(e, nome) {
+  const a = e.abrigo
+  if (!abrigoAberto(e) || a.obras.length >= A.FILA || !A.CONSTRUCOES.has(nome) || !A.podeSubir(a, nome)) return false
+  const n = A.nivelFuturo(a, nome) + 1
+  const custo = A.custoObra(nome, n)
+  if (!A.temRecursos(a, e.sucata, custo)) return false
+  for (const [k, v] of Object.entries(custo)) if (k === 'sucata') e.sucata -= v; else a.rec[k] -= v
+  a.obras.push({ nome, resta: A.tempoObra(nome, n) })
+  e.rev++
+  return true
+}
+// Põe um sobrevivente fora da equipe para trabalhar numa construção. Sem id, a vaga fica livre.
+export function trabalhar(e, nome, id) {
+  const a = e.abrigo
+  const c = A.CONSTRUCOES.get(nome)
+  if (!abrigoAberto(e) || !c || !A.TRABALHO(c) || !A.nivel(a, nome)) return false
+  if (!id) delete a.trab[nome]
+  else {
+    if (!doGrupo(e, id) || e.equipe.includes(id)) return false
+    for (const k in a.trab) if (a.trab[k] === id) delete a.trab[k]
+    a.trab[nome] = id
+  }
+  e.rev++
+  return true
+}
+export function pesquisar(e, k) {
+  const a = e.abrigo
+  if (!abrigoAberto(e) || !Object.hasOwn(A.PESQUISAS, k)) return false
+  const n = a.pesq[k] ?? 0
+  const custo = A.custoPesquisa(n)
+  if (n >= A.pesquisaMax(a) || !A.temRecursos(a, e.sucata, custo)) return false
+  for (const [r, v] of Object.entries(custo)) a.rec[r] -= v
+  a.pesq[k] = n + 1
+  atualizar(e)
+  return true
+}
+function abrigoValido(e) {
+  const a = e.abrigo
+  if (!a || typeof a !== 'object' || !a.nv || !a.rec || !a.trab || !a.pesq || !a.obras) return false
+  const central = A.nivel(a, A.CENTRAL)
+  const ids = Object.values(a.trab)
+  return entre(a.relogio, 0, 1) && conta(central, A.CENTRAL_MAX) && central >= 1 &&
+    Object.entries(a.nv).every(([k, n]) => A.CONSTRUCOES.has(k) && conta(n, k === A.CENTRAL ? A.CENTRAL_MAX : central)) &&
+    Object.keys(A.RECURSOS).every((k) => entre(a.rec[k], 0, 1e12)) && Object.keys(a.rec).length === Object.keys(A.RECURSOS).length &&
+    Array.isArray(a.obras) && a.obras.length <= A.FILA && a.obras.every((o, i) => A.CONSTRUCOES.has(o.nome) && entre(o.resta, 0, A.tempoObra(o.nome, A.nivel(a, o.nome) + 1 + a.obras.slice(0, i).filter((x) => x.nome === o.nome).length))) &&
+    [...A.CONSTRUCOES.keys()].every((k) => A.nivelFuturo(a, k) <= (k === A.CENTRAL ? A.CENTRAL_MAX : A.nivelFuturo(a, A.CENTRAL))) &&
+    Object.entries(a.trab).every(([k, id]) => A.CONSTRUCOES.has(k) && A.TRABALHO(A.CONSTRUCOES.get(k)) && A.nivel(a, k) > 0 && doGrupo(e, id) && !e.equipe.includes(id)) && new Set(ids).size === ids.length &&
+    Object.entries(a.pesq).every(([k, n]) => Object.hasOwn(A.PESQUISAS, k) && conta(n, A.pesquisaMax(a)) && n >= 1)
+}
+
 // ---------- Pets ----------
 
 export function darPet(e, heroi, petId) {
@@ -385,7 +492,7 @@ export function soltarPet(e, id) {
 }
 function acharNovoPet(e, rnd) {
   const pet = criarPet(e.prox++, rnd)
-  if (e.pets.length >= CANIL_MAX) e.sucata += valorPet(pet, e.recorde) // canil cheio: vira sucata
+  if (e.pets.length >= canilMax(e)) e.sucata += valorPet(pet, e.recorde) // canil cheio: vira sucata
   else e.pets.push(pet)
   e.rev++
   aviso(e, 'pet', FRENTE_X, { nome: pet.nome, raridade: pet.raridade })
@@ -528,6 +635,12 @@ function ganharXp(e, xp) {
       aviso(e, 'nivel', x, { nivel: h.nivel })
     }
   }
+  const parte = A.xpReservas(e.abrigo) * (1 + trabalhoDe(e, 'Campo de Treino'))
+  if (parte && abrigoAberto(e)) for (const h of e.grupo) if (!e.equipe.includes(h.id) && h.nivel < nivelMaximo(h)) { // Campo de Treino
+    h.xp += xp * parte
+    while (h.nivel < nivelMaximo(h) && h.xp >= xpProximo(h.nivel)) { h.xp -= xpProximo(h.nivel++); mudou = true }
+    if (h.nivel >= nivelMaximo(h)) h.xp = 0
+  }
   if (mudou) atualizar(e)
 }
 
@@ -542,7 +655,7 @@ function abater(e, m, z) {
   const bonus = 1 + lootEquipe(l)
   e.abates++
   const dobra = l.pet.dobro && rnd() * 100 < l.pet.dobro ? 2 : 1
-  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + (l.pet.sucata ?? 0) / 100) * dobra
+  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
   if (base.chefe && e.fase > OFICINA - 1 && (e.fase === e.recorde || rnd() < CHANCE_PET)) acharNovoPet(e, rnd) // todo Blindado inédito traz um pet
@@ -609,6 +722,7 @@ function agirZumbis(e, m, dt, rnd) {
 export function passo(e) {
   const l = e.luta
   const dt = PASSO
+  if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; if (abrigoAberto(e)) abrigoSegundo(e) }
   if (l.pausa > 0) {
     if ((l.pausa -= dt) <= 0) iniciarFase(e)
     return
@@ -665,6 +779,7 @@ function perdeu(e) {
   e.quedas++
   e.fase = Math.max(1, e.fase - 1) // recua, ganha força e tenta de novo
   if (e.parada) e.parada = e.fase
+  else if (A.nivel(e.abrigo, 'Enfermaria') && e.abrigo.rec.remedios >= A.CURATIVO) { e.abrigo.rec.remedios -= A.CURATIVO; e.treino = 1 } // feridos voltam logo
   else e.treino = TREINO
   e.rev++
 }
@@ -725,10 +840,10 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets].map((x) => x.id)
-  return e.v === 5 && Array.isArray(e.pets) && e.pets.length <= CANIL_MAX && e.pets.every(petValido) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 6 && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
-    e.grupo.length <= GRUPO_MAX && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
+    e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
     new Set(ids).size === ids.length && ids.every((id) => id < e.prox) &&
     e.equipe.length >= 1 && e.equipe.length <= EQUIPE_MAX && new Set(e.equipe).size === e.equipe.length && e.equipe.every((id) => doGrupo(e, id))
 }
@@ -740,6 +855,7 @@ export function restaurar(e) {
     if (e.v === 2) e = { ...e, v: 3, sementes: novasSementes() }
     if (e.v === 3) e = converterV3(e)
     if (e.v === 4) e = converterV4(e)
+    if (e.v === 5) e = { ...e, v: 6, abrigo: A.novoAbrigo() }
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

@@ -143,3 +143,12 @@ dialog{border-width:10px;border-image-width:10px;padding:14px}#caixa .cartao{pad
 .efeitos{list-style:none;margin:4px 0 0;padding:0;font-size:17px}.efeitos .afixo{color:var(--agua)}
 #painel h3{margin-top:14px}
 @media (max-width:700px){.item{grid-template-columns:40px 1fr}.item>div:last-child{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}}
+
+.estoque{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.estoque>div{display:flex;gap:8px;align-items:center;background:var(--fundo2);clip-path:var(--pix);padding:8px 10px;line-height:1.15}.estoque b{font-size:20px}
+.fila{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px}.fila li{display:flex;gap:10px;align-items:center;background:var(--fundo2);clip-path:var(--pix);padding:6px 12px}.fila li span:nth-child(2){flex:1}
+.cartao.obra>.icone{width:48px;height:48px;align-self:start;margin-top:4px}.cartao.obra h3 small{font-size:17px;margin-left:6px}.cartao.obra p{margin-top:4px}
+.custo{display:inline-flex;flex-wrap:wrap;gap:2px 8px;margin-left:6px;vertical-align:middle}.custo span{display:inline-flex;align-items:center;gap:2px}.custo .icone{width:18px;height:18px}.custo .falta{color:#e8705a}
+button small{display:block;font-size:15px;opacity:.85}
+.acoes .livre{opacity:.85}
+@media (max-width:440px){#abas button{font-size:14px;min-width:0}#abas button span{overflow:hidden;text-overflow:clip;white-space:nowrap;max-width:100%}#abas .icone{width:32px;height:32px}}

@@ -5,6 +5,7 @@ import * as M from '../src/motor.js'
 import * as I from '../src/itens.js'
 import { HABILIDADES } from '../src/habilidades.js'
 import * as Pt from '../src/pets.js'
+import * as A from '../src/abrigo.js'
 
 const sementes = (n) => ({ luta: n, item: n + 1000, grupo: n + 2000 })
 const gerador = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
@@ -206,7 +207,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   M.avancar(e, 600)
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [5, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [6, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -293,6 +294,98 @@ test('save v4, de antes dos pets, ganha um pet por Blindado vencido', () => {
   const dois = M.carregar(JSON.stringify({ ...antigo, v: 4 }), 1000).estado
   assert.equal(um.pets.length, 3)
   assert.equal(M.serializar(um), M.serializar(dois)) // navegador e servidor chegam ao mesmo resultado
+})
+
+const segundos = (e, s) => { for (let i = 0; i < s / M.PASSO; i++) M.passo(e) }
+const comAbrigo = (nomes = []) => { const e = comGrupo(nomes); e.recorde = A.ABRIGO + 1; return e }
+
+test('abrigo: fechado no começo, obra cobra, leva tempo e respeita a Central', () => {
+  const e = comGrupo([])
+  assert.equal(M.construir(e, 'Horta'), false)
+  e.recorde = A.ABRIGO + 1
+  e.sucata = 1000
+  assert.equal(M.construir(e, 'Laboratório'), false) // abre no nível 10 da Central
+  assert.ok(M.construir(e, 'Horta'))
+  assert.deepEqual([e.sucata, Math.round(e.abrigo.rec.agua)], [940, 110])
+  e.sucata = 1e6
+  e.abrigo.rec.comida = 1e3
+  assert.ok(M.construir(e, A.CENTRAL) && M.construir(e, 'Cisterna'))
+  assert.equal(M.construir(e, 'Ferro-velho'), false) // fila cheia
+  segundos(e, A.tempoObra('Horta', 1) - 2)
+  assert.equal(A.nivel(e.abrigo, 'Horta'), 0)
+  segundos(e, 3)
+  assert.equal(A.nivel(e.abrigo, 'Horta'), 1)
+  segundos(e, A.tempoObra(A.CENTRAL, 2) + A.tempoObra('Cisterna', 1) + 2)
+  assert.deepEqual([A.nivel(e.abrigo, A.CENTRAL), A.nivel(e.abrigo, 'Cisterna'), e.abrigo.obras.length], [2, 1, 0])
+  e.abrigo.nv[A.CENTRAL] = 1
+  assert.equal(A.podeSubir(e.abrigo, 'Horta'), false) // não passa da Central
+})
+
+test('abrigo: produz por hora, trabalhador com a função certa rende o dobro, e quem entra na equipe larga o trabalho', () => {
+  const e = comAbrigo(['Selene', 'Chico Tatuado'])
+  e.abrigo.nv.Horta = 1
+  const selene = e.grupo.find((h) => h.nome === 'Selene'), chico = e.grupo.find((h) => h.nome === 'Chico Tatuado')
+  const sem = M.balanco(e).comida
+  assert.ok(M.trabalhar(e, 'Horta', chico.id))
+  const outro = M.balanco(e).comida
+  assert.ok(M.trabalhar(e, 'Horta', selene.id)) // Médica: função da Horta
+  assert.equal(e.abrigo.trab.Horta, selene.id)
+  const certo = M.balanco(e).comida
+  const consumo = 3 * A.CONSUMO
+  assert.ok(Math.abs((certo + consumo) / (sem + consumo) - (1 + 2 * selene.qualidade / 100)) < 1e-9)
+  assert.ok(Math.abs((outro + consumo) / (sem + consumo) - (1 + chico.qualidade / 100)) < 1e-9)
+  const antes = e.abrigo.rec.comida
+  segundos(e, 3600)
+  assert.ok(Math.abs(e.abrigo.rec.comida - antes - certo) < 1)
+  M.escalar(e, selene.id)
+  assert.equal(e.abrigo.trab.Horta, undefined)
+  assert.equal(M.trabalhar(e, 'Horta', selene.id), false)
+})
+
+test('abrigo: sem comida o grupo enfraquece; Destilaria para sem matéria-prima', () => {
+  const e = comAbrigo()
+  const forte = M.atributos(e, e.grupo[0]).ATQ
+  e.abrigo.rec.comida = 0
+  assert.ok(M.atributos(e, e.grupo[0]).ATQ < forte * 0.95)
+  e.abrigo.nv[A.CENTRAL] = 5
+  e.abrigo.nv.Destilaria = 1
+  assert.equal(M.balanco(e).combustivel, 0)
+  e.abrigo.rec.comida = 100
+  assert.ok(M.balanco(e).combustivel > 0)
+})
+
+test('abrigo: Enfermaria gasta remédios para o ferido voltar logo; Alojamento e Canil dão vagas', () => {
+  const e = comAbrigo()
+  e.abrigo.nv.Enfermaria = 1
+  e.abrigo.rec.remedios = A.CURATIVO
+  e.fase = e.recorde = 8
+  M.irPara(e, 0)
+  e.luta.resta = 0
+  M.passo(e)
+  assert.deepEqual([e.treino, e.abrigo.rec.remedios < 1], [1, true])
+  e.abrigo.nv.Alojamento = 2
+  e.abrigo.nv['Canil e Gatil'] = 1
+  assert.deepEqual([M.grupoMax(e), M.canilMax(e)], [M.GRUPO_MAX + 8, Pt.CANIL_MAX + 3])
+})
+
+test('abrigo: pesquisa custa recursos e vale na luta; save recusa abrigo estragado', () => {
+  const e = comAbrigo()
+  e.abrigo.rec = { comida: 1e5, agua: 1e5, remedios: 1e5, combustivel: 1e5, energia: 1e5 }
+  assert.equal(M.pesquisar(e, 'armas'), false) // sem Laboratório
+  e.abrigo.nv[A.CENTRAL] = 10
+  e.abrigo.nv['Laboratório'] = 1
+  const atq = M.atributos(e, e.grupo[0]).ATQ
+  assert.ok(M.pesquisar(e, 'armas'))
+  assert.ok(Math.abs(M.atributos(e, e.grupo[0]).ATQ / atq - 1.02) < 1e-9)
+  const bom = JSON.parse(M.salvar(e, 1000))
+  assert.ok(M.carregar(JSON.stringify(bom), 1000))
+  for (const estraga of [(a) => { a.nv.Horta = 50 }, (a) => { a.nv.Muros = 1 }, (a) => { a.rec.comida = -1 }, (a) => { a.trab.Horta = 1 }, (a) => { a.pesq.armas = 99 }, (a) => { a.obras = [{ nome: 'Horta', resta: 1e9 }] }, (a) => { a.obras = Array(4).fill({ nome: 'Horta', resta: 1 }) }, (a) => { a.nv[A.CENTRAL] = 1; a.obras = [{ nome: 'Horta', resta: 1 }, { nome: 'Horta', resta: 1 }] }]) {
+    const ruim = structuredClone(bom)
+    estraga(ruim.abrigo)
+    assert.equal(M.carregar(JSON.stringify(ruim), 1000), null)
+  }
+  const { abrigo, ...v5 } = bom
+  assert.deepEqual(M.carregar(JSON.stringify({ ...v5, v: 5 }), 1000).estado.abrigo, A.novoAbrigo())
 })
 
 test('8 horas fora com equipe cheia são calculadas rápido', () => {
