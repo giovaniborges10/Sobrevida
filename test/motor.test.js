@@ -1,61 +1,169 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import jogo from '../dados/jogo.json' with { type: 'json' }
 import * as M from '../src/motor.js'
+import * as I from '../src/itens.js'
+import { HABILIDADES } from '../src/habilidades.js'
 
 const sorteio = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
+const item = (nome, extra) => ({ id: 900, nome, raridade: I.CATALOGO.get(nome).raridade, q: 50, nv: 1, afixos: [], ...extra })
+function comGrupo(nomes, seed = 1) {
+  const e = M.novoJogo('Xande', sorteio(seed))
+  for (const nome of nomes) e.grupo.push({ ...structuredClone(e.grupo[0]), id: e.prox++, nome, raridade: jogo.sobreviventes.find((s) => s.name === nome).rarity })
+  return e
+}
 
-test('há um sobrevivente inicial de cada função', () => {
+test('há um inicial por função, e todo sobrevivente e tipo de arma tem regra', () => {
   assert.deepEqual(new Set(M.INICIAIS.map((s) => s.role)), new Set(Object.keys(M.FUNCOES)))
+  assert.deepEqual(Object.keys(HABILIDADES).sort(), jogo.sobreviventes.map((s) => s.name).sort())
+  assert.deepEqual(Object.keys(I.TIPOS).sort(), jogo.tipos_de_arma.map((t) => t.tipo).sort())
 })
 
 test('atributos seguem a fórmula da Wiki', () => {
-  const e = M.recrutar('Luís do TI', sorteio(1))
-  e.notas = [50, 50, 50, 50, 50, 50]
-  const a = M.atributos(e)
-  assert.deepEqual(Object.values(a).map(Math.round), [650, 90, 20, 105, 12, 20])
-  e.notas[1] = 100
-  assert.equal(Math.round(M.atributos(e).ATQ), 117)
+  const e = M.novoJogo('Luís do TI', sorteio(1))
+  const h = e.grupo[0]
+  h.notas = [50, 50, 50, 50, 50, 50]
+  const { VID, ATQ, DEF, VEL, CRT, RES } = M.atributos(e, h)
+  assert.deepEqual([VID, ATQ, DEF, VEL, CRT, RES].map(Math.round), [650, 90, 20, 105, 12, 20])
+  h.raridade = 'lendario'
+  assert.equal(Math.round(M.atributos(e, h).ATQ), 180)
 })
 
-test('toda função passa do começo e continua progredindo', () => {
-  for (const s of M.INICIAIS) {
-    const e = M.recrutar(s.name, sorteio(7))
-    M.avancar(e, 600, sorteio(8))
-    assert.ok(e.recorde >= 4, `${s.name} parou em ${e.recorde}`)
-    assert.ok(e.nivel > 3 && e.sucata > 0)
+test('todas as habilidades rodam em combate sem quebrar os números', () => {
+  for (const s of jogo.sobreviventes) {
+    const e = comGrupo([s.name, 'Selene', 'Nina Gambiarra'])
+    e.grupo.slice(1).forEach((h) => M.escalar(e, h.id))
+    e.fase = 12
+    M.avancar(e, 120, sorteio(5))
+    assert.ok(e.luta.herois.every((p) => Number.isFinite(p.vida)) && Number.isFinite(e.sucata), s.name)
   }
 })
 
-test('melhoria cobra sucata e aumenta o atributo', () => {
-  const e = M.recrutar('Xande', sorteio(3))
+test('zumbi que avançou volta para a frente quando alguém revive', () => {
+  const e = comGrupo(['Chico Tatuado'])
+  M.escalar(e, 2)
+  const l = e.luta
+  const [frente, tras] = l.herois
+  for (const p of l.herois) p.a.VID = p.vida = 1e9
+  frente.caido = true
+  for (let i = 0; i < 200; i++) M.passo(e, sorteio(i + 1))
+  assert.ok(l.zumbis[0].x < frente.x + 55)
+  frente.caido = false
+  for (const z of l.zumbis) z.vida = 1e9
+  for (let i = 0; i < 60; i++) M.passo(e, sorteio(i + 1))
+  assert.ok(l.zumbis.every((z) => z.x >= frente.x + 54) && tras.x < frente.x)
+})
+
+test('os primeiros resgates completam a equipe com funções diferentes', () => {
+  for (let seed = 1; seed < 40; seed++) {
+    const e = M.novoJogo('Xande', sorteio(seed))
+    e.resgates = 5
+    for (let i = 0; i < 4; i++) assert.ok(M.resgatar(e, sorteio(seed * 31 + i)))
+    assert.equal(e.equipe.length, 5)
+    assert.equal(e.resgates, 1)
+    assert.ok(new Set(M.membros(e).map(M.funcao)).size >= 4)
+  }
+  assert.equal(M.resgatar(M.novoJogo('Xande')), null)
+})
+
+test('equipe: no máximo 5, sem repetir, e nunca vazia', () => {
+  const e = comGrupo(['Selene', 'Glênio', 'Zoé', 'Cinza', 'Elis'])
+  assert.equal(M.tirar(e, 1), false)
+  e.grupo.slice(1).forEach((h) => M.escalar(e, h.id))
+  assert.equal(e.equipe.length, 5)
+  assert.equal(M.escalar(e, 6), false)
+  assert.equal(M.trocar(e, 1, 6), true)
+  assert.ok(e.equipe.includes(6) && !e.equipe.includes(1))
+  assert.equal(M.dispensar(e, 6), 0)
+  assert.ok(M.dispensar(e, 1) > 0)
+})
+
+test('ascensão gasta 3 cópias, sobe a raridade e devolve os itens', () => {
+  const e = comGrupo(['Xande', 'Xande'])
+  e.grupo[0].qualidade = 40
+  e.grupo[1].qualidade = 60
+  e.grupo[2].equip.botas = item('Tênis de Corrida')
+  const h = M.ascender(e, 1)
+  assert.deepEqual([h.raridade, h.qualidade, e.grupo.length, e.mochila.length], ['incomum', 65, 1, 1])
+  assert.equal(M.ascender(e, 1), null)
+})
+
+test('equipamento respeita a função, troca com a mochila e aumenta o poder', () => {
+  const e = M.novoJogo('Luís do TI', sorteio(2))
+  const h = e.grupo[0]
+  e.mochila = [item('Marreta de Obra', { id: 901 }), item('Kalash 47', { id: 902 }), item('Armadura de Pneus', { id: 903 })]
+  assert.equal(M.equipar(e, h, 'arma', 901), false)
+  assert.equal(M.equipar(e, h, 'peito', 903), false)
+  const antes = M.poder(e, h)
+  assert.equal(M.equiparMelhores(e), 1)
+  assert.equal(h.equip.arma.nome, 'Kalash 47')
+  assert.ok(M.poder(e, h) > antes)
+  assert.equal(M.desequipar(e, h, 'arma'), true)
+  assert.equal(e.mochila.length, 3)
+})
+
+test('itens sorteados são válidos e a mochila não passa do limite', () => {
+  const rnd = sorteio(9)
+  for (let i = 0; i < 3000; i++) {
+    const it = I.criarItem(i, 5, rnd, i % 10 === 0)
+    assert.ok(it.q >= I.RARIDADES.get(it.raridade).qmin && it.q <= 100)
+    assert.equal(I.CATALOGO.get(it.nome).raridade, it.raridade)
+    assert.equal(new Set(it.afixos.map(([k]) => k)).size, it.afixos.length)
+    assert.ok(Object.keys(M.FUNCOES).some((f) => I.podeUsar(f, it)))
+    if (i % 10 === 0) assert.ok(I.RARIDADES.get(it.raridade).i >= 2)
+  }
+  const e = M.novoJogo('Glênio', sorteio(3))
+  M.avancar(e, 3 * 3600, sorteio(4))
+  assert.ok(e.mochila.length <= M.MOCHILA_MAX && e.mochila.length > 20)
+  e.descartar = 'reliquia'
+  e.mochila = []
+  M.avancar(e, 1800, sorteio(4))
+  assert.equal(e.mochila.length, 0)
+})
+
+test('toda função passa do começo sozinha', () => {
+  for (const s of M.INICIAIS) {
+    const e = M.novoJogo(s.name, sorteio(7))
+    M.avancar(e, 600, sorteio(8))
+    assert.ok(e.recorde >= 4 && e.grupo[0].nivel > 3 && e.resgates >= 1, `${s.name} parou em ${e.recorde}`)
+  }
+})
+
+test('melhoria cobra sucata, e o nível para no máximo da raridade', () => {
+  const e = M.novoJogo('Glênio', sorteio(3))
   assert.equal(M.melhorar(e, 'ATQ'), false)
   e.sucata = 30
-  const antes = e.luta.a.ATQ
   assert.equal(M.melhorar(e, 'ATQ'), true)
   assert.equal(e.sucata, 5)
-  assert.ok(e.luta.a.ATQ > antes)
-})
-
-test('nível para no máximo da raridade', () => {
-  const e = M.recrutar('Glênio', sorteio(3))
-  e.nivel = 19
-  e.xp = 1e9
+  Object.assign(e.grupo[0], { nivel: 19, xp: 1e9 })
   M.avancar(e, 60, sorteio(4))
-  assert.equal(e.nivel, 20)
+  assert.equal(e.grupo[0].nivel, 20)
 })
 
-test('save volta igual, conta o tempo fora e recusa lixo', () => {
-  const e = M.recrutar('Selene', sorteio(5))
-  M.avancar(e, 120, sorteio(6))
+test('save volta igual e recusa lixo', () => {
+  const e = comGrupo(['Selene', 'Elis'])
+  M.escalar(e, 2)
+  M.avancar(e, 1200, sorteio(6))
+  M.equiparMelhores(e)
   const { estado, fora } = M.carregar(M.salvar(e, 1000), 61000)
   assert.equal(fora, 60)
-  assert.equal(estado.xp, e.xp)
+  assert.equal(M.salvar(estado, 0), M.salvar(e, 0))
   assert.equal(M.carregar(M.salvar(e, 1000), 0).fora, 0) // relógio atrasado não dá prejuízo
-  for (const ruim of [null, '', '{}', 'x', '{"v":1}']) assert.equal(M.carregar(ruim), null)
+  const ruim = (f) => { const x = JSON.parse(M.salvar(e)); f(x); return JSON.stringify(x) }
+  for (const t of [null, '', '{}', 'x', '{"v":1}', ruim((x) => { x.equipe = [99] }), ruim((x) => { x.grupo[0].nome = '<b>' }), ruim((x) => { x.sucata = null })]) assert.equal(M.carregar(t), null)
 })
 
-test('o tempo fora é limitado a 8 horas', () => {
-  const e = M.recrutar('Xande', sorteio(5))
+test('save da Fase 1 é convertido sem perder progresso', () => {
+  const v1 = { v: 1, heroi: 'Nina Gambiarra', qualidade: 78, notas: [80, 70, 78, 90, 60, 75], nivel: 14, xp: 50, sucata: 321, abates: 400, quedas: 3, fase: 11, recorde: 12, melhorias: { ATQ: 4, VID: 3, DEF: 2 }, t: 1000 }
+  const { estado: e } = M.carregar(JSON.stringify(v1), 2000)
+  const h = e.grupo[0]
+  assert.deepEqual([h.nome, h.nivel, h.qualidade, e.sucata, e.recorde, e.melhorias.ATQ, e.resgates], ['Nina Gambiarra', 14, 78, 321, 12, 4, 5])
+  assert.ok(M.carregar(M.salvar(e)))
+})
+
+test('8 horas fora com equipe cheia são calculadas rápido', () => {
+  const e = comGrupo(['Chico Tatuado', 'Selene', 'Luís do TI', 'Nina Gambiarra'])
+  e.grupo.slice(1).forEach((h) => M.escalar(e, h.id))
   const t0 = Date.now()
   assert.equal(M.avancar(e, 1e9, sorteio(2)).segundos, M.LIMITE_FORA)
   assert.ok(Date.now() - t0 < 5000)

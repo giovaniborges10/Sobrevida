@@ -1,0 +1,119 @@
+// Itens: tipos de arma, sorteio, afixos e quem pode usar o quê.
+import jogo from '../dados/jogo.json' with { type: 'json' }
+
+export const RARIDADES = new Map(jogo.raridades.map((r, i) => [r.id, { ...r, i, mult: r.mult ?? 0.8, qmin: r.qmin ?? 0 }]))
+export const SLOTS = { arma: 'Arma', cabeca: 'Cabeça', peito: 'Peito', botas: 'Botas', acessorio1: 'Acessório 1', acessorio2: 'Acessório 2' }
+const CATEGORIAS = ['arma', 'cabeca', 'peito', 'botas', 'acessorio']
+export const categoriaDoSlot = (slot) => (slot.startsWith('acessorio') ? 'acessorio' : slot)
+export const CATALOGO = new Map(jogo.itens.filter((i) => CATEGORIAS.includes(i.categoria)).map((i) => [i.nome, i]))
+const FUNCOES_DA_ARMA = new Map(jogo.tipos_de_arma.map((t) => [t.tipo, t.funcoes]))
+
+// alcance, alvos por golpe, dano e velocidade; forma é só o desenho
+const tipo = (alcance, alvos, dano, vel, forma, extra) => ({ alcance, alvos, dano, vel, forma, ...extra })
+export const TIPOS = {
+  Escudos: tipo(95, 1, 0.75, 0.95, 'escudo', { def: 0.25 }),
+  'Impacto leve': tipo(95, 1, 1.05, 1.15, 'taco'),
+  'Impacto pesado': tipo(100, 2, 1.3, 0.7, 'marreta'),
+  'Lâminas curtas': tipo(90, 1, 0.9, 1.35, 'faca'),
+  'Lâminas longas': tipo(105, 2, 1, 0.95, 'espada'),
+  Machados: tipo(100, 2, 1.15, 0.8, 'marreta'),
+  Hastes: tipo(130, 2, 0.95, 0.9, 'haste'),
+  Motorizadas: tipo(95, 3, 0.75, 1.1, 'serra'),
+  Improvisadas: tipo(95, 1, 1, 1.05, 'taco'),
+  Pistolas: tipo(320, 1, 0.9, 1.1, 'pistola'),
+  Revólveres: tipo(330, 1, 1.35, 0.72, 'pistola'),
+  Submetralhadoras: tipo(290, 1, 0.55, 1.9, 'pistola'),
+  Espingardas: tipo(220, 3, 0.9, 0.6, 'fuzil'),
+  Fuzis: tipo(400, 1, 0.8, 1.35, 'fuzil'),
+  'Rifles de precisão': tipo(520, 1, 2.1, 0.5, 'fuzil'),
+  Metralhadoras: tipo(380, 2, 0.55, 1.3, 'fuzil'),
+  Arcos: tipo(420, 1, 1.15, 0.85, 'arco'),
+  Bestas: tipo(420, 1, 1.45, 0.67, 'arco'),
+  'Lança-chamas': tipo(190, 3, 0.5, 1.4, 'chama'),
+  Lançadores: tipo(380, 3, 1.15, 0.42, 'fuzil'),
+  Ferramentas: tipo(280, 1, 0.9, 1.15, 'pistola'),
+  Elétricas: tipo(220, 2, 0.75, 1, 'pistola'),
+  Médicas: tipo(300, 1, 0.75, 1, 'pistola', { cura: 0.25 }),
+}
+
+// v = valor típico; peso = quanto conta no Poder; em: 'a' arma, 'o' outros itens
+export const AFIXOS = {
+  chefe: { texto: (v) => `+${v}% de dano em chefes`, v: 20, peso: 0.3, em: 'ao' },
+  critico: { texto: (v) => `+${v}% de crítico`, v: 5, peso: 0, em: 'ao' },
+  sangra: { texto: (v) => `Sangramento: +${v}% do golpe em 4 s`, v: 22, peso: 1, em: 'a' },
+  fogo: { texto: (v) => `Incendiário: ${v}% do dano em quem está perto`, v: 16, peso: 1.2, em: 'a' },
+  perfura: { texto: (v) => `Perfurante: ignora ${v}% da defesa`, v: 30, peso: 0.2, em: 'a' },
+  roubo: { texto: (v) => `Roubo de vida: ${v}% do dano`, v: 4, peso: 2, em: 'a' },
+  lento: { texto: (v) => `Lentidão: alvo ${v}% mais lento`, v: 22, peso: 0.4, em: 'a' },
+  loot: { texto: (v) => `+${v}% de sucata e de chance de item`, v: 8, peso: 0.3, em: 'ao' },
+  ATQ: { texto: (v) => `+${v}% de ataque`, v: 7, peso: 0, em: 'o' },
+  VID: { texto: (v) => `+${v}% de vida`, v: 9, peso: 0, em: 'o' },
+  DEF: { texto: (v) => `+${v}% de defesa`, v: 10, peso: 0, em: 'o' },
+  RES: { texto: (v) => `+${v} de resistência`, v: 8, peso: 0, em: 'o' },
+}
+const QUANTOS = { sucata: 0, comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4, reliquia: 4 }
+const CHANCES = { sucata: 34, comum: 36, incomum: 18, raro: 8, epico: 3, lendario: 0.9, reliquia: 0.1 }
+
+export const limita = (v, a, b) => Math.max(a, Math.min(b, v))
+export const inteiro = (rnd, a, b) => a + Math.floor(rnd() * (b - a + 1))
+export function sortear(rnd, lista, peso) {
+  let s = rnd() * lista.reduce((t, x) => t + peso(x), 0)
+  return lista.find((x) => (s -= peso(x)) < 0) ?? lista[0]
+}
+export function sortearQualidade(rnd, raridade) {
+  const f = sortear(rnd, jogo.faixas_qualidade, (x) => x.chance)
+  const min = RARIDADES.get(raridade).qmin
+  return Math.round(min + (inteiro(rnd, f.min, f.max) * (100 - min)) / 100)
+}
+export const faixa = (q) => jogo.faixas_qualidade.find((f) => q >= f.min && q <= f.max)
+
+const nota = (q) => 0.7 + (0.6 * q) / 100
+export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + 0.05 * (it.nv - 1))
+export const valorSucata = (it) => Math.round(6 * RARIDADES.get(it.raridade).mult ** 3 * 1.1 ** (it.nv - 1))
+
+export function criarItem(id, fase, rnd, chefe = false) {
+  const possiveis = Object.keys(CHANCES).filter((r) => !chefe || RARIDADES.get(r).i >= 2) // chefe: Incomum ou melhor
+  const raridade = sortear(rnd, possiveis, (r) => CHANCES[r])
+  const categoria = sortear(rnd, CATEGORIAS, (c) => (c === 'arma' ? 36 : 16))
+  const todos = [...CATALOGO.values()].filter((i) => i.raridade === raridade)
+  const daCategoria = todos.filter((i) => i.categoria === categoria)
+  const base = sortear(rnd, daCategoria.length ? daCategoria : todos, () => 1)
+  const q = sortearQualidade(rnd, raridade)
+  const letra = base.categoria === 'arma' ? 'a' : 'o'
+  const livres = Object.keys(AFIXOS).filter((k) => AFIXOS[k].em.includes(letra))
+  const afixos = []
+  for (let n = QUANTOS[raridade]; n > 0; n--) {
+    const k = livres.splice(Math.floor(rnd() * livres.length), 1)[0]
+    afixos.push([k, Math.max(1, Math.round(AFIXOS[k].v * nota(q) * (0.75 + rnd() * 0.5)))])
+  }
+  return { id, nome: base.nome, raridade, q, nv: fase, afixos }
+}
+
+const PESO = { Leve: 0.8, Média: 1, Pesada: 1.4 }
+// ATQ, VID, DEF e VEL são % sobre o sobrevivente; RES e CRT somam direto.
+export function bonusItem(it) {
+  const b = { ATQ: 0, VID: 0, DEF: 0, VEL: 0, CRT: 0, RES: 0, afixos: {} }
+  const { categoria, tipo: t } = CATALOGO.get(it.nome)
+  const { mult } = RARIDADES.get(it.raridade)
+  const f = forcaItem(it)
+  const p = PESO[t] ?? 1
+  if (categoria === 'arma') b.ATQ = 25 * f
+  if (categoria === 'cabeca') { b.DEF = 14 * f * p; b.RES = 4 * mult }
+  if (categoria === 'peito') { b.VID = 14 * f * p; b.DEF = 8 * f * p }
+  if (categoria === 'botas') { b.VID = 6 * f * p; b.VEL = (t === 'Leve' ? 6 : t === 'Média' ? 4 : 1) * mult }
+  if (categoria === 'acessorio') { b.ATQ = 7 * f; b.VID = 7 * f }
+  for (const [k, v] of it.afixos) {
+    if (k === 'critico') b.CRT += v
+    else if (k in b) b[k] += v
+    else b.afixos[k] = (b.afixos[k] ?? 0) + v
+  }
+  return b
+}
+
+export function podeUsar(funcao, it) {
+  const base = CATALOGO.get(it.nome)
+  if (base.categoria === 'arma') return FUNCOES_DA_ARMA.get(base.tipo).includes(funcao)
+  if (base.tipo === 'Pesada') return funcao === 'muralha'
+  if (base.tipo === 'Média') return ['muralha', 'retalhador', 'medico', 'engenheiro'].includes(funcao)
+  return true
+}

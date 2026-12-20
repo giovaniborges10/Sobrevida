@@ -18,33 +18,20 @@
 
 <main id="jogo" hidden>
   <section class="cena">
-    <canvas id="tela" width="720" height="360" role="img" aria-label="Batalha automática entre seu sobrevivente e os zumbis"></canvas>
+    <canvas id="tela" width="720" height="360" role="img" aria-label="Batalha automática entre sua equipe e os zumbis"></canvas>
     <div class="fase"><strong id="fase"></strong><span id="zona"></span></div>
     <div class="resto"><span id="resto"></span><span id="recorde"></span></div>
   </section>
 
-  <section class="painel">
-    <div class="ficha">
-      <div class="topo"><div><h2 id="nome"></h2><p id="funcao"></p></div><div class="qual"><b id="qual"></b><span id="faixa"></span></div></div>
-      <div class="linha"><span id="nivel"></span><span id="xp"></span></div>
-      <div class="barra xp"><i id="xpb"></i></div>
-      <dl id="atributos"></dl>
-      <p class="hab"><b id="hab"></b> <span id="habd"></span></p>
-    </div>
-    <div class="oficio">
-      <div class="linha"><h2>Melhorias</h2><span class="sucata"><b id="sucata"></b> sucata</span></div>
-      <div id="melhorias"></div>
-      <div class="linha rodape">
-        <button id="veloc" type="button"></button>
-        <button id="novo" type="button">Recomeçar</button>
-      </div>
-      <p class="nota">Velocidade é só para teste. O jogo continua com a aba fechada, por até 8 horas.</p>
-    </div>
-  </section>
+  <div class="recursos"><span class="sucata"><b id="sucata"></b> sucata</span><span>Poder da equipe <b id="poder"></b></span></div>
+  <nav id="abas" aria-label="Menus do jogo"></nav>
+  <section id="painel"></section>
+  <p id="recado" role="status"></p>
 </main>
 
 <dialog id="volta"><h2>Enquanto você estava fora</h2><p id="voltat"></p><dl id="ganhos"></dl><form method="dialog"><button autofocus>Voltar à luta</button></form></dialog>
-<dialog id="apagar"><h2>Recomeçar do zero?</h2><p>Você perde o sobrevivente atual e todo o progresso.</p><form method="dialog"><button value="nao" autofocus>Continuar jogando</button><button value="sim" class="perigo">Apagar e recomeçar</button></form></dialog>
+<dialog id="pergunta"><h2 id="perguntat"></h2><p id="perguntad"></p><form method="dialog"><button value="nao" autofocus>Cancelar</button><button value="sim" class="perigo" id="perguntas"></button></form></dialog>
+<dialog id="caixa"><div id="caixac"></div><form method="dialog"><button>Fechar</button></form></dialog>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
