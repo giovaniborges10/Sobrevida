@@ -1,14 +1,18 @@
 {
   "name": "sobrevida",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "vite --open --port 5199",
     "build": "vite build",
-    "test": "node --test"
+    "test": "node --test",
+    "servidor": "node ferramentas/servidor.mjs"
   },
   "devDependencies": {
     "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1"
   }
 }

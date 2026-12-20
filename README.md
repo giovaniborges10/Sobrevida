@@ -2,7 +2,7 @@
 
 Jogo idle de navegador: um esquadrão de sobreviventes contra zumbis, saqueadores (NPCs) e outros jogadores.
 
-**Versão do design:** v0.4 · **Código do jogo:** Fase 2, equipe e equipamentos (v0.2.0)
+**Versão do design:** v0.4 · **Código do jogo:** Fase 3, conta e save na nuvem (v0.3.0)
 
 ## Jogar
 
@@ -11,16 +11,32 @@ Requer [Node.js](https://nodejs.org). Na pasta do projeto:
 ```bash
 npm install   # só na primeira vez
 npm start     # abre o jogo no navegador
-npm test      # testa as regras de combate
+npm test      # testa as regras do jogo e do servidor
 ```
 
-O progresso fica salvo no navegador. No protótipo, o ganho offline é calculado no próprio navegador; na Fase 3 ele passa para o servidor.
+Sem conta, o progresso fica só no navegador. Com conta, fica na nuvem, e quem já jogava leva a partida junto.
+
+## Como a nuvem funciona
+
+O navegador joga e envia ao servidor o que o jogador fez e quando. O servidor repete a partida com o mesmo motor e a mesma sequência de sorteios, e guarda o resultado dele. O tempo jogado nunca passa do tempo do relógio do servidor, com limite de 8 horas fora.
+
+- O que o servidor impede: adiantar o relógio, inventar sucata, itens ou níveis e acelerar o jogo
+- O que ele não impede: uma partida sem conta alterada no navegador antes de ser levada para a conta. Ele só recusa valores impossíveis. Um ranking precisa marcar essas partidas
+- Sem internet, a partida da conta não abre. Se a internet cair no meio do jogo, ele continua e salva quando ela voltar
+
+**Ao mudar qualquer regra do jogo:** suba `VERSAO` em [src/partida.js](src/partida.js), rode `npm run servidor` e publique a função `jogo` (`npx supabase functions deploy jogo --project-ref aezjinrckimxhsljztzl --no-verify-jwt`). Sem isso, o servidor e o navegador discordam.
+
+Para testar a nuvem neste computador, com o Docker aberto: `npx supabase start` e depois `npx vite --mode teste`. Nada disso toca o projeto da internet.
 
 ## Arquivos
 
 - [src/motor.js](src/motor.js): combate, grupo, equipe, XP e save, sem nada de tela. Os números de equilíbrio estão no topo
 - [src/itens.js](src/itens.js): tipos de arma, sorteio de itens, afixos e quem pode usar o quê
 - [src/habilidades.js](src/habilidades.js): a habilidade de cada sobrevivente
+- [src/partida.js](src/partida.js): registro das ações e repetição da partida
+- [src/servidor.js](src/servidor.js): regras do servidor, sem banco nem rede
+- [src/nuvem.js](src/nuvem.js): login e envio da partida
+- [supabase/](supabase/): tabela `saves` e função `jogo`
 - [src/cena.js](src/cena.js): desenho da batalha
 - [src/main.js](src/main.js): menus e ciclo do jogo
 - [docs/conversa.md](docs/conversa.md): conversa original em que o jogo foi criado
@@ -45,9 +61,8 @@ Zonas, inimigos, NPCs, afixos, eventos do abrigo e roadmap ainda estão só na W
 
 ## Próximos passos
 
-1. Jogar a Fase 2 e ajustar o ritmo
-2. Fase 3: login, save na nuvem e progresso offline calculado no servidor
-3. Fase 4: Abrigo, Oficina e pets
+1. Publicar o jogo num endereço e configurar um serviço de e-mail para confirmar contas e recuperar senhas
+2. Fase 4: Abrigo, Oficina e pets
 
 ## Branches
 

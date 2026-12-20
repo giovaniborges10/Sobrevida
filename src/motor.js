@@ -2,7 +2,7 @@
 import jogo from '../dados/jogo.json' with { type: 'json' }
 import { HABILIDADES } from './habilidades.js'
 import {
-  AFIXOS, CATALOGO, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, sortear, sortearQualidade, valorSucata,
+  AFIXOS, CATALOGO, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
 } from './itens.js'
 
 export const PASSO = 0.05
@@ -32,8 +32,8 @@ export const MELHORIAS = {
   VID: { nome: 'Reforçar a saúde', i: 0 },
   DEF: { nome: 'Costurar proteção', i: 2 },
 }
-export const custo = (e, m) => Math.round(25 * 1.15 ** e.melhorias[m])
-export const xpProximo = (nivel) => Math.round(45 * 1.32 ** (Math.min(nivel, 20) - 1) * 1.18 ** Math.max(0, nivel - 20))
+export const custo = (e, m) => Math.round(25 * pot(1.15, e.melhorias[m]))
+export const xpProximo = (nivel) => Math.round(45 * pot(1.32, Math.min(nivel, 20) - 1) * pot(1.18, nivel - 20))
 
 // Como cada função luta com a arma inicial. "maos" são alvos extras com armas de perto.
 const ESTILO = {
@@ -59,6 +59,18 @@ export const zona = (f) => ZONAS[Math.min(ZONAS.length - 1, Math.floor((f - 1) /
 export const doGrupo = (e, id) => e.grupo.find((h) => h.id === id)
 export const membros = (e) => e.equipe.map((id) => doGrupo(e, id))
 
+// ---------- Sorteios ----------
+
+// Cada assunto tem sua própria sequência guardada no save. Assim o servidor repete os mesmos sorteios,
+// e mudar a hora de uma ação na luta não muda o próximo resgate nem o próximo item.
+export const novasSementes = (aleatorio = () => Math.floor(Math.random() * 4294967296) | 0) => ({ luta: aleatorio(), item: aleatorio(), grupo: aleatorio() })
+const sorteador = (e, qual) => () => {
+  const a = (e.sementes[qual] = (e.sementes[qual] + 0x6d2b79f5) | 0)
+  let t = Math.imul(a ^ (a >>> 15), 1 | a)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
 // ---------- Estado ----------
 
 function novoSobrevivente(e, s, rnd) {
@@ -67,14 +79,14 @@ function novoSobrevivente(e, s, rnd) {
   return { id: e.prox++, nome: s.name, raridade: s.rarity, qualidade, notas, nivel: 1, xp: 0, equip: {} }
 }
 
-export function novoJogo(nome, rnd = Math.random) {
+export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 2, prox: 1, grupo: [], equipe: [], mochila: [], resgates: 0, resgatados: 0, descartar: '',
+    v: 3, sementes, prox: 1, grupo: [], equipe: [], mochila: [], resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 },
   }
-  const h = novoSobrevivente(e, s, rnd)
+  const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
   e.grupo.push(h)
   e.equipe.push(h.id)
   return preparar(e)
@@ -126,8 +138,9 @@ export function poder(e, h, equip) {
 
 // ---------- Grupo ----------
 
-export function resgatar(e, rnd = Math.random) {
+export function resgatar(e) {
   if (e.resgates < 1 || e.grupo.length >= GRUPO_MAX) return null
+  const rnd = sorteador(e, 'grupo')
   const r = sortear(rnd, [...RARIDADES.values()].filter((x) => x.rate), (x) => x.rate)
   let lista = jogo.sobreviventes.filter((s) => s.rarity === r.id)
   if (e.resgatados < EQUIPE_MAX - 1) { // os primeiros completam a equipe com funções diferentes
@@ -171,7 +184,7 @@ function mudouEquipe(e) {
   e.rev++
 }
 
-export const valorDispensa = (e, h) => Math.round(20 * RARIDADES.get(h.raridade).mult ** 2 * CRESCE.sucata ** (e.recorde - 1))
+export const valorDispensa = (e, h) => Math.round(20 * pot(RARIDADES.get(h.raridade).mult, 2) * pot(CRESCE.sucata, e.recorde - 1))
 export function dispensar(e, id) {
   const h = doGrupo(e, id)
   if (!h || e.equipe.includes(id)) return 0
@@ -215,6 +228,7 @@ export const servem = (e, h, slot) => e.mochila.filter((it) => CATALOGO.get(it.n
 export const ganhoDePoder = (e, h, slot, it) => poder(e, h, { ...h.equip, [slot]: it }) - poder(e, h)
 
 export function equipar(e, h, slot, id) {
+  if (!h || !Object.hasOwn(SLOTS, slot)) return false
   const it = servem(e, h, slot).find((x) => x.id === id)
   if (!it) return false
   e.mochila = e.mochila.filter((x) => x !== it)
@@ -225,7 +239,7 @@ export function equipar(e, h, slot, id) {
 }
 
 export function desequipar(e, h, slot) {
-  if (!h.equip[slot]) return false
+  if (!h || !Object.hasOwn(h.equip, slot)) return false
   e.mochila.push(h.equip[slot])
   delete h.equip[slot]
   atualizar(e)
@@ -258,6 +272,13 @@ export function desmontar(e, ids) {
   return total
 }
 
+// Daqui em diante, itens achados até esta raridade viram sucata na hora. '' desliga.
+export function descartarAte(e, raridade) {
+  if (raridade !== '' && !RARIDADES.has(raridade)) return false
+  e.descartar = raridade
+  return true
+}
+
 function guardarItem(e, it) {
   e.mochila.push(it)
   e.rev++
@@ -266,6 +287,7 @@ function guardarItem(e, it) {
 }
 
 export function melhorar(e, m) {
+  if (!Object.hasOwn(MELHORIAS, m)) return false
   const preco = custo(e, m)
   if (e.sucata < preco) return false
   e.sucata -= preco
@@ -398,7 +420,8 @@ function ganharXp(e, xp) {
   if (mudou) atualizar(e)
 }
 
-function abater(e, m, z, rnd) {
+function abater(e, m, z) {
+  const rnd = sorteador(e, 'item')
   const l = e.luta
   const base = ZUMBIS[z.tipo]
   if (z.tipo === 'inchado' && z.x < l.frente + 100) {
@@ -407,7 +430,7 @@ function abater(e, m, z, rnd) {
   }
   const bonus = 1 + lootEquipe(l)
   e.abates++
-  e.sucata += base.sucata * CRESCE.sucata ** (e.fase - 1) * bonus
+  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
   if (base.chefe || rnd() < CHANCE_ITEM * bonus) {
@@ -415,16 +438,16 @@ function abater(e, m, z, rnd) {
     guardarItem(e, it)
     aviso(e, 'item', z.x, { raridade: it.raridade, nome: it.nome })
   }
-  ganharXp(e, base.xp * CRESCE.xp ** (e.fase - 1))
+  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1))
 }
 
 function nascer(e) {
   const l = e.luta
   const tipo = l.espera.shift()
   const z = ZUMBIS[tipo]
-  const vida = z.vida * CRESCE.vida ** (e.fase - 1)
+  const vida = z.vida * pot(CRESCE.vida, e.fase - 1)
   l.zumbis.push({
-    tipo, vida, max: vida, atq: z.atq * CRESCE.atq ** (e.fase - 1), def: z.def, vel: z.vel, x: NASCE_X, golpe: 0.5, autor: null,
+    tipo, vida, max: vida, atq: z.atq * pot(CRESCE.atq, e.fase - 1), def: z.def, vel: z.vel, x: NASCE_X, golpe: 0.5, autor: null,
     atordoado: 0, lento: 0, lentoV: 0, sangra: 0, sangraV: 0,
   })
   l.nasce = 0.8
@@ -470,13 +493,14 @@ function agirZumbis(e, m, dt, rnd) {
   }
 }
 
-export function passo(e, rnd = Math.random) {
+export function passo(e) {
   const l = e.luta
   const dt = PASSO
   if (l.pausa > 0) {
     if ((l.pausa -= dt) <= 0) iniciarFase(e)
     return
   }
+  const rnd = sorteador(e, 'luta')
   const m = acoes(e, rnd)
   if (l.espera.length && (l.nasce -= dt) <= 0) nascer(e)
   for (const k of ['bAtq', 'bDef', 'imune']) if (l[k] > 0) l[k] -= dt
@@ -498,7 +522,7 @@ export function passo(e, rnd = Math.random) {
 
   const mortos = l.zumbis.filter((z) => z.vida <= 0)
   if (mortos.length) l.zumbis = l.zumbis.filter((z) => z.vida > 0)
-  for (const z of mortos) abater(e, m, z, rnd)
+  for (const z of mortos) abater(e, m, z)
   for (const p of l.herois) if (!p.caido && p.vida <= 0) { p.vida = 0; p.caido = true }
 
   if (l.herois.every((p) => p.caido)) {
@@ -509,7 +533,7 @@ export function passo(e, rnd = Math.random) {
   } else if (!l.zumbis.length && !l.espera.length) {
     l.pausa = 1
     const inedita = e.fase === e.recorde
-    if ((inedita && e.fase % 2 === 0) || rnd() < CHANCE_RESGATE) {
+    if ((inedita && e.fase % 2 === 0) || sorteador(e, 'item')() < CHANCE_RESGATE) {
       e.resgates++
       e.rev++
       aviso(e, 'resgate', FRENTE_X)
@@ -520,19 +544,20 @@ export function passo(e, rnd = Math.random) {
 }
 
 // Avança o tempo e devolve o que foi ganho.
-export function avancar(e, segundos, rnd = Math.random) {
+export function avancar(e, segundos, andar = (n) => { while (n-- > 0) passo(e) }) {
   const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, prox: e.prox }
   const t = limita(segundos, 0, LIMITE_FORA)
-  for (let i = Math.round(t / PASSO); i > 0; i--) passo(e, rnd)
+  andar(Math.round(t / PASSO))
   const { prox: itens, ...g } = Object.fromEntries(Object.keys(antes).map((k) => [k, e[k] - antes[k]]))
   return { segundos: t, itens, ...g }
 }
 
 // ---------- Save ----------
 
+export const serializar = (e) => JSON.stringify({ ...e, luta: undefined })
 export const salvar = (e, agora = Date.now()) => JSON.stringify({ ...e, luta: undefined, t: agora })
 
-// O save da Fase 1 tinha um sobrevivente só: ele abre o grupo e ganha os resgates das fases já vencidas.
+// Saves antigos. Fase 1: um sobrevivente só, que abre o grupo e ganha os resgates das fases já vencidas. Fase 2: sem sementes.
 function converterV1({ heroi, qualidade, notas, nivel, xp, ...resto }) {
   return {
     ...resto, v: 2, prox: 2, equipe: [1], mochila: [], resgates: Math.floor((resto.recorde - 1) / 2), resgatados: 0, descartar: '',
@@ -540,20 +565,42 @@ function converterV1({ heroi, qualidade, notas, nivel, xp, ...resto }) {
   }
 }
 
-const numeros = (...v) => v.every(Number.isFinite)
-const itemValido = (it) => CATALOGO.has(it.nome) && RARIDADES.has(it.raridade) && numeros(it.id, it.q, it.nv) && it.afixos.every(([k, v]) => k in AFIXOS && numeros(v))
-const heroiValido = (h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.lvl > 0 && h.notas.length === 6 && numeros(h.id, h.qualidade, h.nivel, h.xp, ...h.notas) &&
-  Object.entries(h.equip).every(([s, it]) => s in SLOTS && itemValido(it))
-const saveValido = (e) => e.v === 2 && numeros(e.prox, e.resgates, e.resgatados, e.sucata, e.abates, e.quedas, e.fase, e.recorde, e.t, ...Object.keys(MELHORIAS).map((k) => e.melhorias[k])) &&
-  e.fase >= 1 && (e.descartar === '' || RARIDADES.has(e.descartar)) && e.grupo.every(heroiValido) && e.mochila.every(itemValido) &&
-  e.equipe.length >= 1 && e.equipe.length <= EQUIPE_MAX && new Set(e.equipe).size === e.equipe.length && e.equipe.every((id) => doGrupo(e, id))
+const entre = (v, a, b) => Number.isFinite(v) && v >= a && v <= b
+const conta = (v, max = 1e9) => Number.isInteger(v) && entre(v, 0, max)
+const itemValido = (e, it) => CATALOGO.get(it.nome)?.raridade === it.raridade && conta(it.id) && conta(it.q, 100) && conta(it.nv, e.recorde) && it.nv >= 1 &&
+  it.afixos.length <= QUANTOS[it.raridade] && it.afixos.every(([k, v]) => Object.hasOwn(AFIXOS, k) && entre(v, 1, AFIXOS[k].v * 1.7))
+const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.lvl > 0 && RARIDADES.get(h.raridade).i >= RARIDADES.get(ficha(h).rarity).i &&
+  conta(h.id) && conta(h.qualidade, 100) && h.notas.length === 6 && h.notas.every((n) => conta(n, 100)) && conta(h.nivel, nivelMaximo(h)) && h.nivel >= 1 && entre(h.xp, 0, 1e15) &&
+  Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
+function saveValido(e) {
+  const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
+  const ids = [...itens, ...e.grupo].map((x) => x.id)
+  return e.v === 3 && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+    conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
+    ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
+    e.grupo.length <= GRUPO_MAX && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
+    new Set(ids).size === ids.length && ids.every((id) => id < e.prox) &&
+    e.equipe.length >= 1 && e.equipe.length <= EQUIPE_MAX && new Set(e.equipe).size === e.equipe.length && e.equipe.every((id) => doGrupo(e, id))
+}
 
-// Devolve { estado, fora } ou null se o save não existir ou estiver estragado.
+// Recebe o save já lido do JSON, converte se for antigo e devolve o estado pronto para jogar, ou null se for inválido.
+export function restaurar(e) {
+  try {
+    if (e.v === 1) e = converterV1(e)
+    if (e.v === 2) e = { ...e, v: 3, sementes: novasSementes() }
+    const { t, ...limpo } = e
+    return saveValido(limpo) ? preparar(limpo) : null
+  } catch {
+    return null
+  }
+}
+
+// Save do navegador: { estado, fora } ou null se não existir ou estiver estragado.
 export function carregar(texto, agora = Date.now()) {
   try {
-    let e = JSON.parse(texto)
-    if (e.v === 1) e = converterV1(e)
-    return saveValido(e) ? { estado: preparar(e), fora: Math.max(0, (agora - e.t) / 1000) } : null
+    const bruto = JSON.parse(texto)
+    const estado = Number.isFinite(bruto.t) ? restaurar(bruto) : null
+    return estado && { estado, fora: Math.max(0, (agora - bruto.t) / 1000) }
   } catch {
     return null
   }

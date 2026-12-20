@@ -7,6 +7,10 @@ main{max-width:1000px;margin:0 auto}
 button{font:600 15px Inter,system-ui,sans-serif;color:inherit;background:transparent;border:1px solid #6b5045;border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer}
 button:hover:not(:disabled){border-color:var(--ink)}button:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
 
+header{max-width:1000px;margin:0 auto;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:6px 16px;color:var(--mut);font-size:14px}
+header button{border:0;color:var(--mut);padding:8px 0;text-decoration:underline;text-underline-offset:3px}
+#carregando{text-align:center;color:var(--mut);padding:80px 16px}
+
 #escolha{padding:32px 16px 48px}
 #escolha h1{font-size:clamp(48px,12vw,84px)}#escolha h1 span{color:var(--acc)}
 #escolha>p{color:var(--mut);max-width:52ch;margin:8px 0 24px}
@@ -62,3 +66,7 @@ dialog::backdrop{background:#0b0606cc}dialog h2{font-size:26px;margin-bottom:8px
 dialog dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 0}
 dialog form{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}dialog .perigo{border-color:var(--acc);color:#ff8a70}
 @media(max-width:700px){.cena canvas{height:64vw;object-fit:cover;object-position:0 50%}}
+#conta form,#logado{display:block;margin:0}#conta form[method=dialog]{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+#conta label{display:block;margin-top:14px;font-size:14px;color:var(--mut)}#conta .acoes{margin-top:16px}#email{color:var(--ink);overflow-wrap:anywhere}
+input{display:block;width:100%;margin-top:4px;font:16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid #6b5045;border-radius:6px;min-height:44px;padding:8px 12px}input:focus-visible{outline:3px solid var(--ouro);outline-offset:1px}
+.erro{color:#ff8a70;font-size:14px;margin-top:12px}.erro:empty{display:none}

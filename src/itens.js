@@ -51,9 +51,15 @@ export const AFIXOS = {
   DEF: { texto: (v) => `+${v}% de defesa`, v: 10, peso: 0, em: 'o' },
   RES: { texto: (v) => `+${v} de resistência`, v: 8, peso: 0, em: 'o' },
 }
-const QUANTOS = { sucata: 0, comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4, reliquia: 4 }
+export const QUANTOS = { sucata: 0, comum: 0, incomum: 1, raro: 2, epico: 3, lendario: 4, reliquia: 4 }
 const CHANCES = { sucata: 34, comum: 36, incomum: 18, raro: 8, epico: 3, lendario: 0.9, reliquia: 0.1 }
 
+// Potência só com multiplicações: "**" pode dar resultados diferentes entre navegadores, e o servidor precisa repetir a conta.
+export function pot(base, n) {
+  let r = 1
+  for (; n > 0; n--) r *= base
+  return r
+}
 export const limita = (v, a, b) => Math.max(a, Math.min(b, v))
 export const inteiro = (rnd, a, b) => a + Math.floor(rnd() * (b - a + 1))
 export function sortear(rnd, lista, peso) {
@@ -69,7 +75,7 @@ export const faixa = (q) => jogo.faixas_qualidade.find((f) => q >= f.min && q <=
 
 const nota = (q) => 0.7 + (0.6 * q) / 100
 export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + 0.05 * (it.nv - 1))
-export const valorSucata = (it) => Math.round(6 * RARIDADES.get(it.raridade).mult ** 3 * 1.1 ** (it.nv - 1))
+export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * pot(1.1, it.nv - 1))
 
 export function criarItem(id, fase, rnd, chefe = false) {
   const possiveis = Object.keys(CHANCES).filter((r) => !chefe || RARIDADES.get(r).i >= 2) // chefe: Incomum ou melhor

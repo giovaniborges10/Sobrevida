@@ -1,7 +1,9 @@
 import * as M from './motor.js'
+import * as P from './partida.js'
 import * as I from './itens.js'
 import { HABILIDADES } from './habilidades.js'
 import { desenhar, heroi } from './cena.js'
+import { auth, pedir, criarEnvio } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const $ = (id) => document.getElementById(id)
@@ -12,7 +14,10 @@ const tempo = (s) => { const m = Math.floor(s / 60); return m < 60 ? `${m} min` 
 const ROTULOS = { VID: 'Vida', ATQ: 'Ataque', DEF: 'Defesa', VEL: 'Velocidade', CRT: 'Crítico', RES: 'Resistência' }
 const CATEGORIAS = { arma: 'Armas', cabeca: 'Cabeça', peito: 'Peito', botas: 'Botas', acessorio: 'Acessórios' }
 
-let e = null
+let partida = null
+let e = null // o estado da partida aberta
+let conta = null // { email, enviar } quando a pessoa entrou
+const agir = (nome, ...args) => P.agir(partida, nome, ...args)
 let aba = 'equipe'
 let escolhido = null // sobrevivente aberto na aba Equipe
 let filtro = ''
@@ -92,8 +97,8 @@ const ABAS = {
 
   melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira.</p>
       <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>+6% de ${ROTULOS[k].toLowerCase()}, nível ${e.melhorias[k]}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
-      <h2>Partida</h2><p class="mut">A velocidade é só para teste. Com a aba fechada, o jogo continua por até 8 horas.</p>
-      <div class="acoes">${botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
+      <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
+      <div class="acoes">${conta ? '' : botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
 }
 
 // ---------- Ações ----------
@@ -102,36 +107,36 @@ const ACOES = {
   aba: ({ v }) => { aba = v },
   abrir: ({ id }) => { escolhido = Number(id) },
   slot: ({ s }) => abrirSlot(s),
-  melhores: () => { const n = M.equiparMelhores(e); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
-  resgatar: () => { const h = M.resgatar(e); if (h) mostrarAchado(h, 'Sobrevivente resgatado') },
-  entrar: ({ id }) => { if (!M.escalar(e, Number(id))) abrirTroca(Number(id)) },
-  trocar: ({ sai, entra }) => { M.trocar(e, Number(sai), Number(entra)); escolhido = Number(entra); $('caixa').close() },
-  tirar: ({ id }) => M.tirar(e, Number(id)),
+  melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
+  resgatar: () => { const h = agir('resgatar'); if (h) mostrarAchado(h, 'Sobrevivente resgatado') },
+  entrar: ({ id }) => { if (!agir('escalar', Number(id))) abrirTroca(Number(id)) },
+  trocar: ({ sai, entra }) => { agir('trocar', Number(sai), Number(entra)); escolhido = Number(entra); $('caixa').close() },
+  tirar: ({ id }) => agir('tirar', Number(id)),
   ascender: async ({ id }) => {
     const h = M.doGrupo(e, Number(id))
     if (await perguntar('Ascender?', `3 cópias de ${h.nome} viram uma só, de raridade maior. Os itens das outras voltam para a mochila.`, 'Ascender')) {
-      const novo = M.ascender(e, h.id)
+      const novo = agir('ascender', h.id)
       if (novo) mostrarAchado(novo, 'Ascensão')
     }
   },
   dispensar: async ({ id }) => {
     const h = M.doGrupo(e, Number(id))
-    if (await perguntar(`Dispensar ${h.nome}?`, `Você recebe ${fmt(M.valorDispensa(e, h))} de sucata e não dá para desfazer.`, 'Dispensar')) M.dispensar(e, h.id)
+    if (await perguntar(`Dispensar ${h.nome}?`, `Você recebe ${fmt(M.valorDispensa(e, h))} de sucata e não dá para desfazer.`, 'Dispensar')) agir('dispensar', h.id)
   },
   filtro: ({ v }) => { filtro = v },
   desmontar: async ({ id }) => {
     const it = e.mochila.find((x) => x.id === Number(id))
-    if (it && (rar(it).i < 4 || (await perguntar(`Desmontar ${it.nome}?`, `É um item ${rar(it).name} e não dá para desfazer.`, 'Desmontar')))) recado(`+${fmt(M.desmontar(e, [it.id]))} de sucata`)
+    if (it && (rar(it).i < 4 || (await perguntar(`Desmontar ${it.nome}?`, `É um item ${rar(it).name} e não dá para desfazer.`, 'Desmontar')))) recado(`+${fmt(agir('desmontar', [it.id]))} de sucata`)
   },
-  limpar: () => recado(`+${fmt(M.desmontar(e, e.mochila.filter((it) => rar(it).i <= 1 && (!filtro || I.CATALOGO.get(it.nome).categoria === filtro)).map((it) => it.id)))} de sucata`),
-  melhorar: ({ m }) => M.melhorar(e, m),
-  equipar: ({ s, id }) => { M.equipar(e, M.doGrupo(e, escolhido), s, Number(id)); $('caixa').close() },
-  desequipar: ({ s }) => { M.desequipar(e, M.doGrupo(e, escolhido), s); $('caixa').close() },
+  limpar: () => recado(`+${fmt(agir('desmontar', e.mochila.filter((it) => rar(it).i <= 1 && (!filtro || I.CATALOGO.get(it.nome).categoria === filtro)).map((it) => it.id)))} de sucata`),
+  melhorar: ({ m }) => agir('melhorar', m),
+  equipar: ({ s, id }) => { agir('equipar', escolhido, s, Number(id)); $('caixa').close() },
+  desequipar: ({ s }) => { agir('desequipar', escolhido, s); $('caixa').close() },
   velocidade: () => { velocidade = { 1: 3, 3: 10, 10: 1 }[velocidade] },
   recomecar: async () => {
     if (await perguntar('Recomeçar do zero?', 'Você perde todos os sobreviventes, itens e progresso.', 'Apagar e recomeçar')) {
-      localStorage.removeItem(CHAVE)
-      mostrarEscolha()
+      if (!conta) localStorage.removeItem(CHAVE)
+      mostrarEscolha(true)
     }
   },
 }
@@ -144,7 +149,7 @@ document.addEventListener('click', async (ev) => {
   guardar()
 })
 document.addEventListener('change', (ev) => {
-  if (e && ev.target.matches('[data-descartar]')) { e.descartar = ev.target.value; guardar() }
+  if (e && ev.target.matches('[data-descartar]')) { agir('descartar', ev.target.value); guardar() }
 })
 
 function abrirCaixa(html) {
@@ -167,14 +172,23 @@ function mostrarAchado(h, titulo) {
     <p style="margin-top:12px">${M.ficha(h).story}</p><p style="margin-top:8px">${e.equipe.includes(h.id) ? 'Está na equipe.' : 'Está no grupo, esperando uma vaga.'}</p>
     ${titulo !== 'Ascensão' && e.resgates && e.grupo.length < M.GRUPO_MAX ? `<div class="acoes" style="justify-content:center">${botao('resgatar', `Resgatar outro (${e.resgates})`, {}, 'class="forte"')}</div>` : ''}</div>`)
 }
-function perguntar(titulo, detalhe, sim) {
+function perguntar(titulo, detalhe, sim, nao = 'Cancelar') {
   texto('perguntat', titulo)
   texto('perguntad', detalhe)
   texto('perguntas', sim)
+  texto('perguntan', nao)
   const d = $('pergunta')
   d.returnValue = ''
   d.showModal()
   return new Promise((ok) => d.addEventListener('close', () => ok(d.returnValue === 'sim'), { once: true }))
+}
+function avisar(titulo, detalhe, botao) {
+  texto('avisot', titulo)
+  texto('avisod', detalhe)
+  texto('avisob', botao)
+  const d = $('aviso')
+  d.showModal()
+  return new Promise((ok) => d.addEventListener('close', ok, { once: true }))
 }
 let recadoFim
 function recado(s) {
@@ -232,38 +246,59 @@ function aoVivo() {
 
 function guardar() {
   if (!e) return
+  if (conta) return void (enviarEm = Math.min(enviarEm, Date.now() + 5000))
+  P.esquecer(partida)
   try { localStorage.setItem(CHAVE, M.salvar(e, ultimo)) } catch { /* sem espaço ou modo privado: segue sem salvar */ }
 }
 
-function mostrarEscolha() {
-  e = null
-  $('jogo').hidden = true
-  $('escolha').hidden = false
+function telas(qual) {
+  for (const id of ['carregando', 'escolha', 'jogo']) $(id).hidden = id !== qual
+  texto('abrirconta', conta ? 'Conta' : 'Entrar ou criar conta')
+}
+
+// Para a partida e fecha as janelas dela, para nenhuma resposta atrasada cair em outra partida.
+function parar(tela = 'carregando') {
+  partida = e = null
+  if (conta) conta.enviar = null
+  for (const id of ['caixa', 'pergunta', 'volta', 'conta']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
+  texto('situacao', '')
+  telas(tela)
+}
+
+function mostrarEscolha(substituir = false) {
+  parar('escolha')
   $('lista').innerHTML = M.INICIAIS.map((s, i) => `<button type="button" data-inicial="${i}"><canvas width="100" height="120" aria-hidden="true"></canvas><div><h3>${s.name}</h3><small>${M.FUNCOES[s.role]}</small><span><b>${s.skill.split(':')[0]}:</b> ${HABILIDADES[s.name].efeito}</span></div></button>`).join('')
   $('lista').querySelectorAll('button').forEach((b, i) => {
     const s = M.INICIAIS[i]
     heroi(b.firstChild.getContext('2d'), 32, 112, { id: 0, nome: s.name, equip: {} })
-    b.onclick = () => { comecar(M.novoJogo(s.name)); guardar() }
+    b.onclick = async () => {
+      if (!conta) { comecar(P.criarPartida(M.novoJogo(s.name))); return guardar() }
+      telas('carregando')
+      receber(await insistir({ op: 'novo', inicial: s.name, substituir }))
+    }
   })
 }
 
-function comecar(estado) {
-  e = estado
+function comecar(p) {
+  partida = p
+  e = p.e
   aba = 'equipe'
   escolhido = null
+  desenhado = ''
+  if (conta) velocidade = 1
   ultimo = Date.now()
   sobra = 0
-  $('escolha').hidden = true
-  $('jogo').hidden = false
+  telas('jogo')
   painel(true)
   scrollTo(0, 0)
 }
 
 function recuperar(segundos) {
-  const g = M.avancar(e, segundos)
+  const g = P.pular(partida, segundos)
   e.eventos.length = 0
   if (segundos >= 60) {
-    texto('voltat', `Sua equipe lutou por ${tempo(g.segundos)}${segundos > M.LIMITE_FORA ? ', o máximo por ausência' : ''}.`)
+    const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
+    texto('voltat', `Sua equipe lutou por ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}.`)
     $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde]].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
     if (!$('volta').open) $('volta').showModal()
   }
@@ -283,18 +318,173 @@ function quadro(t) {
   if (real > 5) recuperar(real) // aba escondida ou computador suspenso
   else {
     sobra += real * velocidade
-    while (sobra >= M.PASSO) { M.passo(e); sobra -= M.PASSO }
+    const passos = Math.floor(sobra / M.PASSO)
+    P.andar(partida, partida.passos + passos)
+    sobra -= passos * M.PASSO
   }
   desenhar(c, e, t / 1000, dt, fmt)
   if (t - painelEm > 200) { painelEm = t; painel() }
 }
 
-const salvo = M.carregar(localStorage.getItem(CHAVE))
-if (salvo) {
-  comecar(salvo.estado)
+function abrirLocal() {
+  conta = null
+  const salvo = M.carregar(localStorage.getItem(CHAVE))
+  if (!salvo) return mostrarEscolha()
+  parar()
+  comecar(P.criarPartida(salvo.estado))
   if (salvo.fora > 1) recuperar(salvo.fora)
-} else mostrarEscolha()
-setInterval(guardar, 5000)
-addEventListener('pagehide', guardar)
-document.addEventListener('visibilitychange', () => document.hidden && guardar())
+}
+
+// ---------- Conta e nuvem ----------
+
+let enviarEm = 0
+
+async function insistir(corpo) {
+  for (;;) {
+    const r = await pedir(corpo)
+    if (r.status && r.status < 500) return r
+    await avisar('Sem conexão com o servidor', 'A partida está guardada na nuvem. Confira sua internet.', 'Tentar de novo')
+  }
+}
+
+// entrando: a pessoa acabou de digitar a senha, então vale perguntar sobre a partida deste aparelho.
+async function abrirNuvem(entrando = false) {
+  parar()
+  let r = await insistir({ op: 'abrir' })
+  const local = r.status === 200 && (r.vazio || entrando) ? M.carregar(localStorage.getItem(CHAVE)) : null
+  if (local && !r.vazio) {
+    const daConta = M.nomeFase(JSON.parse(r.estado).recorde)
+    if (!(await perguntar('Com qual partida você quer ficar?', `A da conta chegou ao setor ${daConta}. A deste aparelho chegou ao setor ${M.nomeFase(local.estado.recorde)}. Se usar a deste aparelho, a da conta é apagada.`, 'Usar a deste aparelho', 'Usar a da conta'))) return receber(r)
+  }
+  if (local) {
+    M.avancar(local.estado, local.fora)
+    r = await insistir({ op: 'importar', estado: JSON.parse(M.serializar(local.estado)), substituir: !r.vazio })
+    if (r.status === 200) localStorage.removeItem(CHAVE)
+  }
+  receber(r)
+}
+
+function receber(r) {
+  if (r.status === 401) return sairDaConta('Sua sessão terminou. Entre de novo para continuar a partida da conta.')
+  if (r.status === 426) return atualizar()
+  if (r.status === 409) return abrirNuvem()
+  if (r.status !== 200 || r.vazio) return mostrarEscolha()
+  const p = P.refazer(M.restaurar(JSON.parse(r.estado)), r.acoes, r.passos)
+  conta.enviar = criarEnvio(p, r.rev)
+  enviarEm = Date.now() + 3000
+  comecar(p)
+  if (r.fora > 1) recuperar(r.fora)
+  texto('situacao', 'Salvo na nuvem')
+}
+
+async function atualizar() {
+  parar()
+  await avisar('O jogo foi atualizado', 'Recarregue a página para continuar com a versão nova.', 'Recarregar')
+  location.reload()
+}
+
+async function sincronizar(saindo = false) {
+  const enviar = conta?.enviar
+  if (!enviar || !e) return
+  enviarEm = Date.now() + 60000
+  const r = await enviar(saindo)
+  if (conta?.enviar !== enviar) return
+  if (r === 'ok') return texto('situacao', 'Salvo na nuvem')
+  if (r === 'depois') { enviarEm = Date.now() + 15000; return texto('situacao', 'Sem conexão, tentando de novo') }
+  if (r === 'versao') return atualizar()
+  if (r === 'login') return receber({ status: 401 })
+  if (r === 'outro') {
+    parar()
+    await avisar('Partida aberta em outro lugar', 'Sua conta está jogando em outra aba ou aparelho.', 'Continuar aqui')
+  }
+  abrirNuvem()
+}
+
+async function sairDaConta(motivo) {
+  await auth.signOut({ scope: 'local' })
+  abrirLocal()
+  if (motivo) avisar('Você saiu da conta', motivo, 'Entendi')
+}
+
+const ERROS = {
+  invalid_credentials: 'E-mail ou senha incorretos.',
+  email_not_confirmed: 'Confirme o e-mail pelo link que enviamos e entre de novo.',
+  user_already_exists: 'Já existe uma conta com esse e-mail. Use Entrar.',
+  email_exists: 'Já existe uma conta com esse e-mail. Use Entrar.',
+  weak_password: 'Escolha uma senha mais forte, com 8 caracteres ou mais.',
+  same_password: 'A senha nova precisa ser diferente da atual.',
+  email_address_invalid: 'Esse e-mail não é válido.',
+  email_address_not_authorized: 'O jogo ainda não consegue enviar e-mail para esse endereço.',
+  over_email_send_rate_limit: 'Muitos e-mails enviados agora há pouco. Tente de novo mais tarde.',
+  over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.',
+}
+const explicar = (erro) => ERROS[erro.code] ?? 'Não deu certo. Confira a internet e tente de novo.'
+
+function abrirConta(qual = conta ? 'logado' : 'entrar') {
+  for (const id of ['entrar', 'novasenha', 'logado']) $(id).hidden = id !== qual
+  for (const p of $('conta').querySelectorAll('.erro')) p.textContent = ''
+  texto('email', conta?.email ?? '')
+  if (!$('conta').open) $('conta').showModal()
+}
+
+async function entrou(sessao, entrando) {
+  if (!conta) guardar()
+  conta = { email: sessao.user.email, enviar: null }
+  await abrirNuvem(entrando)
+}
+
+// Roda o envio de um formulário com os botões travados; fazer() devolve a mensagem a mostrar, se houver.
+function formulario(id, fazer) {
+  $(id).addEventListener('submit', async (ev) => {
+    ev.preventDefault()
+    const f = ev.target
+    const botoes = [...f.querySelectorAll('button')]
+    const msg = f.querySelector('.erro')
+    msg.textContent = ''
+    for (const b of botoes) b.disabled = true
+    try { msg.textContent = (await fazer(f, ev.submitter?.value)) ?? '' } finally { for (const b of botoes) b.disabled = false }
+  })
+}
+formulario('entrar', async (f, acao) => {
+  const email = f.email.value.trim()
+  const password = f.senha.value
+  const redirectTo = location.origin + location.pathname
+  if (acao === 'esqueci') {
+    if (!email || !f.email.checkValidity()) return 'Digite seu e-mail acima e toque de novo em Esqueci a senha.'
+    const { error } = await auth.resetPasswordForEmail(email, { redirectTo })
+    return error ? explicar(error) : 'Se houver uma conta com esse e-mail, o link para trocar a senha chega em alguns minutos.'
+  }
+  const { data, error } = acao === 'criar' ? await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } }) : await auth.signInWithPassword({ email, password })
+  if (error) return explicar(error)
+  if (!data.session) return 'Enviamos um link de confirmação para o seu e-mail. Abra-o neste aparelho para levar a partida junto.'
+  f.reset()
+  await entrou(data.session, true)
+})
+formulario('novasenha', async (f) => {
+  const { error } = await auth.updateUser({ password: f.senha.value })
+  if (error) return explicar(error)
+  f.reset()
+  $('conta').close()
+  recado('Senha trocada')
+})
+$('abrirconta').onclick = () => abrirConta()
+$('sair').onclick = async () => {
+  $('sair').disabled = true
+  await sincronizar()
+  await sairDaConta()
+  $('sair').disabled = false
+}
+
+let trocandoSenha = false
+auth.onAuthStateChange((evento) => { if (evento === 'PASSWORD_RECOVERY') trocandoSenha = true })
+
+setInterval(() => { if (conta) { if (Date.now() >= enviarEm) sincronizar() } else guardar() }, 1000)
+const aoSair = () => (conta ? sincronizar(true) : guardar())
+addEventListener('pagehide', aoSair)
+document.addEventListener('visibilitychange', () => (document.hidden ? aoSair() : (enviarEm = Math.min(enviarEm, Date.now() + 3000))))
 requestAnimationFrame(quadro)
+
+const { data: { session } } = await auth.getSession()
+if (session) await entrou(session, false)
+else abrirLocal()
+if (trocandoSenha && conta) abrirConta('novasenha')
