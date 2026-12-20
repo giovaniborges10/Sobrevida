@@ -10,6 +10,9 @@
 <link rel="stylesheet" href="/src/estilo.css">
 </head>
 <body>
+<header><span id="situacao" role="status"></span><button type="button" id="abrirconta">Entrar ou criar conta</button></header>
+<p id="carregando">Carregando a partida…</p>
+
 <main id="escolha" hidden>
   <h1>SOBRE<span>VIDA</span></h1>
   <p>A cidade caiu. Escolha quem vai sair primeiro. A Qualidade de cada um é sorteada na hora.</p>
@@ -30,7 +33,26 @@
 </main>
 
 <dialog id="volta"><h2>Enquanto você estava fora</h2><p id="voltat"></p><dl id="ganhos"></dl><form method="dialog"><button autofocus>Voltar à luta</button></form></dialog>
-<dialog id="pergunta"><h2 id="perguntat"></h2><p id="perguntad"></p><form method="dialog"><button value="nao" autofocus>Cancelar</button><button value="sim" class="perigo" id="perguntas"></button></form></dialog>
+<dialog id="pergunta"><h2 id="perguntat"></h2><p id="perguntad"></p><form method="dialog"><button value="nao" autofocus id="perguntan">Cancelar</button><button value="sim" class="perigo" id="perguntas"></button></form></dialog>
+<dialog id="aviso"><h2 id="avisot"></h2><p id="avisod"></p><form method="dialog"><button class="forte" id="avisob"></button></form></dialog>
+<dialog id="conta">
+  <form id="entrar">
+    <h2>Sua conta</h2>
+    <p>Salva a partida na nuvem para você continuar em qualquer aparelho. O progresso daqui vai junto.</p>
+    <label>E-mail<input type="email" name="email" autocomplete="email" required></label>
+    <label>Senha<input type="password" name="senha" autocomplete="current-password" minlength="8" required></label>
+    <p class="erro" role="alert"></p>
+    <div class="acoes"><button class="forte" value="entrar">Entrar</button><button value="criar">Criar conta</button><button value="esqueci" formnovalidate>Esqueci a senha</button></div>
+  </form>
+  <form id="novasenha" hidden>
+    <h2>Nova senha</h2>
+    <label>Senha, com 8 caracteres ou mais<input type="password" name="senha" autocomplete="new-password" minlength="8" required></label>
+    <p class="erro" role="alert"></p>
+    <div class="acoes"><button class="forte">Salvar senha</button></div>
+  </form>
+  <div id="logado" hidden><h2>Sua conta</h2><p>Você entrou como <b id="email"></b>. A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button></div></div>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
 <dialog id="caixa"><div id="caixac"></div><form method="dialog"><button>Fechar</button></form></dialog>
 <script type="module" src="/src/main.js"></script>
 </body>
