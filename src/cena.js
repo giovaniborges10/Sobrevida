@@ -1,25 +1,29 @@
 // Batalha: cenário, personagens e luz em 400x160 pixels, ampliados 3x. Textos e barras entram por cima, nítidos.
 import { RARIDADES } from './itens.js'
-import { tela, pincel, desenharHeroi, desenharZumbi, corDoZumbi } from './pixel.js'
-import { cenario, luzDaZona, quintal, LARG, ALT, CHAO } from './cenario.js'
+import { tela, pincel } from './pixel.js'
+import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
+import { luzDaZona, quintal, LARG, ALT, CHAO } from './cenario.js'
+import { paisagem, LUZES } from './paisagem.js'
 import { desenharPatio, LUGARES } from './patio.js'
 
 const K = 3
 export const CENA = { largura: LARG * K, altura: ALT * K }
 const X = (x) => Math.round((x + 50) / 2) // posição do motor -> pixel do cenário
-const FONTE = '"Jersey 15", Silkscreen, monospace'
+const FONTE = '"Tiny5", "Segoe UI", sans-serif'
+const TITULO = FONTE
+const ESC = 0.85 // tamanho dos personagens: a câmera fica um pouco mais longe
 const calmo = matchMedia('(prefers-reduced-motion: reduce)')
 
-const [baixo, b] = tela(LARG, ALT)
-const { r } = pincel(b)
+// pixel art fina: tudo é pintado em 600x240 (1,5 pixel por unidade do cenário) e ampliado 2x sem suavizar
+const PX = 1.5
+const [baixo, b] = tela(LARG * PX, ALT * PX)
+b.setTransform(PX, 0, 0, PX, 0, 0)
+const r = (cor, x, y, w = 1, h = 1) => { b.fillStyle = cor; b.fillRect(x, y, w, h) }
+const bola = (cor, x, y, rx, ry = rx) => { b.fillStyle = cor; b.beginPath(); b.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); b.fill() }
 const [escuro, l2] = tela(LARG, ALT)
-
+// névoa no fim da rua, de onde vêm os zumbis
 const [nevoa, nv] = tela(LARG, ALT)
-for (let y = 0; y < ALT; y++) for (let x = LARG - 90; x < LARG; x++) {
-  const a = ((x - LARG + 90) / 90) ** 2 * 0.42 * Math.min(1, y / 70)
-  const passo = Math.floor(a * 14 + ((x + y) % 2) * 0.5) / 14
-  if (passo) { nv.fillStyle = `rgba(150,166,158,${passo})`; nv.fillRect(x, y, 1, 1) }
-}
+{ const g = nv.createLinearGradient(LARG - 90, 0, LARG, 0); g.addColorStop(0, 'rgba(200,180,220,0)'); g.addColorStop(1, 'rgba(200,180,220,0.3)'); nv.fillStyle = g; nv.fillRect(0, 0, LARG, ALT) }
 
 const TEMPO_GOLPE = 0.18
 let textos = []
@@ -62,7 +66,7 @@ function lerEventos(e, fmt) {
   manchas = manchas.slice(-24)
 }
 
-const sombra = (x, l) => { b.globalAlpha = 0.4; r('#0a0d0c', x - l, CHAO - 1, l * 2, 3); r('#0a0d0c', x - l + 3, CHAO + 2, l * 2 - 6, 1); b.globalAlpha = 1 }
+const sombra = (x, l) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, CHAO + 0.5, l * ESC, 2.4); b.globalAlpha = 1 }
 
 function membro(l, p, t) {
   const g = golpes.get(p.h.id)
@@ -70,28 +74,39 @@ function membro(l, p, t) {
   if (g && p.a.perto && !p.caido) x += Math.round((X(l.frente) - X(p.x) + 8) * Math.sin((Math.PI * g.resta) / TEMPO_GOLPE)) // avança, bate e volta
   sombra(x, p.caido ? 18 : 9)
   if (feridos.has(p.h.id)) x -= 1
-  desenharHeroi(b, x, CHAO, p.h, g ? 2 : Math.sin(t * 3 + p.h.id) > 0 ? 0 : 1, p.caido)
+  desenharHeroi(b, x, CHAO, p.h, g ? 2 : Math.sin(t * 3 + p.h.id) > 0 ? 0 : 1, p.caido, ESC)
   if (g && !p.a.perto && !p.caido) {
     const y = CHAO - 26
     b.globalAlpha = 0.55; r('#ffe2a0', x + 24, y, Math.max(0, g.alvo - x - 26), 1); b.globalAlpha = 1
     r('#f0a03c', x + 19, y - 2, 6, 5); r('#fff0c4', x + 19, y - 1, 8, 3)
   }
   if (!p.caido && (p.guarda > 0 || p.escudo > 0 || l.imune > 0)) {
-    const cor = l.imune > 0 ? '#e6cc80' : '#8fc0bd'
-    b.globalAlpha = 0.75
-    for (let i = 0; i < 46; i += 2) { const k = Math.round(15 * Math.sqrt(1 - ((i - 23) / 24) ** 2)); r(cor, x + k, CHAO - i - 1, 1, 1); r(cor, x - k, CHAO - i, 1, 1) }
-    b.globalAlpha = 1
+    const cor = l.imune > 0 ? '#ffe08a' : '#9fe0dc'
+    const g2 = b.createRadialGradient(x, CHAO - 19 * ESC, 4, x, CHAO - 19 * ESC, 22 * ESC)
+    g2.addColorStop(0, cor + '00'); g2.addColorStop(0.8, cor + '30'); g2.addColorStop(1, cor + 'aa')
+    b.fillStyle = g2; b.beginPath(); b.ellipse(x, CHAO - 19 * ESC, 16 * ESC, 23 * ESC, 0, 0, Math.PI * 2); b.fill()
   }
 }
 
 const FOGO = ['#7a2a18', '#c4541f', '#f0a03c', '#ffe9a8']
+// braseiro: tambor de ferro com fogo que dança
 function tambor(x, t) {
-  sombra(x, 8)
-  r('#0d0f0e', x - 6, CHAO - 17, 12, 18); r('#6a3a22', x - 5, CHAO - 16, 10, 16); r('#8a4a28', x, CHAO - 16, 4, 16); r('#4a2818', x - 5, CHAO - 11, 10, 1); r('#4a2818', x - 5, CHAO - 5, 10, 1)
-  r('#f0a03c', x - 2, CHAO - 9, 2, 2); r('#f0a03c', x + 2, CHAO - 9, 1, 2)
-  for (let i = -4; i < 5; i++) {
-    const h = 5 + Math.round((5 - Math.abs(i)) * (1.5 + 0.7 * Math.sin(t * 9 + i * 2.1)) + 1.5 * Math.sin(t * 17 + i))
-    FOGO.forEach((cor, k) => r(cor, x + i, CHAO - 16 - Math.max(0, Math.round(h * (1 - k * 0.27))), 1, Math.max(0, Math.round(h * (1 - k * 0.27)))))
+  sombra(x, 9)
+  const g = b.createLinearGradient(x - 6, 0, x + 6, 0)
+  g.addColorStop(0, '#3a2016'); g.addColorStop(0.6, '#7a4228'); g.addColorStop(1, '#a85a30')
+  b.fillStyle = g; b.strokeStyle = '#1d1714'; b.lineWidth = 0.8
+  b.beginPath(); b.roundRect(x - 6, CHAO - 16, 12, 16, 2); b.fill(); b.stroke()
+  b.fillStyle = '#2a1810'; b.fillRect(x - 6, CHAO - 11, 12, 1); b.fillRect(x - 6, CHAO - 5, 12, 1)
+  bola('#ffb04a', x - 1.5, CHAO - 8, 1, 1.2); bola('#ffb04a', x + 2, CHAO - 8, 0.8, 1.2)
+  for (let k = 0; k < FOGO.length; k++) {
+    b.fillStyle = FOGO[k]
+    b.beginPath(); b.moveTo(x - 6 + k * 1.4, CHAO - 16)
+    for (let i = 0; i <= 8; i++) {
+      const px = x - 6 + k * 1.4 + (i / 8) * (12 - k * 2.8)
+      const h = (9 - k * 2.2) * (0.6 + 0.4 * Math.sin(t * 9 + i * 1.7 + k)) * Math.sin((i / 8) * Math.PI)
+      b.lineTo(px, CHAO - 16 - h)
+    }
+    b.closePath(); b.fill()
   }
 }
 
@@ -100,7 +115,6 @@ function brilho(x, y, raio, cor, forca) {
   g.addColorStop(0, cor); g.addColorStop(1, '#00000000')
   l2.globalAlpha = forca; l2.fillStyle = g; l2.fillRect(x - raio, y - raio, raio * 2, raio * 2); l2.globalAlpha = 1
 }
-const POSTES = [[267, 53], [178, 53], [333, 53], [261, 53], [303, 53]]
 const TAMBOR = 12
 
 // ---------- Abrigo ----------
@@ -123,7 +137,9 @@ function chuva(dt) {
 function abrigo(c, e, t, dt) {
   const tf = calmo.matches ? 0 : t
   const a = e.abrigo
+  b.imageSmoothingEnabled = false // o pátio ainda é pixel art
   b.drawImage(quintal(), 0, 0)
+  b.imageSmoothingEnabled = true
   areasDoAbrigo = desenharPatio(pincel(b), a, tf, focoAbrigo)
   tambor(TAMBOR, tf)
   const feridos = e.grupo.filter((h) => h.ferido)
@@ -172,8 +188,9 @@ export function desenhar(c, e, t, dt, fmt) {
   const zona = Math.min(4, Math.floor((e.fase - 1) / 10))
   const tf = calmo.matches ? 0 : t
 
-  b.drawImage(cenario(zona), 0, 0)
-  for (const m of manchas) { b.globalAlpha = 0.7; r('#5a1b17', m.x - m.l / 2, m.y, m.l, 2); r('#421310', m.x - m.l / 3, m.y + 1, m.l * 0.7, 2); b.globalAlpha = 1 }
+  b.imageSmoothingEnabled = true
+  b.drawImage(paisagem(zona), 0, 0, LARG, ALT)
+  for (const m of manchas) { b.globalAlpha = 0.6; bola('#5a1b17', m.x, m.y + 1, m.l / 2, 1.6); bola('#421310', m.x + 2, m.y + 1.6, m.l / 3, 1); b.globalAlpha = 1 }
   tambor(TAMBOR, tf)
   const barras = []
   for (let i = l.zumbis.length - 1; i >= 0; i--) {
@@ -184,8 +201,8 @@ export function desenhar(c, e, t, dt, fmt) {
     j.vida = z.vida; j.luz -= dt
     const x = X(z.x)
     sombra(x, z.tipo === 'blindado' || z.tipo === 'inchado' ? 14 : 8)
-    const alt = desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(t * (z.vel / 24) + j.f) % 4, j.luz > 0)
-    if (z.atordoado > 0) for (let k = 0; k < 3; k++) r('#f0bf4c', x - 8 + Math.round(6 * Math.sin(t * 5 + k * 2.1)), CHAO - alt - 4 + Math.round(2 * Math.cos(t * 5 + k * 2.1)), 2, 2)
+    const alt = desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(t * (z.vel / 24) + j.f) % 4, j.luz > 0, ESC)
+    if (z.atordoado > 0) for (let k = 0; k < 3; k++) bola('#ffd34a', x - 2 + 6 * Math.sin(t * 5 + k * 2.1), CHAO - alt - 3 + 2 * Math.cos(t * 5 + k * 2.1), 1.2)
     if (z.vida < z.max) barras.push([x - 4, CHAO - alt - 7, z.tipo === 'blindado' ? 30 : 16, z.vida / z.max, '#b8392f'])
   }
   if (l.torreta > 0) {
@@ -196,34 +213,31 @@ export function desenhar(c, e, t, dt, fmt) {
   for (let i = l.herois.length - 1; i >= 0; i--) {
     const p = l.herois[i]
     membro(l, p, t)
-    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 49, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
+    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 44 * ESC - 3, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
   }
   for (const p of pedacos) {
     p.vida -= dt; p.x += p.vx * dt; p.y += p.vy * dt
     if (p.cai) p.vy += 320 * dt
-    r(p.cor, p.x, Math.min(p.y, CHAO + 2), p.l ?? 1, p.l > 2 ? 1 : p.l ?? 1)
+    if (p.l > 2) r(p.cor, p.x, p.y, p.l, 0.6); else bola(p.cor, p.x, Math.min(p.y, CHAO + 2), (p.l ?? 1) * 0.55)
   }
 
-  // luz: a noite escurece tudo, o fogo e o poste devolvem a cor
+  // luz: o entardecer escurece um pouco, o fogo e os postes devolvem a cor
   const treme = 1 + 0.05 * Math.sin(tf * 11) + 0.04 * Math.sin(tf * 23)
-  l2.globalCompositeOperation = 'source-over'; l2.fillStyle = luzDaZona(zona); l2.fillRect(0, 0, LARG, ALT)
+  l2.globalCompositeOperation = 'source-over'; l2.fillStyle = '#c4b8d4'; l2.fillRect(0, 0, LARG, ALT)
   l2.globalCompositeOperation = 'lighter'
   brilho(TAMBOR + 14, CHAO - 22, 150 * treme, '#ff9a48', 0.62)
-  const [px, py] = POSTES[zona]
-  const pisca = calmo.matches || Math.sin(t * 1.7) + Math.sin(t * 5.3) > -1.75 ? 0.5 : 0.12
-  brilho(px, py + 34, 88, '#ffdf9a', pisca)
+  const pisca = calmo.matches || Math.sin(t * 1.7) + Math.sin(t * 5.3) > -1.75 ? 0.5 : 0.2
+  for (const [lx, ly, raio, cor] of LUZES[zona]) brilho(lx, ly, raio, cor, pisca)
   for (const g of golpes.values()) if (g.alvo > 170) brilho(X(l.frente) + 10, CHAO - 26, 46, '#ffd08a', 0.3)
-  b.globalCompositeOperation = 'multiply'; b.drawImage(escuro, 0, 0); b.globalCompositeOperation = 'source-over'
-  // facho do poste, névoa no fim da rua e chuva
-  b.globalAlpha = pisca * 0.22
-  for (let i = 0; i < CHAO - py - 4; i++) r('#ffe2a0', px - 2 - i * 0.35, py + i, 5 + Math.round(i * 0.7), 1)
-  b.globalAlpha = 1; b.drawImage(nevoa, 0, 0)
+  b.globalCompositeOperation = 'multiply'; b.drawImage(escuro, 0, 0, LARG, ALT); b.globalCompositeOperation = 'source-over'
+  // névoa no fim da rua e chuva
+  b.drawImage(nevoa, 0, 0, LARG, ALT)
   b.globalAlpha = 0.3
   if (!calmo.matches) for (const g of gotas) {
     g.y += g.v * dt; g.x -= g.v * 0.22 * dt
     if (g.y > ALT) { g.y = -6; g.x = Math.random() * (LARG + 60) }
-    r('#b9ccd0', g.x, g.y, 1, 4)
-    if (g.y > CHAO + 6 && g.v > 300) r('#d3dfdf', g.x - 1, CHAO + 8 + (g.v % 18), 3, 1)
+    b.strokeStyle = '#c9dadd'; b.lineWidth = 0.35; b.beginPath(); b.moveTo(g.x, g.y); b.lineTo(g.x - 0.9, g.y + 4); b.stroke()
+    if (g.y > CHAO + 6 && g.v > 300) bola('#d3dfdf', g.x - 1, CHAO + 8 + (g.v % 18), 1.4, 0.4)
   }
   b.globalAlpha = 1
 
@@ -231,21 +245,22 @@ export function desenhar(c, e, t, dt, fmt) {
   c.drawImage(baixo, 0, 0, CENA.largura, CENA.altura)
   for (const [x, y, w, v, cor] of barras) {
     const a = (x - w / 2) * K
-    c.fillStyle = '#0d0f0e'; c.fillRect(a - 3, y * K - 3, w * K + 6, 12)
-    c.fillStyle = '#3a2a26'; c.fillRect(a, y * K, w * K, 6)
-    c.fillStyle = cor; c.fillRect(a, y * K, Math.round((w * K * Math.max(0, v)) / 3) * 3, 6)
+    c.fillStyle = '#1d1714'; c.beginPath(); c.roundRect(a - 3, y * K - 3, w * K * 0.8 + 6, 11, 5); c.fill()
+    c.fillStyle = '#3a2a26'; c.beginPath(); c.roundRect(a, y * K, w * K * 0.8, 5, 2.5); c.fill()
+    if (v > 0) { c.fillStyle = cor; c.beginPath(); c.roundRect(a, y * K, w * K * 0.8 * v, 5, 2.5); c.fill() }
   }
-  c.textAlign = 'center'; c.lineJoin = 'miter'; c.miterLimit = 3; c.strokeStyle = '#0d0f0e'; c.lineWidth = 6
+  c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#1d1714'; c.lineWidth = 6
   for (const s of textos) {
     s.vida -= dt; s.y -= 45 * dt
     c.globalAlpha = Math.max(0, Math.min(1, s.vida * 3))
-    c.font = `${Math.round(s.g * 1.25)}px ${FONTE}`; c.strokeText(s.s, s.x, s.y); c.fillStyle = s.cor; c.fillText(s.s, s.x, s.y)
+    c.font = `900 ${Math.round(s.g * 1.05)}px ${s.g >= 26 ? TITULO : FONTE}`; c.strokeText(s.s, s.x, s.y); c.fillStyle = s.cor; c.fillText(s.s, s.x, s.y)
   }
   c.globalAlpha = 1
   pedacos = pedacos.filter((p) => p.vida > 0)
   textos = textos.filter((s) => s.vida > 0)
   if (l.perdeu) {
-    c.fillStyle = '#0d0f0ecc'; c.fillRect(0, 180, CENA.largura, 96)
-    c.font = `54px ${FONTE}`; c.fillStyle = '#e8705a'; c.fillText(e.luta.resta <= 0 ? 'Tempo esgotado! Recuando uma fase' : 'A equipe caiu! Recuando uma fase', CENA.largura / 2, 243)
+    const g = c.createLinearGradient(0, 180, 0, 276); g.addColorStop(0, '#1d171400'); g.addColorStop(0.5, '#1d1714dd'); g.addColorStop(1, '#1d171400')
+    c.fillStyle = g; c.fillRect(0, 170, CENA.largura, 116)
+    c.font = `700 44px ${TITULO}`; c.fillStyle = '#e8705a'; c.fillText(e.luta.resta <= 0 ? 'Tempo esgotado! Recuando uma fase' : 'A equipe caiu! Recuando uma fase', CENA.largura / 2, 243)
   }
 }
