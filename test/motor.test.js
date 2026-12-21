@@ -6,6 +6,7 @@ import * as I from '../src/itens.js'
 import { HABILIDADES } from '../src/habilidades.js'
 import * as Pt from '../src/pets.js'
 import * as A from '../src/abrigo.js'
+import * as S from '../src/saque.js'
 
 const sementes = (n) => ({ luta: n, item: n + 1000, grupo: n + 2000 })
 const gerador = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
@@ -216,7 +217,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [8, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [9, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -465,4 +466,53 @@ test('voltar ao abrigo para a luta até mandar sair; quem caiu na luta que termi
   assert.ok(M.sairParaLutar(e))
   segundos(e, 30)
   assert.ok(e.abates > abates)
+})
+
+const comSaque = () => { const e = comAbrigo(['Selene', 'Elis']); M.escalar(e, 2); M.escalar(e, 3); e.abrigo.nv[A.CENTRAL] = S.SAQUE_CENTRAL; return e }
+test('saque: abre com a Central 3, gera acampamentos, gasta carga e recarrega', () => {
+  const e = comAbrigo()
+  segundos(e, 2)
+  assert.equal(e.saque.alvos.length, 0)
+  const f = comSaque()
+  segundos(f, 2)
+  assert.equal(f.saque.alvos.length, S.NPCS)
+  const facil = f.saque.alvos[0]
+  const antes = f.sucata
+  const r = M.saquearNpc(f, facil.id)
+  assert.ok(r.vitoria, 'o mais fácil cai')
+  assert.ok(f.sucata > antes && r.valores.sucata === f.sucata - antes)
+  assert.deepEqual([f.saque.cargas, f.saque.alvos.length, f.saque.registro.length], [S.CARGAS - 1, S.NPCS - 1, 1])
+  assert.equal(M.saquearNpc(f, facil.id), null)
+  assert.ok(M.carregar(M.salvar(f)))
+  segundos(f, S.RECARGA + 1)
+  assert.equal(f.saque.cargas, S.CARGAS)
+  assert.equal(f.saque.alvos.length, S.NPCS) // o mapa renovou
+})
+
+test('saque: derrota fere a equipe; sem carga não saqueia; jogador saqueado perde parte do exposto', () => {
+  const e = comSaque()
+  segundos(e, 2)
+  const dificil = e.saque.alvos.at(-1)
+  dificil.defesa = 1e15
+  const ids = [...e.equipe]
+  const r = M.saquearNpc(e, dificil.id)
+  assert.equal(r.vitoria, false)
+  assert.deepEqual([e.equipe, e.voltam, e.local], [[], ids, 'curando'])
+  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id), null) // ninguém saudável
+  segundos(e, M.FERIDO + 2)
+  e.saque.cargas = 0
+  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id), null)
+  assert.ok(M.carregar(M.salvar(e)))
+
+  const d = comSaque()
+  d.sucata = 1000
+  d.abrigo.rec.comida = 500
+  const exposto = M.estoqueExposto(d)
+  const s = M.sofrerSaque(d, { nome: 'Fulano', leva: 0.2 })
+  assert.deepEqual([d.sucata, s.valores.sucata, s.tipo], [1000 - Math.floor(exposto.sucata * 0.2), Math.floor(exposto.sucata * 0.2), 'sofrido'])
+  assert.equal(M.sofrerSaque(d, { nome: 'x', leva: 0.9 }), null)
+  const j = comSaque()
+  assert.equal(M.saquearJogador(j, { nome: 'Fulano', defesa: 1, poder: 1, estoque: Object.fromEntries(S.RECURSOS_SAQUE.map((k) => [k, 100])) }).vitoria, true)
+  assert.equal(M.saquearJogador(j, { nome: 'Fulano', defesa: -1, poder: 1, estoque: {} }), null)
+  assert.ok(M.carregar(M.salvar(j)))
 })

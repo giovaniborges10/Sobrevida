@@ -31,7 +31,7 @@ export function criarEnvio(p, rev) {
   let duvida = false // o último pedido caiu: pode ter sido gravado sem a resposta chegar
 
   // Devolve 'ok', 'depois' (tentar mais tarde), 'outro' (aberta em outro lugar), 'versao', 'login' ou 'reabrir'.
-  return async function enviar(saindo = false) {
+  async function enviar(saindo = false) {
     if (enviando) return 'ok'
     enviando = true
     try {
@@ -41,7 +41,7 @@ export function criarEnvio(p, rev) {
         const acoes = novas.filter((a) => a[0] <= ate).map(([n, ...a]) => [n - base, ...a])
         const marcos = new Map(p.marcos) // o jogo continua andando enquanto o pedido vai e volta
         const r = await pedir({ op: 'salvar', rev, acoes, passos: ate - base }, saindo)
-        if (r.status === 409) return duvida ? 'reabrir' : 'outro'
+        if (r.status === 409) return duvida || r.erro === 'saque' ? 'reabrir' : 'outro'
         if (r.status === 426) return 'versao'
         if (r.status === 401) return 'login'
         if (r.status === 0 || r.status >= 500) { duvida = true; return 'depois' }
@@ -59,4 +59,6 @@ export function criarEnvio(p, rev) {
       enviando = false
     }
   }
+  enviar.rev = () => rev // o saque vai junto da última gravação
+  return enviar
 }

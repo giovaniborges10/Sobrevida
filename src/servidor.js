@@ -2,6 +2,8 @@
 import * as M from './motor.js'
 import * as P from './partida.js'
 import { RARIDADES } from './itens.js'
+import * as A from './abrigo.js'
+import * as S from './saque.js'
 
 const MS = M.PASSO * 1000
 const FOLGA = 5000 // diferença tolerada entre os relógios
@@ -18,7 +20,8 @@ export const importacaoLimpa = (e) => e.recorde <= 10 && Object.values(e.melhori
   e.grupo.every((h) => h.nivel <= 20 && RARIDADES.get(h.raridade).i <= RARIDADES.get('raro').i)
 
 // O que o ranking ordena. Poder: soma da equipe.
-export const pontos = (e) => ({ recorde: e.recorde, poder: Math.round(M.membros(e).reduce((s, h) => s + M.poder(e, h), 0)) })
+// Central e defesa: o que o mapa de saques mostra deste abrigo para os outros.
+export const pontos = (e) => ({ recorde: e.recorde, poder: Math.round(M.poderDaEquipe(e)), central: A.nivel(e.abrigo, A.CENTRAL), defesa: Math.round(M.defesaSaque(e)) })
 
 // Apelido público: 3 a 16 letras, números, espaço, ponto, hífen ou sublinhado, começando por letra ou número.
 const PROIBIDOS = ['admin', 'moderador', 'suporte', 'sobrevida', 'anthropic', 'claude', 'porra', 'caralho', 'buceta', 'puta', 'viado', 'merda', 'cuzao', 'fdp', 'nazi', 'hitler']
@@ -51,8 +54,13 @@ export function atender(p, linha, agora) {
   if (p.op !== 'salvar') return erro(400, 'op')
 
   const { acoes, passos } = p
-  if (p.rev !== linha.rev) return erro(409, 'rev')
-  if (!Array.isArray(acoes) || acoes.length > P.ACOES_MAX || !Number.isInteger(passos) || passos < linha.passos || passos - linha.passos > P.PASSOS_MAX) return erro(400, 'pedido')
+  if (p.rev !== linha.rev) {
+    // a partida mudou porque alguém saqueou o abrigo: o jogo só precisa recarregar
+    let k = 0
+    while (k < linha.acoes.length && linha.acoes[linha.acoes.length - 1 - k][1] === 'sofrerSaque') k++
+    return erro(409, p.rev < linha.rev && linha.rev - p.rev <= k ? 'saque' : 'rev')
+  }
+  if (!Array.isArray(acoes) || acoes.some((a) => Array.isArray(a) && P.DO_SERVIDOR.has(a[1])) || acoes.length > P.ACOES_MAX || !Number.isInteger(passos) || passos < linha.passos || passos - linha.passos > P.PASSOS_MAX) return erro(400, 'pedido')
   if (acoes.length && !(acoes[0]?.[0] >= linha.passos)) return erro(400, 'acoes')
   if (passos * MS > agora - linha.marco_em + FOLGA) return erro(400, 'tempo')
 
@@ -64,5 +72,34 @@ export function atender(p, linha, agora) {
     corpo: { rev, marco: s.marco.passos, resumo: P.resumo(s.marco.estado) },
     pontos: pontos(s.e),
     linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS },
+  }
+}
+
+// Saque contra outro jogador. atacante e defensor: linhas do banco, com apelido, central e escudo_ate (ms ou null).
+// Devolve { status, corpo } e, quando dá certo, as duas linhas novas (o defensor ganha a ação sofrerSaque no fim).
+export function saquear(p, atacante, defensor, agora) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!atacante) return erro(404, 'vazio')
+  if (p.rev !== atacante.rev) return erro(409, 'rev')
+  if (!atacante.apelido) return erro(403, 'apelido')
+  if (!defensor || defensor.user_id === atacante.user_id) return erro(404, 'alvo')
+  if (defensor.escudo_ate && defensor.escudo_ate > agora) return erro(409, 'escudo')
+  const s = P.refazer(M.restaurar(JSON.parse(atacante.estado)), atacante.acoes, atacante.passos)
+  const alvo = M.restaurar(JSON.parse(defensor.estado))
+  if (!s || !alvo) return erro(400, 'save')
+  const central = A.nivel(s.e.abrigo, A.CENTRAL), dele = A.nivel(alvo.abrigo, A.CENTRAL)
+  if (dele < S.SAQUE_CENTRAL || Math.abs(dele - central) > 2) return erro(400, 'alvo')
+  const r = P.agir(s, 'saquearJogador', { nome: defensor.apelido, defesa: M.defesaSaque(alvo), poder: M.poderDaEquipe(alvo), estoque: M.estoqueExposto(alvo) })
+  if (!r) return erro(400, 'saque')
+  const rev = atacante.rev + 1
+  return {
+    status: 200,
+    corpo: { rev, resultado: r },
+    linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: atacante.passos - s.marco.passos, marco_em: atacante.marco_em + s.marco.passos * MS, ...pontos(s.e) },
+    defensor: {
+      rev: defensor.rev + 1,
+      acoes: [...defensor.acoes, [defensor.passos, 'sofrerSaque', { nome: atacante.apelido, leva: r.leva }]],
+      escudo_ate: r.vitoria ? agora + S.ESCUDO * 1000 : defensor.escudo_ate,
+    },
   }
 }

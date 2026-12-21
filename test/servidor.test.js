@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido } from '../src/servidor.js'
+import { atender, apelidoValido, saquear } from '../src/servidor.js'
+import * as A from '../src/abrigo.js'
+import * as S from '../src/saque.js'
 import { atender as publicado } from '../supabase/functions/jogo/regras.gen.js'
 
 const versao = P.VERSAO
@@ -101,4 +103,43 @@ test('apelido: tamanho, caracteres e palavras proibidas', () => {
   assert.equal(apelidoValido('  Zé   do Taco '), 'Zé do Taco')
   for (const ok of ['Neguinho_42', 'ana.b', 'Ção-3']) assert.equal(apelidoValido(ok), ok)
   for (const ruim of [null, 12, 'ab', 'x'.repeat(17), '_comeco', 'a<b>c', 'emoji😀', 'Admin', 'P.U.T.A', 'sobreVIDA br']) assert.equal(apelidoValido(ruim), null, String(ruim))
+})
+
+test('saque entre jogadores: o atacante leva parte do exposto, o defensor perde ao abrir e fica protegido', () => {
+  const abrigo = (s, extra) => {
+    const e = M.novoJogo('Xande', { luta: s, item: s, grupo: s })
+    e.recorde = 30
+    Object.assign(e.abrigo.nv, { [A.CENTRAL]: 4 }, extra)
+    e.sucata = 10000
+    e.abrigo.rec.comida = 400
+    return atender({ versao, op: 'importar', estado: JSON.parse(M.serializar(e)) }, null, T).linha
+  }
+  const atk = { ...abrigo(1), user_id: 'a', apelido: 'Atacante', escudo_ate: null }
+  const def = { ...abrigo(2), user_id: 'd', apelido: 'Defensor', escudo_ate: null }
+  const pedido = { versao, op: 'saquear', rev: atk.rev }
+  assert.equal(saquear({ ...pedido, rev: 9 }, atk, def, T).status, 409)
+  assert.equal(saquear(pedido, { ...atk, apelido: null }, def, T).corpo.erro, 'apelido')
+  assert.equal(saquear(pedido, atk, { ...def, escudo_ate: T + 1 }, T).corpo.erro, 'escudo')
+  assert.equal(saquear(pedido, atk, atk, T).corpo.erro, 'alvo')
+  assert.equal(saquear(pedido, atk, { ...abrigo(3, { [A.CENTRAL]: 9 }), user_id: 'x', apelido: 'Longe' }, T).corpo.erro, 'alvo')
+  const r = saquear(pedido, atk, def, T)
+  assert.equal(r.status, 200)
+  assert.ok(r.corpo.resultado.vitoria, 'abrigo sem defesa cai')
+  assert.equal(r.defensor.escudo_ate, T + S.ESCUDO * 1000)
+  const depois = P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e
+  assert.equal(depois.sucata, 10000 + r.corpo.resultado.valores.sucata)
+  assert.equal(depois.saque.cargas, S.CARGAS - 1)
+  const d = P.refazer(M.restaurar(JSON.parse(def.estado)), r.defensor.acoes, def.passos).e
+  assert.equal(d.saque.registro[0].tipo, 'sofrido')
+  assert.ok(d.sucata < 10000 && d.sucata > 10000 * (1 - S.LEVA_MAX))
+  // o jogador não pode mandar ações que só o servidor põe
+  assert.equal(atender({ versao, op: 'salvar', rev: atk.rev, acoes: [[0, 'sofrerSaque', { nome: 'x', leva: 0 }]], passos: 10 }, atk, T + 60e3).status, 400)
+  assert.equal(atender({ versao, op: 'salvar', rev: atk.rev, acoes: [[0, 'saquearJogador', {}]], passos: 10 }, atk, T + 60e3).status, 400)
+})
+
+test('quem foi saqueado com o jogo aberto recebe "saque" e só recarrega', () => {
+  const linha = criar()
+  const saqueada = { ...linha, rev: linha.rev + 1, acoes: [...linha.acoes, [linha.passos, 'sofrerSaque', { nome: 'x', leva: 0.1 }]] }
+  assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [], passos: 10 }, saqueada, T + 60e3).corpo.erro, 'saque')
+  assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [], passos: 10 }, { ...linha, rev: linha.rev + 1 }, T + 60e3).corpo.erro, 'rev')
 })

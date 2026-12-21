@@ -2,6 +2,7 @@
 import jogo from '../dados/jogo.json' with { type: 'json' }
 import { HABILIDADES } from './habilidades.js'
 import * as A from './abrigo.js'
+import * as S from './saque.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
   AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
@@ -103,7 +104,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 8, local: 'luta', recuar: 'metade', voltam: [], sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 9, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -414,6 +415,7 @@ function horda(e) {
 }
 function abrigoSegundo(e) {
   const a = e.abrigo
+  if (S.saqueAberto(a)) saqueSegundo(e)
   if (A.hordasAtivas(a) && --a.horda <= 0) { a.horda = A.HORDA; horda(e) }
   const obra = a.obras[0]
   if (obra && --obra.resta <= 0) {
@@ -430,6 +432,105 @@ function abrigoSegundo(e) {
   }
   if (fome !== A.comFome(a)) atualizar(e)
 }
+// ---------- Saques ----------
+
+export const poderDaEquipe = (e) => membros(e).reduce((s, h) => s + poder(e, h), 0)
+export const saqueAberto = (e) => abrigoAberto(e) && S.saqueAberto(e.abrigo)
+// Força de ataque contra um alvo com este poder de equipe (sem a sorte de cada saque).
+export const ataqueSaque = (e, poderAlvo = poderDaEquipe(e)) => S.forcaBase(A.nivel(e.abrigo, A.CENTRAL)) * S.fatorEquipe(membros(e).length) *
+  (1 + 0.05 * A.nivel(e.abrigo, 'Campo de Treino')) * S.fatorPoder(poderDaEquipe(e), poderAlvo)
+// O que outro jogador enfrenta ao saquear este abrigo.
+export const defesaSaque = (e) => defesaTotal(e) + S.defesaMinima(A.nivel(e.abrigo, A.CENTRAL))
+// Quanto do estoque um saque bem-sucedido alcança: o que o Depósito não protege.
+export const estoqueExposto = (e) => {
+  const p = 1 - A.protegido(e.abrigo)
+  return Object.fromEntries(S.RECURSOS_SAQUE.map((k) => [k, Math.floor((k === 'sucata' ? e.sucata : e.abrigo.rec[k]) * p)]))
+}
+function novosAlvos(e) {
+  const s = e.saque
+  s.seq++
+  const rnd = S.sorteio(e.sementes.luta ^ Math.imul(s.seq, 2654435761))
+  const ultimo = s.alvos.reduce((m, x) => Math.max(m, x.id), s.seq * 100)
+  s.alvos = S.gerarNpcs(rnd, A.nivel(e.abrigo, A.CENTRAL), ataqueSaque(e), A.estoqueMax(e.abrigo) * 1.5, premioHorda(e) * 3, ultimo + 1)
+}
+function saqueSegundo(e) {
+  const s = e.saque
+  s.tempo++
+  if (s.cargas < S.CARGAS && --s.recarga <= 0) { s.cargas++; s.recarga = S.RECARGA; e.rev++ }
+  if (--s.renova <= 0) { s.renova = S.RENOVA; novosAlvos(e); e.rev++ }
+}
+function anotar(e, item) {
+  e.saque.registro.unshift({ ...item, em: e.saque.tempo })
+  e.saque.registro.length = Math.min(e.saque.registro.length, S.REGISTRO)
+}
+// alvo: { nome, defesa, poder, estoque } com o estoque já exposto. Devolve o que ficou no registro.
+function resolverSaque(e, alvo, jogador) {
+  const s = e.saque
+  const rnd = sorteador(e, 'luta')
+  const forca = ataqueSaque(e, alvo.poder) * (0.85 + 0.3 * rnd())
+  const r = forca / Math.max(1, alvo.defesa)
+  const parte = S.leva(r)
+  const valores = {}
+  if (parte) {
+    const max = A.estoqueMax(e.abrigo)
+    for (const k of S.RECURSOS_SAQUE) {
+      const v = Math.floor((alvo.estoque[k] ?? 0) * parte)
+      if (!v) continue
+      if (k === 'sucata') { e.sucata += v; valores[k] = v } else {
+        const cabe = Math.max(0, Math.min(v, max - e.abrigo.rec[k]))
+        e.abrigo.rec[k] += cabe
+        if (cabe) valores[k] = cabe
+      }
+    }
+  } else {
+    // a equipe volta ferida
+    for (const h of membros(e)) { h.ferido = FERIDO; if (!e.voltam.includes(h.id)) e.voltam.push(h.id) }
+    e.equipe = []
+    if (e.local === 'luta') e.local = 'curando'
+    limparTrabalho(e)
+    iniciarFase(e)
+  }
+  if (s.cargas === S.CARGAS) s.recarga = S.RECARGA
+  s.cargas--
+  anotar(e, { tipo: 'feito', nome: alvo.nome, jogador, vitoria: parte > 0, valores, leva: parte })
+  e.rev++
+  return s.registro[0]
+}
+const podeSaquear = (e) => saqueAberto(e) && e.saque.cargas >= 1 && membros(e).length >= 1
+export function saquearNpc(e, id) {
+  const alvo = e.saque.alvos.find((x) => x.id === id)
+  if (!alvo || !podeSaquear(e)) return null
+  e.saque.alvos = e.saque.alvos.filter((x) => x !== alvo)
+  return resolverSaque(e, { ...alvo, poder: poderDaEquipe(e) }, false)
+}
+// Só o servidor chama estas duas, com os dados do outro jogador.
+const numero = (n, max = 1e15) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max
+export function saquearJogador(e, d) {
+  if (!d || typeof d.nome !== 'string' || d.nome.length > 16 || !numero(d.defesa) || !numero(d.poder, 1e18) || !d.estoque || !S.RECURSOS_SAQUE.every((k) => numero(d.estoque[k])) || !podeSaquear(e)) return null
+  return resolverSaque(e, d, true)
+}
+export function sofrerSaque(e, d) {
+  if (!d || typeof d.nome !== 'string' || d.nome.length > 16 || !numero(d.leva, S.LEVA_MAX)) return null
+  const exposto = estoqueExposto(e)
+  const valores = {}
+  for (const k of S.RECURSOS_SAQUE) {
+    const v = Math.floor(exposto[k] * d.leva)
+    if (!v) continue
+    if (k === 'sucata') e.sucata -= v; else e.abrigo.rec[k] -= v
+    valores[k] = v
+  }
+  anotar(e, { tipo: 'sofrido', nome: d.nome, jogador: true, vitoria: d.leva > 0, valores, leva: d.leva })
+  atualizar(e)
+  return e.saque.registro[0]
+}
+function saqueValido(e) {
+  const s = e.saque
+  const ok = (o, max) => o && typeof o === 'object' && Object.entries(o).every(([k, v]) => S.RECURSOS_SAQUE.includes(k) && entre(v, 0, max))
+  return s && typeof s === 'object' && conta(s.cargas, S.CARGAS) && entre(s.recarga, 0, S.RECARGA) && entre(s.renova, -1, S.RENOVA) && conta(s.tempo, 1e12) && conta(s.seq, 1e9) &&
+    Array.isArray(s.alvos) && s.alvos.length <= S.NPCS && s.alvos.every((x) => conta(x.id, 1e12) && typeof x.nome === 'string' && x.nome.length < 40 && conta(x.central, A.CENTRAL_MAX + 5) && entre(x.defesa, 0, 1e18) && ok(x.estoque, 1e15) && entre(x.x, 0, 100) && entre(x.y, 0, 100)) &&
+    Array.isArray(s.registro) && s.registro.length <= S.REGISTRO && s.registro.every((r) => ['feito', 'sofrido'].includes(r.tipo) && typeof r.nome === 'string' && r.nome.length < 40 && typeof r.vitoria === 'boolean' && typeof r.jogador === 'boolean' && ok(r.valores, 1e15) && entre(r.leva, 0, S.LEVA_MAX) && conta(r.em, 1e12))
+}
+
 export function construir(e, nome) {
   const a = e.abrigo
   if (!abrigoAberto(e) || a.obras.length >= A.FILA || !A.CONSTRUCOES.has(nome) || !A.podeSubir(a, nome)) return false
@@ -749,10 +850,11 @@ function agirZumbis(e, m, dt, rnd) {
 }
 
 export function passo(e) {
-  const l = e.luta
   const dt = PASSO
+  const l = e.luta
   if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; recuperar(e); if (abrigoAberto(e)) abrigoSegundo(e) }
-  if (e.local !== 'luta') return // no abrigo ninguém luta
+  // no abrigo ninguém luta; uma luta que começou agora (a equipe saiu do abrigo) só anda no próximo passo
+  if (e.local !== 'luta' || e.luta !== l) return
   if (l.pausa > 0) {
     if ((l.pausa -= dt) <= 0) iniciarFase(e)
     return
@@ -941,7 +1043,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets].map((x) => x.id)
-  return e.v === 8 && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 9 && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -959,6 +1061,7 @@ export function restaurar(e) {
     if (e.v === 5) e = { ...e, v: 6, abrigo: A.novoAbrigo() }
     if (e.v === 6) e = { ...e, v: 7, abrigo: { horda: A.HORDA, ultima: null, ...e.abrigo } }
     if (e.v === 7) e = { local: 'luta', recuar: 'metade', voltam: [], ...e, v: 8 }
+    if (e.v === 8) e = { saque: S.novoSaque(), ...e, v: 9 }
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {
