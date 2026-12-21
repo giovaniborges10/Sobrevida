@@ -11,15 +11,15 @@ alter table public.passe enable row level security; -- sem políticas: só a cha
 
 -- Marca o dia como pego e grava a partida com o prêmio, juntos. Devolve false se o dia já estava pego;
 -- se a partida mudou desde a leitura, não grava nada (erro P0001).
-create function public.pegar_premio(dono uuid, temp integer, trilha text, bit integer, rev_antes integer, linha jsonb)
+create function public.pegar_premio(dono uuid, temp integer, trilha text, marca integer, rev_antes integer, linha jsonb)
 returns boolean
 language plpgsql volatile set search_path = '' as $$
 begin
   insert into public.passe (user_id, temporada) values (dono, temp) on conflict do nothing;
   if trilha = 'vip' then
-    update public.passe set vip = vip | bit where user_id = dono and temporada = temp and vip & bit = 0;
+    update public.passe set vip = vip | marca where user_id = dono and temporada = temp and vip & marca = 0;
   else
-    update public.passe set gratis = gratis | bit where user_id = dono and temporada = temp and gratis & bit = 0;
+    update public.passe set gratis = gratis | marca where user_id = dono and temporada = temp and gratis & marca = 0;
   end if;
   if not found then return false; end if;
   update public.saves set

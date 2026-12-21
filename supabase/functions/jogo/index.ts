@@ -83,7 +83,7 @@ async function passe(pedido: { op: string, trilha?: unknown, rev?: unknown, vers
   const r = pegarPremio(pedido, lerLinha(meu.data), agora, vip_ate !== null, pegos)
   if (r.status !== 200) return [r.status, r.corpo]
   const { data: gravou, error } = await banco.rpc('pegar_premio', {
-    dono: user_id, temp: r.temporada, trilha: pedido.trilha, bit: r.bit, rev_antes: meu.data!.rev,
+    dono: user_id, temp: r.temporada, trilha: pedido.trilha, marca: r.bit, rev_antes: meu.data!.rev,
     linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() },
   })
   if (error?.code === 'P0001') return [409, { erro: 'rev' }]
