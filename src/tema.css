@@ -40,7 +40,8 @@ header button{font:400 12px var(--t);text-transform:uppercase}
 .secao>small{font:700 10px var(--t);letter-spacing:.08em;text-transform:uppercase;color:var(--g);text-align:center;padding-bottom:3px;border-bottom:2px solid var(--g);margin-bottom:6px;text-shadow:0 1px 0 #000}
 .secao>div{display:flex;gap:4px}
 #abas button{width:88px;padding:4px 2px 6px;background:none;border:0;box-shadow:none;color:#f0dcff;font:400 10px var(--t);letter-spacing:0;text-transform:uppercase;text-shadow:0 2px 0 #000}
-#abas .icone{width:40px;height:40px;filter:drop-shadow(0 2px 0 #000)}
+#abas .icone{width:46px;height:46px;image-rendering:auto;filter:drop-shadow(0 3px 0 #0008);transition:transform .12s}
+#abas button:hover .icone{transform:translateY(-2px)}#abas button[aria-current=true] .icone{filter:drop-shadow(0 3px 0 #0008) drop-shadow(0 0 8px #ffd36a99)}
 #abas button:hover{background:#ffffff0c;color:#fff}
 #abas button[aria-current=true]{background:none;box-shadow:none;color:var(--ouro3)}
 #abas button[aria-current=true]::after{content:"";position:absolute;bottom:-4px;left:calc(50% - 4px);width:8px;height:8px;transform:rotate(45deg);background:var(--ouro3);border:1px solid #000}
@@ -96,7 +97,7 @@ dialog::backdrop{background:#14041fcc}
 .cena,.esquadrao,#painel,#escolha,dialog{border-width:2px}
 #abas{background:linear-gradient(#2e0e48,#1c0830);border-top:2px solid var(--ouro);gap:0;flex-wrap:nowrap;justify-content:space-around;padding:2px}
 .secao>small{display:none}.secao>div{gap:0}
-#abas button{width:auto;flex:1;font-size:7px;letter-spacing:0;padding:3px 2px 6px}#abas .icone{width:30px;height:30px}
+#abas button{width:auto;flex:1;font-size:7px;letter-spacing:0;padding:3px 2px 6px}#abas .icone{width:32px;height:32px}
 #abas button[aria-current=true]::after{bottom:auto;top:-5px}
 .marca{font-size:20px}header button{font-size:9px;padding:6px 8px}
 .fase strong{font-size:18px}.dados b{font-size:12px;padding-right:0}.dados .tag{display:none}.recurso b{font-size:20px}
@@ -104,3 +105,4 @@ dialog::backdrop{background:#14041fcc}
 }
 .fase strong,.recurso b,.qual b,dd,.melhorias b,.melhorias button,.achado .nota,.secao>small,#abas button,header button,.recursos{letter-spacing:-.1em}
 .slots .retrato{width:48px;height:48px}
+#abas button span{text-shadow:0 2px 0 #14041f,0 -1px 0 #14041f,1px 0 0 #14041f,-1px 0 0 #14041f,0 0 6px #14041f}

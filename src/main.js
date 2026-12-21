@@ -10,6 +10,7 @@ import { desenhar, CENA, areasDoAbrigo, focarAbrigo } from './cena.js'
 import { retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
 import { retrato as pintarRetrato } from './arte.js'
 import { vestirFundo } from './fundo.js'
+import { iconeDeMenu } from './icones.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
@@ -488,6 +489,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTim
 function pintar(onde) {
   for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }, ROSTO), 0, 0)
   for (const t of onde.querySelectorAll('[data-pet]')) t.getContext('2d').drawImage(retratoPet(t.dataset.pet), 0, 0)
+  for (const t of onde.querySelectorAll('[data-menu]')) t.getContext('2d').drawImage(iconeDeMenu(t.dataset.menu), 0, 0)
   for (const t of onde.querySelectorAll('[data-icone]')) t.getContext('2d').drawImage(icone(t.dataset.icone), 0, 0)
   for (const t of onde.querySelectorAll('[data-mapa]')) desenharMapa(t, alvosDoMapa())
   for (const t of onde.querySelectorAll('[data-zona]')) t.getContext('2d').drawImage(cenario(Number(t.dataset.zona)), 90, 44, 200, 80, 0, 0, 200, 80)
@@ -507,7 +509,7 @@ function painel(ja) {
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
-    const aBotao = (k) => { const [n, conta] = ABAS[k]; return botao('aba', desenho(k) + `<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`) }
+    const aBotao = (k) => { const [n, conta] = ABAS[k]; return botao('aba', `<canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`) }
     $('abas').innerHTML = SECOES.map(([titulo, cor, ks]) => `<div class="secao" style="--g:${cor}"><small>${titulo}</small><div>${ks.map(aBotao).join('')}</div></div>`).join('')
     $('painel').innerHTML = ABAS[aba][2]()
     $('time').innerHTML = faixaDaEquipe()
