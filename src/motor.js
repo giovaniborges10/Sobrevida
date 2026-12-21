@@ -11,6 +11,7 @@ import {
 export const PASSO = 0.05
 export const LIMITE_FORA = 8 * 3600
 export const EQUIPE_MAX = 5
+export const BAU_X = 14 // onde o baú fica, atrás da equipe (posição do motor)
 export const GRUPO_MAX = 40
 export const MOCHILA_MAX = 60
 const NASCE_X = 740
@@ -675,12 +676,20 @@ export function soltarPet(e, id) {
   e.rev++
   return ganho
 }
-function acharNovoPet(e, rnd) {
-  const pet = criarPet(e.prox++, rnd)
+function guardarPet(e, pet) {
   if (e.pets.length >= canilMax(e)) e.sucata += valorPet(pet, e.recorde) // canil cheio: vira sucata
   else e.pets.push(pet)
   e.rev++
-  aviso(e, 'pet', FRENTE_X, { nome: pet.nome, raridade: pet.raridade })
+}
+
+// Abre o baú do setor: tudo o que caiu vai para a mochila e o canil.
+function abrirBau(e) {
+  const { itens, pets } = e.luta.bau
+  if (!itens.length && !pets.length) return
+  for (const pet of pets) { pet.id = e.prox++; guardarPet(e, pet) }
+  for (const it of itens) { it.id = e.prox++; guardarItem(e, it) }
+  aviso(e, 'bau', BAU_X, { achados: [...pets, ...itens].map((x) => ({ nome: x.nome, raridade: x.raridade, pet: pets.includes(x) })) })
+  e.luta.bau = { itens: [], pets: [] }
 }
 
 export function melhorar(e, m) {
@@ -736,7 +745,7 @@ function iniciarFase(e) {
   if (pet.escudo) for (const p of herois) p.escudo = (p.a.VID * pet.escudo) / 100
   e.luta = {
     // vidas e soro: uma vez por fase, só valem com o pet certo na equipe
-    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, tempo: 0,
+    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, tempo: 0, bau: { itens: [], pets: [] },
     provocador: null, bAtq: 0, bDef: 0, imune: 0, torreta: 0, tiro: 0, dono: null,
   }
   posicionar(e.luta)
@@ -843,12 +852,9 @@ function abater(e, m, z) {
   e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
-  if (base.chefe && e.fase > OFICINA - 1 && (e.fase === e.recorde || rnd() < CHANCE_PET)) acharNovoPet(e, rnd) // todo Blindado inédito traz um pet
-  if (base.chefe || rnd() < CHANCE_ITEM * bonus * (1 + (l.pet.item ?? 0) / 100)) {
-    const it = criarItem(e.prox++, e.fase, rnd, base.chefe)
-    guardarItem(e, it)
-    aviso(e, 'item', z.x, { raridade: it.raridade, nome: it.nome })
-  }
+  // o que cai vai para o baú do setor, que só abre no fim (o número de cada achado sai na hora de abrir)
+  if (base.chefe && e.fase > OFICINA - 1 && (e.fase === e.recorde || rnd() < CHANCE_PET)) { l.bau.pets.push(criarPet(0, rnd)); aviso(e, 'achado', z.x) } // todo Blindado inédito traz um pet
+  if (base.chefe || rnd() < CHANCE_ITEM * bonus * (1 + (l.pet.item ?? 0) / 100)) { l.bau.itens.push(criarItem(0, e.fase, rnd, base.chefe)); aviso(e, 'achado', z.x) }
   ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100))
 }
 
@@ -1002,7 +1008,7 @@ function sair(e) {
 }
 export function voltarAoAbrigo(e) {
   if (e.local === 'abrigo') return false
-  if (e.local === 'luta') ferirCaidos(e)
+  if (e.local === 'luta') { ferirCaidos(e); abrirBau(e) } // quem volta por conta própria leva o baú
   e.local = 'abrigo'
   iniciarFase(e)
   e.rev++
@@ -1043,6 +1049,7 @@ function perdeu(e) {
 
 function venceu(e) {
   e.luta.pausa = 1
+  abrirBau(e)
   ferirCaidos(e)
   const inedita = e.fase === e.recorde
   if (!inedita) e.busca++

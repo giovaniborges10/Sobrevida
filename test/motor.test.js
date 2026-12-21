@@ -547,3 +547,35 @@ test('montar a melhor equipe põe os mais fortes, passa os itens e devolve o que
   assert.ok(comTaco)
   assert.equal(M.montarMelhorEquipe(e), null, 'na segunda vez nada muda')
 })
+
+test('o que cai vai para o baú do setor: abre ao vencer, se perde se a equipe cai, vai junto ao voltar ao abrigo', () => {
+  const e = M.novoJogo('Chico Tatuado', sementes(4))
+  const itens = () => e.mochila.length
+  // vence setores até achar algo
+  let achou = 0
+  for (let i = 0; i < 3e4 && !achou; i++) {
+    const l = e.luta
+    const antes = itens()
+    const tinha = l.bau.itens.length
+    M.passo(e)
+    if (itens() > antes) { achou = itens() - antes; assert.ok(achou >= tinha, 'o último abate da horda também entra'); assert.equal(l.bau.itens.length, 0) }
+  }
+  assert.ok(achou > 0, 'o baú abriu ao vencer')
+  // equipe cai: o baú fica para trás
+  for (let i = 0; i < 100 && e.luta.pausa > 0; i++) M.passo(e)
+  const l = e.luta
+  l.bau.itens.push(I.criarItem(0, e.fase, gerador(3)))
+  const antes = itens()
+  for (const p of l.herois) p.vida = -1
+  for (let i = 0; i < 5 && !l.perdeu; i++) M.passo(e)
+  assert.ok(l.perdeu)
+  assert.equal(itens(), antes)
+  // voltar ao abrigo leva o baú
+  for (let i = 0; i < 4e4 && (e.local !== 'luta' || e.luta.pausa > 0); i++) M.passo(e)
+  e.luta.bau.itens.push(I.criarItem(0, e.fase, gerador(5)))
+  const agora = itens(), noBau = e.luta.bau.itens.length
+  const prox = e.prox
+  M.voltarAoAbrigo(e)
+  assert.equal(itens(), agora + noBau)
+  assert.equal(e.mochila.at(-1).id, prox + noBau - 1)
+})

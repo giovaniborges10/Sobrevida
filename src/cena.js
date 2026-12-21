@@ -1,5 +1,6 @@
 // Batalha: cenário, personagens e luz em 400x160 pixels, ampliados 3x. Textos e barras entram por cima, nítidos.
 import { RARIDADES } from './itens.js'
+import { BAU_X } from './motor.js'
 import { tela, pincel } from './pixel.js'
 import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
 import { quintal, LARG, ALT, CHAO } from './cenario.js'
@@ -49,10 +50,18 @@ function lerEventos(e, fmt) {
     if (v.tipo === 'cura') escrever(x, CHAO - 58, '+' + fmt(v.valor), '#9cc46a', 24, 0.9)
     if (v.tipo === 'nivel') escrever(x, CHAO - 66, 'Nível ' + v.nivel, '#f0bf4c', 24, 1.4)
     if (v.tipo === 'habilidade') escrever(x, CHAO - 74 - (v.id % 3) * 9, v.nome, '#9fc7c2', 22, 1.1)
-    if (v.tipo === 'item') escrever(Math.min(x, 320), CHAO - 88, v.nome, RARIDADES.get(v.raridade).color, 26, 2)
+    if (v.tipo === 'achado') { // algo caiu: uma faísca voa até o baú
+      escrever(x, CHAO - 60, '+1', '#ffd34a', 22, 0.9)
+      for (let i = 0; i < 4; i++) pedacos.push({ x, y: CHAO - 26, vx: (X(BAU_X) - x) / 0.7 + (Math.random() - 0.5) * 20, vy: -70 - Math.random() * 30, cor: i % 2 ? '#ffd34a' : '#fff4c0', vida: 0.7, cai: true })
+    }
+    if (v.tipo === 'bau') {
+      bauAberto = 2.6
+      const lista = v.achados.slice(0, 5)
+      lista.forEach((a, i) => escrever(LARG / 2, 54 + i * 11, (a.pet ? 'Pet: ' : '') + a.nome, RARIDADES.get(a.raridade).color, 26, 2.6))
+      escrever(LARG / 2, 40, v.achados.length > 5 ? `Baú do setor: ${v.achados.length} achados` : 'Baú do setor', '#ffe08a', 32, 2.6)
+    }
     if (v.tipo === 'horda') escrever(LARG / 2, 128, v.vitoria ? `Horda repelida no abrigo! +${fmt(v.sucata)} de sucata` : 'Uma horda invadiu o abrigo!', v.vitoria ? '#9cc46a' : '#e8705a', 28, 3)
     if (v.tipo === 'obra') escrever(LARG / 2, 104, `Obra pronta: ${v.nome}, nível ${v.nivel}`, '#9cc46a', 26, 2.6)
-    if (v.tipo === 'pet') escrever(LARG / 2, 80, `Pet encontrado: ${v.nome}`, RARIDADES.get(v.raridade).color, 32, 3)
     if (v.tipo === 'resgate') escrever(LARG / 2, 58, 'Sobrevivente encontrado!', '#f0bf4c', 38, 2.4)
     if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: x })
     if (v.tipo === 'torreta') { const t = X(l.frente) + 30; pedacos.push({ x: t, y: CHAO - 18, vx: 340, vy: 0, cor: '#ffe2a0', vida: Math.max(0.02, (x - t) / 340), l: 4 }) }
@@ -116,6 +125,33 @@ function brilho(x, y, raio, cor, forca) {
   l2.globalAlpha = forca; l2.fillStyle = g; l2.fillRect(x - raio, y - raio, raio * 2, raio * 2); l2.globalAlpha = 1
 }
 const TAMBOR = 12
+
+// Baú do setor: junta o que cai e abre quando a horda acaba.
+let bauAberto = 0
+function bau(x, aberto, t) {
+  sombra(x, 9)
+  const brilha = aberto > 0
+  if (brilha) { // luz saindo do baú
+    const g = b.createRadialGradient(x, CHAO - 10, 1, x, CHAO - 10, 26)
+    g.addColorStop(0, '#fff4c0cc'); g.addColorStop(1, '#ffd34a00')
+    b.fillStyle = g; b.fillRect(x - 28, CHAO - 38, 56, 40)
+    b.globalAlpha = Math.min(1, aberto) * 0.5; b.fillStyle = '#fff4c0'
+    for (let i = -2; i <= 2; i++) { b.beginPath(); b.moveTo(x + i * 2.2, CHAO - 9); b.lineTo(x + i * 7 - 2, CHAO - 34 - Math.abs(i) * 2); b.lineTo(x + i * 7 + 2, CHAO - 34 - Math.abs(i) * 2); b.fill() }
+    b.globalAlpha = 1
+  }
+  const pula = brilha ? 0 : Math.max(0, Math.sin(t * 3)) * 0.6
+  b.strokeStyle = '#14041f'; b.lineWidth = 0.8
+  // corpo
+  b.fillStyle = '#7a4524'; b.beginPath(); b.roundRect(x - 8, CHAO - 8, 16, 8, 1); b.fill(); b.stroke()
+  b.fillStyle = '#9a5a2e'; b.fillRect(x - 7, CHAO - 7, 14, 2)
+  // tampa: fechada ou aberta para trás
+  if (brilha) { b.fillStyle = '#8a4e28'; b.beginPath(); b.roundRect(x - 8, CHAO - 15, 16, 5, 2); b.fill(); b.stroke(); b.fillStyle = '#ffe08a'; b.fillRect(x - 7, CHAO - 9.5, 14, 1.5) }
+  else { b.fillStyle = '#8a4e28'; b.beginPath(); b.roundRect(x - 8.5, CHAO - 13 - pula, 17, 6, [3, 3, 0.5, 0.5]); b.fill(); b.stroke() }
+  // ferragens de ouro
+  b.fillStyle = '#e8a83a'
+  b.fillRect(x - 8, CHAO - 8, 1.6, 8); b.fillRect(x + 6.4, CHAO - 8, 1.6, 8)
+  if (!brilha) { b.fillRect(x - 1.5, CHAO - 9 - pula, 3, 3.4); b.fillStyle = '#5a2a08'; b.fillRect(x - 0.4, CHAO - 8 - pula, 0.8, 1.4) }
+}
 
 // ---------- Abrigo ----------
 // O que dá para tocar na cena do abrigo, em pixels do cenário. main.js marca o foco ao passar o mouse.
@@ -197,6 +233,8 @@ export function desenhar(c, e, t, dt, fmt) {
   b.drawImage(paisagem(zona), 0, 0, LARG, ALT)
   for (const m of manchas) { b.globalAlpha = 0.6; bola('#5a1b17', m.x, m.y + 1, m.l / 2, 1.6); bola('#421310', m.x + 2, m.y + 1.6, m.l / 3, 1); b.globalAlpha = 1 }
   tambor(TAMBOR, tf)
+  const achados = l.bau.itens.length + l.bau.pets.length
+  if ((bauAberto = Math.max(0, bauAberto - dt)) > 0 || achados) bau(X(BAU_X), bauAberto, tf)
   const barras = []
   for (let i = l.zumbis.length - 1; i >= 0; i--) {
     const z = l.zumbis[i]
@@ -248,6 +286,10 @@ export function desenhar(c, e, t, dt, fmt) {
 
   c.imageSmoothingEnabled = false
   c.drawImage(baixo, 0, 0, CENA.largura, CENA.altura)
+  if (achados && !bauAberto) { // quantos achados já estão no baú
+    c.textAlign = 'center'; c.font = `26px ${FONTE}`; c.lineJoin = 'round'; c.lineWidth = 6; c.strokeStyle = '#14041f'
+    c.strokeText(achados, X(BAU_X) * K, (CHAO - 17) * K); c.fillStyle = '#ffe08a'; c.fillText(achados, X(BAU_X) * K, (CHAO - 17) * K)
+  }
   for (const [x, y, w, v, cor] of barras) {
     const a = (x - w / 2) * K
     c.fillStyle = '#1d1714'; c.beginPath(); c.roundRect(a - 3, y * K - 3, w * K * 0.8 + 6, 11, 5); c.fill()
