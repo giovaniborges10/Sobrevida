@@ -28,9 +28,10 @@ test('atributos seguem a fórmula da Wiki', () => {
   const h = e.grupo[0]
   h.notas = [50, 50, 50, 50, 50, 50]
   const { VID, ATQ, DEF, VEL, CRT, RES } = M.atributos(e, h)
-  assert.deepEqual([VID, ATQ, DEF, VEL, CRT, RES].map(Math.round), [650, 90, 20, 105, 12, 20])
+  // vida e ataque valem um décimo da Wiki
+  assert.deepEqual([VID * M.ESCALA, ATQ * M.ESCALA, DEF, VEL, CRT, RES].map(Math.round), [650, 90, 20, 105, 12, 20])
   h.raridade = 'lendario'
-  assert.equal(Math.round(M.atributos(e, h).ATQ), 180)
+  assert.equal(Math.round(M.atributos(e, h).ATQ * M.ESCALA), 180)
 })
 
 test('todas as habilidades rodam em combate sem quebrar os números', () => {

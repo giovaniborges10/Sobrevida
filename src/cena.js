@@ -46,11 +46,11 @@ function lerEventos(e, fmt) {
   for (const v of e.eventos.splice(0)) {
     const x = X(v.x)
     if (v.tipo === 'dano') {
-      if (v.critico || textos.length < 14) escrever(x - 8 + Math.random() * 16, CHAO - 52, fmt(v.valor) + (v.critico ? '!' : ''), v.critico ? '#f0bf4c' : '#efe8d2', v.critico ? 34 : 22, 0.7)
+      if (v.critico || textos.length < 14) escrever(x - 8 + Math.random() * 16, CHAO - 52, fmt(Math.max(1, v.valor)) + (v.critico ? '!' : ''), v.critico ? '#f0bf4c' : '#efe8d2', v.critico ? 34 : 22, 0.7)
       if (pedacos.length < 60) for (let i = 0; i < 3; i++) pedacos.push({ x: x - 3, y: CHAO - 24, vx: 10 + Math.random() * 50, vy: -20 - Math.random() * 50, cor: '#7d241e', vida: 0.5, cai: true })
     }
-    if (v.tipo === 'ferido') { const p = l.herois.find((q) => q.x === v.x); if (p) feridos.set(p.h.id, 0.12); if (textos.length < 18) escrever(x, CHAO - 54, '-' + fmt(v.valor), '#e8705a', 20, 0.6) }
-    if (v.tipo === 'cura') escrever(x, CHAO - 58, '+' + fmt(v.valor), '#9cc46a', 24, 0.9)
+    if (v.tipo === 'ferido') { const p = l.herois.find((q) => q.x === v.x); if (p) feridos.set(p.h.id, 0.12); if (textos.length < 18) escrever(x, CHAO - 54, '-' + fmt(Math.max(1, v.valor)), '#e8705a', 20, 0.6) }
+    if (v.tipo === 'cura') escrever(x, CHAO - 58, '+' + fmt(Math.max(1, v.valor)), '#9cc46a', 24, 0.9)
     if (v.tipo === 'nivel') escrever(x, CHAO - 66, 'Nível ' + v.nivel, '#f0bf4c', 24, 1.4)
     if (v.tipo === 'habilidade') escrever(x, CHAO - 74 - (v.id % 3) * 9, v.nome, '#9fc7c2', 22, 1.1)
     if (v.tipo === 'achado') { // um zumbi soltou um baú: faíscas na cor da raridade voam até a pilha
