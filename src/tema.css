@@ -181,3 +181,5 @@ header{flex-wrap:wrap;row-gap:4px;padding:8px 10px 6px}
 .dados small.pdr i{font-style:normal;color:#e8d4f4}.dados small.pdr i b{all:unset;color:var(--ouro3);font-weight:900}
 .dados small.pdr span{color:#e8d4f4;font-weight:700}.dados small.pdr span::before{content:none}
 .poderh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:10px 0 0}.poderh b{font:400 22px var(--t,inherit);color:var(--ouro3);letter-spacing:.02em}.poderh span{font-size:13px}
+/* VIP na janela da conta */
+.vipconta{color:var(--mut,#b9a8d6)}.vipconta.ativo{color:#ffe2a0}.vipconta .selovip{margin:0 6px 0 0;display:inline-block}
