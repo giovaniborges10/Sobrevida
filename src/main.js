@@ -741,10 +741,11 @@ function quadro(t) {
 const nomeDaAba = (apelido) => { document.title = apelido ? `Sobrevida - ${apelido}` : 'Sobrevida' }
 
 // Selo VIP no cabeçalho, com a data de fim.
+// Situação do VIP, mostrada na janela da conta.
 function mostrarVip(ate) {
-  const selo = $('selovip')
-  selo.hidden = !ate
-  if (ate) selo.title = `VIP até ${new Date(ate).toLocaleDateString('pt-BR')}`
+  const p = $('vipconta')
+  p.classList.toggle('ativo', !!ate)
+  p.innerHTML = ate ? `<span class="selovip">VIP</span> até ${new Date(ate).toLocaleDateString('pt-BR')}: abrir todos os baús de uma vez, trilha VIP do passe e 80% do que a equipe ganha com o jogo fechado.` : 'Sem VIP.'
 }
 
 function abrirLocal() {
