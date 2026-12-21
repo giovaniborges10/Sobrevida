@@ -3,11 +3,10 @@
 :root{--fundo:#2a0a40;--painel:#2e0e48;--fundo2:#3c1660;--linha:#5e2486;--osso:#f4ecd8;--mut:#d0b0e4;--mostarda:#ffc94a;--ferrugem:#e0702c;--sangue:#ff6a5a;--musgo:#7ee06a;--agua:#7fd8f0;
 --ouro:#e8a83a;--ouro2:#8a5a1a;--ouro3:#ffe08a;
 --t:"Silkscreen","Tiny5",sans-serif;--n:"Tiny5","Segoe UI",sans-serif;--pix:none}
-body{font:400 17px/1.4 var(--n);font-synthesis:none;
-  background:
-    radial-gradient(1px 1px at 12% 18%,#fff8 50%,#0000),radial-gradient(1px 1px at 72% 9%,#fff6 50%,#0000),radial-gradient(2px 2px at 33% 62%,#fff4 50%,#0000),
-    radial-gradient(1px 1px at 88% 44%,#fff7 50%,#0000),radial-gradient(2px 2px at 54% 31%,#fff3 50%,#0000),radial-gradient(1px 1px at 6% 80%,#fff6 50%,#0000),
-    linear-gradient(#980ed1,#6a0a96 45%,#3e0660) fixed;background-size:420px 420px,380px 380px,520px 520px,460px 460px,600px 600px,340px 340px,auto}
+body{font:400 17px/1.4 var(--n);font-synthesis:none;background:#2a0646}
+/* paisagem em pixel art atrás de tudo (pintada em fundo.js), um pouco escurecida para os painéis se destacarem */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;image-rendering:pixelated;
+  background:linear-gradient(#14041f40,#14041f20 40%,#14041f70),var(--cenario,linear-gradient(#980ed1,#6a0a96 45%,#3e0660)) center bottom/cover no-repeat}
 h1,h2,h3{font-family:var(--t);font-weight:700;letter-spacing:-.12em}
 canvas{image-rendering:pixelated}
 canvas.retrato{image-rendering:auto}

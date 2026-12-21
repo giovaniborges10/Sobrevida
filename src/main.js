@@ -9,6 +9,7 @@ import { HABILIDADES } from './habilidades.js'
 import { desenhar, CENA, areasDoAbrigo, focarAbrigo } from './cena.js'
 import { retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
 import { retrato as pintarRetrato } from './arte.js'
+import { vestirFundo } from './fundo.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
@@ -34,6 +35,7 @@ let velocidade = 1
 let ultimo = Date.now()
 let sobra = 0
 vestirPagina()
+vestirFundo()
 Object.assign($('tela'), { width: CENA.largura, height: CENA.altura })
 const c = $('tela').getContext('2d')
 
