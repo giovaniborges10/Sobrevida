@@ -911,7 +911,25 @@ formulario('novasenha', async (f) => {
   $('conta').close()
   recado('Senha trocada')
 })
-$('abrirconta').onclick = () => abrirConta()
+$('abrirconta').onclick = () => { abrirConta(); conferirVip() }
+
+// O VIP muda sem recarregar: de tempos em tempos, ao voltar para a aba e ao abrir a conta, o jogo confere o VIP.
+// Se mudou, salva e reabre a partida em silêncio; ao reabrir, o servidor marca o VIP nela.
+let vipConferido = 0
+async function conferirVip(forcar = false) {
+  if (!conta?.enviar || !e || (!forcar && Date.now() - vipConferido < 60e3)) return
+  vipConferido = Date.now()
+  const s = await pedir({ op: 'perfil' })
+  if (s.status !== 200 || !conta?.enviar || !e) return
+  perfil.apelido = s.apelido
+  mostrarVip(s.vip_ate)
+  if (!!s.vip_ate === (e.vip === 1)) return
+  if ((await conta.enviar()) !== 'ok') return
+  await abrirNuvem(false, true)
+  recado(s.vip_ate ? 'VIP ativado.' : 'Seu VIP terminou.')
+}
+setInterval(() => conferirVip(true), 5 * 60e3)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) conferirVip() })
 
 // ---------- Ranking ----------
 
