@@ -3,6 +3,8 @@ import * as P from './partida.js'
 import * as I from './itens.js'
 import * as Pt from './pets.js'
 import * as A from './abrigo.js'
+import * as S from './saque.js'
+import { desenharMapa, alvoNoPonto, lugarDoJogador, MAPA } from './mapaSaque.js'
 import { HABILIDADES } from './habilidades.js'
 import { desenhar, CENA, areasDoAbrigo, focarAbrigo } from './cena.js'
 import { retrato as pintarRetrato, retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
@@ -81,6 +83,85 @@ function efeitoObra(nome, n) {
   }[nome] ?? prod
 }
 const fotoPet = (nome) => `<canvas class="retrato" width="${RETRATO}" height="${RETRATO}" data-pet="${nome}" aria-hidden="true"></canvas>`
+// ---------- Saques ----------
+let opcaoSaque = 'mapa'
+let alvoSel = null // chave do alvo escolhido no mapa
+let jogadores = { lista: [], em: 0, escudo: null, apelido: null, erro: '' }
+const NOME_SAQUE = { sucata: 'sucata', ...Object.fromEntries(Object.entries(A.RECURSOS).map(([k, v]) => [k, v.toLowerCase()])) }
+const valores = (v) => Object.entries(v).filter(([, n]) => n > 0).map(([k, n]) => `<span>${desenho(k)}${fmt(n)}</span>`).join('') || '<span class="mut">nada</span>'
+function alvosDoMapa() {
+  const meu = M.poderDaEquipe(e)
+  const npcs = e.saque.alvos.map((n) => ({ ...n, tipo: 'npc', chave: `n${n.id}`, poder: meu }))
+  const outros = jogadores.lista.map((j, i) => ({ ...j, ...lugarDoJogador(j.apelido, i), nome: j.apelido, tipo: 'jogador', chave: `j${j.apelido}` }))
+  return [...npcs, ...outros].map((x) => ({ ...x, sel: x.chave === alvoSel }))
+}
+const CHANCES = [[0.9, 'Fácil', 'mais'], [0.5, 'Equilibrado', ''], [0.1, 'Difícil', 'menos'], [-1, 'Quase impossível', 'menos']]
+function cartaoAlvo(x) {
+  const ataque = M.ataqueSaque(e, x.poder)
+  const [, rotulo, cls] = CHANCES.find(([min]) => S.chance(ataque, x.defesa) > min)
+  const pode = e.saque.cargas >= 1 && M.membros(e).length >= 1
+  const rende = x.tipo === 'npc' ? `<p class="mut">Pode render até</p><p class="custo">${valores(Object.fromEntries(Object.entries(x.estoque).map(([k, v]) => [k, Math.floor(v * S.LEVA_MAX)])))}</p>` : `<p class="mut">Leva até ${S.LEVA_MAX * 100}% do estoque que o Depósito dele não protege.</p>`
+  return `<article class="cartao alvo ${x.sel ? 'sel' : ''}" id="alvo-${x.chave}" style="--c:${x.tipo === 'npc' ? '#c4541f' : '#437a9c'}">${desenho(x.tipo === 'npc' ? 'saquear' : 'grupo')}<div>
+    <h3>${esc(x.nome)} <small class="mut">${x.tipo === 'npc' ? 'acampamento' : 'jogador'}, Central ${x.central}</small></h3>
+    <p>Defesa <b>${fmt(x.defesa)}</b> contra seu ataque <b>${fmt(ataque)}</b>: <span class="${cls}">${rotulo}</span></p>${rende}
+    <div class="acoes">${botao('saquear', `Saquear <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: x.tipo, id: x.tipo === 'npc' ? x.id : x.nome }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
+}
+function abaSaque() {
+  if (!M.saqueAberto(e)) return `<h2>Saquear</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode saquear acampamentos e abrigos de outros jogadores. Eles também podem saquear o seu.</p>`
+  const s = e.saque
+  const opcoes = `<div class="filtros">${[['mapa', 'Mapa'], ['defesa', 'Sua defesa'], ['registro', 'Registro']].map(([k, n]) => botao('opcaoSaque', n, { v: k }, `aria-pressed="${opcaoSaque === k}"`)).join('')}</div>`
+  const cabeca = `<div class="linha"><div><h2>Saquear</h2><p class="mut">${s.cargas} de ${S.CARGAS} saques guardados${s.cargas < S.CARGAS ? `, mais um em <span data-recarga>${tempo(s.recarga)}</span>` : ''}. Se a equipe perder, volta ferida.</p></div></div>${opcoes}`
+  if (opcaoSaque === 'defesa') {
+    const esc_ = jogadores.escudo && jogadores.escudo > Date.now() ? `<p class="mais">Seu abrigo está protegido de saques por mais ${tempo((jogadores.escudo - Date.now()) / 1000)}.</p>` : ''
+    return `${cabeca}<section class="defesa"><h3>Seu abrigo contra saques</h3><p>Defesa <b>${fmt(M.defesaSaque(e))}</b>: Muros, Torre de Vigia, Armadilhas e quem trabalha neles, mais o básico da Central.</p>
+      <p class="mut">O Depósito protege ${fmt(A.protegido(e.abrigo) * 100)}% do estoque e da sucata. Um saque leva até ${S.LEVA_MAX * 100}% do resto. Depois de saqueado, o abrigo fica ${S.ESCUDO / 3600} horas protegido.</p>${esc_}
+      <p class="mut">Hoje um saque levaria até:</p><p class="custo">${valores(Object.fromEntries(Object.entries(M.estoqueExposto(e)).map(([k, v]) => [k, Math.floor(v * S.LEVA_MAX)])))}</p></section>`
+  }
+  if (opcaoSaque === 'registro') {
+    const linhas = s.registro.map((r) => {
+      const frase = r.tipo === 'feito' ? (r.vitoria ? `Você saqueou ${esc(r.nome)}` : `${esc(r.nome)} repeliu sua equipe`) : r.vitoria ? `${esc(r.nome)} saqueou seu abrigo` : `Você repeliu ${esc(r.nome)}`
+      const bom = (r.tipo === 'feito') === r.vitoria
+      return `<li class="${bom ? 'bom' : 'ruim'}"><b>${frase}</b><span class="mut">há ${tempo(s.tempo - r.em + 1)}</span>${Object.keys(r.valores).length ? `<span class="custo">${r.tipo === 'feito' ? '+' : '−'} ${valores(r.valores)}</span>` : ''}</li>`
+    }).join('')
+    return `${cabeca}${linhas ? `<ul class="registro">${linhas}</ul>` : '<p class="mut">Nenhum saque ainda.</p>'}`
+  }
+  const alvos = alvosDoMapa()
+  const aviso = !conta ? 'Entre numa conta para ver abrigos de outros jogadores no mapa.' : jogadores.erro || (!jogadores.apelido ? 'Escolha um apelido no Ranking para saquear outros jogadores: é o nome que eles vão ver.' : !jogadores.lista.length ? 'Nenhum abrigo de jogador com a Central parecida está sem proteção agora.' : '')
+  const ordem = [...alvos].sort((a, b) => b.sel - a.sel)
+  return `${cabeca}<div class="mapasaque"><canvas id="mapasaque" width="${MAPA.largura}" height="${MAPA.altura}" data-mapa role="img" aria-label="Mapa com seu abrigo no centro e os alvos em volta"></canvas>
+    <p class="mut legenda"><span class="m npc"></span>Acampamento <span class="m jog"></span>Jogador. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
+    ${aviso ? `<p class="mut">${aviso}</p>` : ''}<div class="lista">${ordem.map(cartaoAlvo).join('')}</div>`
+}
+async function buscarJogadores(forcar = false) {
+  if (!conta || !e || !M.saqueAberto(e) || (!forcar && Date.now() - jogadores.em < 60000)) return
+  jogadores.em = Date.now()
+  const r = await pedir({ op: 'alvos' })
+  if (r.status === 200) jogadores = { lista: r.alvos ?? [], em: Date.now(), escudo: r.escudo_ate ? Date.parse(r.escudo_ate) : null, apelido: r.apelido, erro: '' }
+  else jogadores = { ...jogadores, erro: 'Não deu para carregar os abrigos dos outros jogadores agora.' }
+  desenhado = ''
+}
+function contarSaque(r) {
+  if (!r) return
+  avisar(r.vitoria ? `Saque em ${r.nome}` : `${r.nome} repeliu o saque`, r.vitoria ? `A equipe voltou com: ${Object.entries(r.valores).map(([k, v]) => `${fmt(v)} de ${NOME_SAQUE[k]}`).join(', ') || 'nada, o Depósito estava cheio'}.` : 'A equipe voltou ferida para o abrigo e se recupera em alguns minutos.', 'Continuar')
+}
+async function saquearJogador(apelido) {
+  texto('situacao', 'Saqueando…')
+  if ((await conta.enviar()) !== 'ok') return recado('Sem conexão com o servidor. Tente de novo.')
+  const r = await pedir({ op: 'saquear', alvo: apelido, rev: conta.enviar.rev() })
+  if (r.status === 200) { await abrirNuvem(false, true); contarSaque(r.resultado); jogadores.em = 0; return buscarJogadores() }
+  const motivo = { escudo: 'Esse abrigo acabou de ficar protegido.', alvo: 'Esse abrigo não está mais ao seu alcance.', apelido: 'Escolha um apelido no Ranking primeiro.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não aceitou o saque. Tente de novo.'
+  recado(motivo)
+  jogadores.em = 0
+  buscarJogadores(true)
+}
+// Avisa de saques sofridos desde a última vez que a pessoa viu.
+function avisarSaques() {
+  const novos = e.saque.registro.filter((r) => r.tipo === 'sofrido' && r.em > Number(localStorage.getItem('sobrevida-saque-visto') ?? -1))
+  if (!novos.length) return
+  localStorage.setItem('sobrevida-saque-visto', String(e.saque.registro[0].em))
+  const perdeu = novos.filter((r) => r.vitoria)
+  avisar(perdeu.length ? 'Seu abrigo foi saqueado' : 'Você repeliu um saque', novos.map((r) => r.vitoria ? `${r.nome} levou ${Object.entries(r.valores).map(([k, v]) => `${fmt(v)} de ${NOME_SAQUE[k]}`).join(', ') || 'nada'}.` : `${r.nome} tentou e foi repelido.`).join(' ') + (perdeu.length ? ` Seu abrigo fica protegido por ${S.ESCUDO / 3600} horas. Muros, Torre e Armadilhas seguram os próximos.` : ''), 'Entendi')
+}
 const petsTodos = () => [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
 const donoDe = (pet) => e.grupo.find((h) => h.pet === pet)
 const familia = (pet) => Pt.FAMILIAS[Pt.PETS.get(pet.nome).familia].nome
@@ -182,6 +263,8 @@ const ABAS = {
       ${porCategoria}${lab}`
   }],
 
+  saquear: ['Saquear', () => (M.saqueAberto(e) && M.membros(e).length ? e.saque.cargas : 0), abaSaque],
+
   mapa: ['Mapa', () => 0, () => {
     const atual = Math.floor((e.fase - 1) / 10)
     const ultimo = Math.max(5, Math.ceil(e.recorde / 10))
@@ -209,7 +292,7 @@ const ABAS = {
 // ---------- Ações ----------
 
 const ACOES = {
-  aba: ({ v }) => { aba = v; if ($('caixa').open) $('caixa').close() },
+  aba: ({ v }) => { aba = v; if (v === 'saquear') buscarJogadores(); if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
   melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
@@ -239,6 +322,11 @@ const ACOES = {
   reforcar: ({ id }) => { if (agir('reforcar', Number(id))) { recado('Item reforçado'); if ($('caixa').open && slotAberto) abrirSlot(slotAberto) } },
   escolherPet: () => abrirPets(escolhido),
   ordem: () => { if (e.local === 'luta') agir('voltar'); else if (!agir('sair')) recado('Ninguém em condição de lutar. Ponha alguém saudável na equipe.') },
+  opcaoSaque: ({ v }) => { opcaoSaque = v; if (v === 'defesa') buscarJogadores(true) },
+  saquear: async ({ t, id }) => {
+    if (t === 'npc') return contarSaque(agir('saquearNpc', Number(id)))
+    if (await perguntar(`Saquear ${id}?`, `Gasta 1 dos seus saques. Se a equipe perder, volta ferida.`, 'Saquear')) await saquearJogador(id)
+  },
   tratar: ({ id }) => { if (agir('tratar', Number(id))) recado('Curado') },
   obra: ({ n }) => abrirObra(n),
   construir: ({ n }) => { if (agir('construir', n)) { recado(`Obra de ${n} na fila`); if ($('caixa').open && obraAberta === n) abrirObra(n) } },
@@ -319,6 +407,13 @@ function obraNoPonto(ev) {
 }
 $('tela').addEventListener('pointermove', (ev) => { const n = obraNoPonto(ev); focarAbrigo(n); $('tela').style.cursor = n ? 'pointer' : '' })
 $('tela').addEventListener('pointerleave', () => focarAbrigo(null))
+document.addEventListener('click', (ev) => {
+  if (ev.target.id !== 'mapasaque' || !e) return
+  const al = alvoNoPonto(ev.target, ev, alvosDoMapa())
+  alvoSel = al?.chave ?? null
+  painel(true)
+  if (al) document.getElementById(`alvo-${al.chave}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+})
 $('tela').addEventListener('click', (ev) => { const n = obraNoPonto(ev); if (n) abrirObra(n) })
 $('recuo').innerHTML = Object.entries(M.RECUAR).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')
 function abrirTrabalho(nome) {
@@ -382,6 +477,7 @@ function pintar(onde) {
   for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }), 0, 0)
   for (const t of onde.querySelectorAll('[data-pet]')) t.getContext('2d').drawImage(retratoPet(t.dataset.pet), 0, 0)
   for (const t of onde.querySelectorAll('[data-icone]')) t.getContext('2d').drawImage(icone(t.dataset.icone), 0, 0)
+  for (const t of onde.querySelectorAll('[data-mapa]')) desenharMapa(t, alvosDoMapa())
   for (const t of onde.querySelectorAll('[data-zona]')) t.getContext('2d').drawImage(cenario(Number(t.dataset.zona)), 90, 44, 200, 80, 0, 0, 200, 80)
 }
 
@@ -441,6 +537,7 @@ function aoVivo() {
   for (const b of document.querySelectorAll('[data-preco]')) b.disabled = e.sucata < Number(b.dataset.preco)
   for (const r of document.querySelectorAll('[data-rec]')) r.textContent = fmt(r.dataset.rec === 'sucata' ? e.sucata : e.abrigo.rec[r.dataset.rec])
   const obra = document.querySelector('[data-obra]')
+  for (const [sel, v] of [['[data-recarga]', e.saque.recarga], ['[data-renova]', e.saque.renova]]) { const el = document.querySelector(sel); if (el) el.textContent = tempo(v) }
   const horda = document.querySelector('[data-horda]')
   if (horda) horda.textContent = tempo(e.abrigo.horda)
   if (obra && e.abrigo.obras[0]) obra.textContent = tempo(e.abrigo.obras[0].resta)
@@ -495,12 +592,13 @@ function comecar(p) {
   telas('jogo')
   painel(true)
   scrollTo(0, 0)
+  avisarSaques()
 }
 
-function recuperar(segundos) {
+function recuperar(segundos, silencioso = false) {
   const g = P.pular(partida, segundos)
   e.eventos.length = 0
-  if (segundos >= 60) {
+  if (segundos >= 60 && !silencioso) {
     const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
     texto('voltat', `Passaram ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}. ${e.local === 'luta' ? 'A equipe está lutando.' : e.local === 'curando' ? 'A equipe está no abrigo cuidando dos feridos.' : 'A equipe está no abrigo, esperando você mandar sair.'}`)
     $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : []), ...(g.feridos ? [['Vezes que alguém caiu', g.feridos]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
@@ -552,23 +650,23 @@ async function insistir(corpo) {
 }
 
 // entrando: a pessoa acabou de digitar a senha, então vale perguntar sobre a partida deste aparelho.
-async function abrirNuvem(entrando = false) {
+async function abrirNuvem(entrando = false, silencioso = false) {
   parar()
   let r = await insistir({ op: 'abrir' })
   const local = r.status === 200 && (r.vazio || entrando) ? M.carregar(localStorage.getItem(CHAVE)) : null
   if (local && !r.vazio) {
     const daConta = M.nomeFase(JSON.parse(r.estado).recorde)
-    if (!(await perguntar('Com qual partida você quer ficar?', `A da conta chegou ao setor ${daConta}. A deste aparelho chegou ao setor ${M.nomeFase(local.estado.recorde)}. Se usar a deste aparelho, a da conta é apagada.`, 'Usar a deste aparelho', 'Usar a da conta'))) return receber(r)
+    if (!(await perguntar('Com qual partida você quer ficar?', `A da conta chegou ao setor ${daConta}. A deste aparelho chegou ao setor ${M.nomeFase(local.estado.recorde)}. Se usar a deste aparelho, a da conta é apagada.`, 'Usar a deste aparelho', 'Usar a da conta'))) return receber(r, silencioso)
   }
   if (local) {
     M.avancar(local.estado, local.fora)
     r = await insistir({ op: 'importar', estado: JSON.parse(M.serializar(local.estado)), substituir: !r.vazio })
     if (r.status === 200) localStorage.removeItem(CHAVE)
   }
-  receber(r)
+  receber(r, silencioso)
 }
 
-function receber(r) {
+function receber(r, silencioso = false) {
   if (r.status === 401) return sairDaConta('Sua sessão terminou. Entre de novo para continuar a partida da conta.')
   if (r.status === 426) return atualizar()
   if (r.status === 409) return abrirNuvem()
@@ -577,7 +675,7 @@ function receber(r) {
   conta.enviar = criarEnvio(p, r.rev)
   enviarEm = Date.now() + 3000
   comecar(p)
-  if (r.fora > 1) recuperar(r.fora)
+  if (r.fora > 1) recuperar(r.fora, silencioso)
   texto('situacao', 'Salvo na nuvem')
 }
 
@@ -601,7 +699,7 @@ async function sincronizar(saindo = false) {
     parar()
     await avisar('Partida aberta em outro lugar', 'Sua conta está jogando em outra aba ou aparelho.', 'Continuar aqui')
   }
-  abrirNuvem()
+  abrirNuvem(false, r === 'reabrir') // reabrir: um saque ou um pedido sem resposta; volta sem a janela de ausência
 }
 
 async function sairDaConta(motivo) {

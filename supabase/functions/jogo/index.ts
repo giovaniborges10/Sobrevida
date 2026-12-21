@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -28,6 +28,40 @@ async function social(pedido: { op: string, apelido?: unknown, tipo?: unknown },
   return [200, { apelido }]
 }
 
+const LINHA = 'user_id, rev, estado, acoes, passos, marco_em, recorde, central, escudo_ate'
+const lerLinha = (d: Record<string, unknown> | null) => d && { ...d, marco_em: Date.parse(d.marco_em as string), escudo_ate: d.escudo_ate ? Date.parse(d.escudo_ate as string) : null }
+
+// Saques entre jogadores: a lista do mapa e o ataque. Devolve [status, corpo].
+async function saques(pedido: { op: string, alvo?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
+  if (meu.error) throw meu.error
+  if (!meu.data) return [404, { erro: 'vazio' }]
+  const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
+  if (perfil.error) throw perfil.error
+  if (pedido.op === 'alvos') {
+    const { data, error } = await banco.rpc('alvos', { eu: user_id, nivel: meu.data.central })
+    if (error) throw error
+    return [200, { alvos: data, escudo_ate: meu.data.escudo_ate, apelido: perfil.data?.apelido ?? null }]
+  }
+  if (typeof pedido.alvo !== 'string' || pedido.alvo.length > 16) return [400, { erro: 'alvo' }]
+  const dono = await banco.from('perfis').select('user_id, apelido').ilike('apelido', pedido.alvo.replace(/[\\%_]/g, '\\$&')).maybeSingle()
+  if (dono.error) throw dono.error
+  const dele = dono.data ? await banco.from('saves').select(LINHA).eq('user_id', dono.data.user_id).maybeSingle() : { data: null, error: null }
+  if (dele.error) throw dele.error
+  const atacante = { ...lerLinha(meu.data), apelido: perfil.data?.apelido ?? null }
+  const defensor = dele.data && { ...lerLinha(dele.data), apelido: dono.data!.apelido }
+  const r = saquear(pedido, atacante, defensor, Date.now())
+  if (r.status !== 200) return [r.status, r.corpo]
+  const iso = (ms: number | null) => (ms ? new Date(ms).toISOString() : null)
+  const { data: gravou, error } = await banco.rpc('aplicar_saque', {
+    atacante: user_id, rev_atacante: atacante.rev, linha_atacante: { ...r.linha, marco_em: iso(r.linha.marco_em) },
+    defensor: defensor!.user_id, rev_defensor: defensor!.rev, linha_defensor: { ...r.defensor, escudo_ate: iso(r.defensor.escudo_ate) },
+  })
+  if (error?.code === 'P0001' || (!error && !gravou)) return [409, { erro: 'rev' }]
+  if (error) throw error
+  return [200, r.corpo]
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
@@ -42,6 +76,7 @@ Deno.serve(async (req) => {
 
     const user_id = data.user.id
     if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
+    if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }
