@@ -740,16 +740,26 @@ function quadro(t) {
 // Nome da aba do navegador: Sobrevida, e o apelido do ranking quando há um.
 const nomeDaAba = (apelido) => { document.title = apelido ? `Sobrevida - ${apelido}` : 'Sobrevida' }
 
-// Selo VIP no cabeçalho, com a data de fim.
-// Situação do VIP, mostrada na janela da conta.
+// O que o servidor disse da conta (apelido e fim do VIP), mostrado na janela da conta.
+let perfil = { apelido: null, vip_ate: null }
 function mostrarVip(ate) {
-  const p = $('vipconta')
-  p.classList.toggle('ativo', !!ate)
-  p.innerHTML = ate ? `<span class="selovip">VIP</span> até ${new Date(ate).toLocaleDateString('pt-BR')}: abrir todos os baús de uma vez, trilha VIP do passe e 80% do que a equipe ganha com o jogo fechado.` : 'Sem VIP.'
+  perfil.vip_ate = ate
+  if ($('conta').open && !$('logado').hidden) mostrarInfoConta()
+}
+function mostrarInfoConta() {
+  const dias = perfil.vip_ate ? Math.max(1, Math.ceil((Date.parse(perfil.vip_ate) - Date.now()) / 864e5)) : 0
+  const linhas = [
+    ['E-mail', esc(conta?.email ?? '')],
+    ['Apelido', perfil.apelido ? esc(perfil.apelido) : '<span class="mut">nenhum ainda (escolha no Ranking)</span>'],
+    ['VIP', dias ? `<span class="selovip">VIP</span> ${dias} ${dias > 1 ? 'dias' : 'dia'}` : '<span class="mut">sem VIP</span>'],
+    ...(e ? [['Recorde', `setor ${M.nomeFase(e.recorde)}`], ['Poder da equipe', fmt(M.poderDaEquipe(e))]] : []),
+  ]
+  $('infoconta').innerHTML = linhas.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')
 }
 
 function abrirLocal() {
   conta = null
+  perfil.apelido = null
   mostrarVip(null)
   $('abrirpasse').hidden = true // o passe é só de quem entrou numa conta
   $('abrirranking').hidden = true // o ranking é só de quem entrou numa conta
@@ -804,7 +814,7 @@ function receber(r, silencioso = false) {
   comecar(p)
   if (r.fora > 1) recuperar(r.fora, silencioso)
   texto('situacao', 'Salvo na nuvem')
-  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) { nomeDaAba(s.apelido); mostrarVip(s.vip_ate) } })
+  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) { nomeDaAba(s.apelido); perfil.apelido = s.apelido; mostrarVip(s.vip_ate) } })
 }
 
 async function atualizar() {
@@ -855,7 +865,7 @@ const explicar = (erro) => ERROS[erro.code] ?? (erro.status ? `O servidor recuso
 function abrirConta(qual = conta ? 'logado' : 'entrar') {
   for (const id of ['entrar', 'novasenha', 'logado']) $(id).hidden = id !== qual
   for (const p of $('conta').querySelectorAll('.erro')) p.textContent = ''
-  texto('email', conta?.email ?? '')
+  if (qual === 'logado') mostrarInfoConta()
   if (!$('conta').open) $('conta').showModal()
 }
 
@@ -943,7 +953,7 @@ async function abrirRanking(tipo = tipoRanking) {
     const f = ev.currentTarget
     f.querySelector('button').disabled = true
     const s = await pedir({ op: 'apelido', apelido: f.apelido.value })
-    if (s.status === 200) return abrirRanking()
+    if (s.status === 200) { perfil.apelido = f.apelido.value.trim(); return abrirRanking() }
     f.querySelector('button').disabled = false
     f.querySelector('.erro').textContent = ERRO_APELIDO[s.status] ?? 'O servidor não respondeu. Tente de novo mais tarde.'
   }
