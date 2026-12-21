@@ -75,7 +75,8 @@ export function sortearQualidade(rnd, raridade) {
 export const faixa = (q) => jogo.faixas_qualidade.find((f) => q >= f.min && q <= f.max)
 
 const nota = (q) => 0.7 + (0.6 * q) / 100
-export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + 0.05 * (it.nv - 1))
+export const GANHO_NV_ITEM = 0.016 // por nível do item
+export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + GANHO_NV_ITEM * (it.nv - 1))
 export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * pot(1.1, it.nv - 1))
 
 // min: raridade mínima (índice em RARIDADES). categoria: só a Oficina escolhe; no sorteio normal fica de fora e não muda a sequência dos sorteios.

@@ -534,6 +534,7 @@ test('montar a melhor equipe põe os mais fortes, passa os itens e devolve o que
   const e = comGrupo(['Selene', 'Glênio', 'Zoé', 'Nina Gambiarra', 'Sang-ho', 'Tocantins'])
   e.equipe = e.grupo.slice(0, 5).map((h) => h.id)
   e.grupo[1].nivel = 20 // Selene forte agora
+  e.grupo[1].notas = [100, 100, 100, 100, 100, 100]
   const fraco = e.grupo[2] // Glênio, comum no nível 1
   const ferido = e.grupo[6]; ferido.ferido = 60 // Tocantins ferido não entra
   const taco = { ...item('Cassetete'), id: 901 }

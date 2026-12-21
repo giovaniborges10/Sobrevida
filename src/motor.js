@@ -27,15 +27,16 @@ export const ZUMBIS = {
   inchado: { nome: 'Inchado', vida: 190, atq: 26, def: 0, vel: 70, xp: 12, sucata: 6 },
   blindado: { nome: 'Blindado', vida: 900, atq: 60, def: 50, vel: 60, xp: 70, sucata: 40, chefe: true },
 }
-const CRESCE = { vida: 1.23, atq: 1.18, xp: 1.14, sucata: 1.12 } // por fase
+const CRESCE = { vida: 1.16, atq: 1.12, xp: 1.14, sucata: 1.12 } // por fase
 // Até a fase 30 os níveis e a equipe nova acompanham os zumbis. Depois quem sustenta são as melhorias, então eles crescem mais devagar.
 const VIRADA = 30
-const DEPOIS = { vida: 1.1, atq: 1.07 }
+const DEPOIS = { vida: 1.07, atq: 1.05 }
 const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOIS[k], f - VIRADA)
 const CHANCE_BAU = 0.05 // por abate
 export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
-export const GANHO_MELHORIA = 1.04
+export const GANHO_MELHORIA = 1.02
+export const GANHO_NIVEL = 0.03 // vida, ataque e defesa a mais por nível
 export const FERIDO = 2 * 60 // segundos para quem caiu se recuperar no abrigo, sem Enfermaria
 export const RECUAR = { primeiro: 'quando alguém cai', metade: 'quando metade cai', todos: 'só quando todos caem' }
 export const OFICINA = 10 // a Oficina e os pets abrem depois do primeiro Blindado
@@ -130,7 +131,7 @@ export const ESCALA = 50
 export function atributos(e, h, equip = h.equip) {
   const f = funcao(h)
   const { mult } = RARIDADES.get(h.raridade)
-  const v = jogo.base_por_funcao[f].map((b, i) => (i < 2 ? b / ESCALA : b) * mult * (0.7 + (0.6 * h.notas[i]) / 100) * (i < 3 ? 1 + 0.08 * (h.nivel - 1) : 1))
+  const v = jogo.base_por_funcao[f].map((b, i) => (i < 2 ? b / ESCALA : b) * mult * (0.7 + (0.6 * h.notas[i]) / 100) * (i < 3 ? 1 + GANHO_NIVEL * (h.nivel - 1) : 1))
   for (const k in MELHORIAS) v[MELHORIAS[k].i] *= pot(GANHO_MELHORIA, e.melhorias[k])
   const pt = bonusDaEquipe(petsDaEquipe(e))
   const t = { ATQ: pt.atq ?? 0, VID: pt.vid ?? 0, DEF: (pt.def ?? 0) + (f === 'muralha' ? pt.defMuralha ?? 0 : 0), VEL: 0, CRT: pt.critico ?? 0, RES: 0 }
