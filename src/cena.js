@@ -4,7 +4,8 @@ import { BAU_X, BAUS } from './motor.js'
 import { METAIS } from './icones.js'
 import { tela, pincel } from './pixel.js'
 import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
-import { desenharSprite, desenharZumbiSprite, bocaDaArma, ANIM_ZUMBI } from './sprites.js'
+import { desenharSprite, desenharSpriteAbrigo, desenharPet, desenharZumbiSprite, bocaDaArma, ANIM_ZUMBI } from './sprites.js'
+import { jeitoDoPet } from './petsSprites.js'
 import { quintal, LARG, ALT, CHAO } from './cenario.js'
 import { paisagem, LUZES } from './paisagem.js'
 import { desenharPatio, LUGARES } from './patio.js'
@@ -196,7 +197,7 @@ function abrigo(c, e, t, dt) {
   const ficam = e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
   // em duas fileiras, a de trás primeiro
   const lugar = (i) => [36 + i * 15, CHAO + (i % 2 ? 0 : 9)]
-  ficam.map((h, i) => [h, ...lugar(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 8, 2.2); b.globalAlpha = 1; if (!desenharSprite(b, x, y, h, 'parado', Math.floor(t * 4 + h.id), PX)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC) })
+  ficam.map((h, i) => [h, ...lugar(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 8, 2.2); b.globalAlpha = 1; if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), PX)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC) })
 
   const treme = 1 + 0.05 * Math.sin(tf * 11) + 0.04 * Math.sin(tf * 23)
   l2.globalCompositeOperation = 'source-over'; l2.fillStyle = '#b4a4cc'; l2.fillRect(0, 0, LARG, ALT)
@@ -277,6 +278,15 @@ export function desenhar(c, e, t, dt, fmt) {
     const x = X(l.frente) + 16
     sombra(x + 5, 9); r('#0d0f0e', x - 1, CHAO - 23, 19, 9); r('#6d7771', x, CHAO - 22, 11, 7); r('#9aa3a3', x + 1, CHAO - 22, 9, 1); r('#454d4f', x + 11, CHAO - 20, 6, 3); r('#a8322a', x + 2, CHAO - 19, 2, 2)
     r('#33383a', x + 4, CHAO - 15, 3, 9); for (let i = 0; i < 6; i++) { r('#33383a', x + 3 - i, CHAO - 7 + i, 2, 1); r('#33383a', x + 6 + i, CHAO - 7 + i, 2, 1) }
+  }
+  // pets atrás de todos: no chão entre o dono e quem vem atrás; pássaros voam e a sonda flutua acima
+  for (const p of l.herois) {
+    const nome = p.h.pet?.nome
+    if (!nome) continue
+    const x = X(p.x) - 12, jeito = jeitoDoPet(nome), f = Math.floor(t * 6 + p.h.id), reage = golpes.has(p.h.id) && !p.caido
+    if (jeito === 'voar') desenharPet(b, x + 2, CHAO - 37 + Math.round(Math.sin(t * 2 + p.h.id) * 2), nome, 'voar', f, PX)
+    else if (jeito === 'levitar') { sombra(x, 5); desenharPet(b, x, CHAO - 5 + Math.round(Math.sin(t * 2.5 + p.h.id)), nome, reage ? 'reacao' : 'levitar', f, PX) }
+    else { sombra(x, 7); desenharPet(b, x, CHAO, nome, reage ? 'reacao' : 'parado', Math.floor(t * 4 + p.h.id), PX) }
   }
   for (let i = l.herois.length - 1; i >= 0; i--) {
     const p = l.herois[i]
