@@ -11,6 +11,7 @@ import { retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.j
 import { retrato as pintarRetrato } from './arte.js'
 import { vestirFundo } from './fundo.js'
 import { iconeDeMenu } from './icones.js'
+import { carregarSprites, retratoSprite } from './sprites.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
@@ -37,6 +38,7 @@ let ultimo = Date.now()
 let sobra = 0
 vestirPagina()
 vestirFundo()
+await carregarSprites() // sprites dos personagens; se falhar, o jogo usa os desenhos do código
 Object.assign($('tela'), { width: CENA.largura, height: CENA.altura })
 const c = $('tela').getContext('2d')
 
@@ -487,7 +489,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTim
 
 // Copia para a página os desenhos já prontos.
 function pintar(onde) {
-  for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }, ROSTO), 0, 0)
+  for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(retratoSprite({ nome: t.dataset.retrato }, ROSTO) ?? pintarRetrato({ nome: t.dataset.retrato }, ROSTO), 0, 0)
   for (const t of onde.querySelectorAll('[data-pet]')) t.getContext('2d').drawImage(retratoPet(t.dataset.pet), 0, 0)
   for (const t of onde.querySelectorAll('[data-menu]')) t.getContext('2d').drawImage(iconeDeMenu(t.dataset.menu), 0, 0)
   for (const t of onde.querySelectorAll('[data-icone]')) t.getContext('2d').drawImage(icone(t.dataset.icone), 0, 0)
