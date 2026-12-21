@@ -130,11 +130,13 @@ test('itens sorteados são válidos e a mochila não passa do limite', () => {
   }
   const e = M.novoJogo('Glênio', sementes(3))
   M.avancar(e, 3 * 3600)
+  e.vip = 1
   M.abrirBaus(e)
   assert.ok(e.mochila.length <= M.MOCHILA_MAX && e.mochila.length > 15, e.mochila.length)
   e.descartar = 'reliquia'
   e.mochila = []
   M.avancar(e, 1800)
+  e.vip = 1
   M.abrirBaus(e)
   assert.equal(e.mochila.length, 0)
 })
@@ -214,6 +216,7 @@ test('save volta igual e recusa lixo', () => {
   const e = comGrupo(['Selene', 'Elis'])
   M.escalar(e, 2)
   M.avancar(e, 1200)
+  e.vip = 1
   M.abrirBaus(e)
   M.equiparMelhores(e)
   const { estado, fora } = M.carregar(M.salvar(e, 1000), 61000)
@@ -238,7 +241,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [10, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [11, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -255,6 +258,7 @@ test('todo pet tem efeito, e o primeiro Blindado vencido traz um e abre a Oficin
   M.avancar(e, 120)
   assert.ok(e.recorde > 10 && M.oficinaAberta(e))
   assert.ok(e.baus.some((b) => b.pet && ['raro', 'epico', 'lendario'].includes(b.r)), 'o Blindado inédito solta um baú Raro ou melhor com pet')
+  e.vip = 1
   M.abrirBaus(e)
   assert.ok(e.pets.length >= 1)
   assert.ok(Pt.petValido(e.pets[0]))
@@ -580,6 +584,8 @@ test('zumbis soltam baús que ficam guardados; abrir dá itens, pets e às vezes
   assert.ok(r.achados.filter((a) => a.tipo === 'item').every((a) => I.RARIDADES.get(a.raridade).i >= M.BAUS[b.r].item))
   assert.equal(M.abrirBau(e, b.id), null, 'não abre duas vezes')
   const resto = e.baus.length
+  assert.equal(M.abrirBaus(e), null) // sem VIP, um por vez
+  e.vip = 1
   const todos = M.abrirBaus(e)
   assert.equal(todos.baus, resto)
   assert.equal(e.baus.length, 0)
@@ -591,4 +597,18 @@ test('zumbis soltam baús que ficam guardados; abrir dá itens, pets e às vezes
   const l = M.abrirBau(e, e.prox - 1)
   assert.equal(e.grupo.length, grupo + 1)
   assert.ok(I.RARIDADES.get(l.achados.find((a) => a.tipo === 'gente').raridade).i >= M.BAUS.lendario.min)
+})
+
+test('com o jogo fechado a equipe rende menos, e o corte acaba depois do tempo marcado', () => {
+  const rodar = (fator) => {
+    const e = M.novoJogo('Xande', sementes(3))
+    if (fator) assert.ok(M.ausentar(e, Math.round(600 / M.PASSO), fator))
+    M.avancar(e, 600)
+    return [e.sucata, e.ausente]
+  }
+  const [cheio] = rodar(0)
+  const [metade, depois] = rodar(M.RENDE_FORA)
+  assert.ok(metade < cheio * 0.7 && metade > cheio * 0.3, `${metade} de ${cheio}`)
+  assert.equal(depois, null)
+  assert.equal(M.ausentar(M.novoJogo('Xande', sementes(3)), 0, 0.5), false)
 })

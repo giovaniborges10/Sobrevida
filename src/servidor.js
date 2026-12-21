@@ -34,8 +34,16 @@ export function apelidoValido(texto) {
   return PROIBIDOS.some((p) => limpo.includes(p)) ? null : s
 }
 
-// linha: o que está no banco, ou null. Devolve { status, corpo } e, quando algo muda, a nova linha.
-export function atender(p, linha, agora) {
+// VIP que a partida guardada conhece: a última ação "vip" depois do começo de fase, ou o do estado.
+function vipDaPartida(linha) {
+  for (let i = linha.acoes.length - 1; i >= 0; i--) if (linha.acoes[i][1] === 'vip') return !!linha.acoes[i][2]
+  return JSON.parse(linha.estado).vip === 1
+}
+export const AUSENCIA_MIN = 60 // segundos: menos que isso não conta como jogo fechado
+
+// linha: o que está no banco, ou null. vip: se a conta tem VIP agora.
+// Devolve { status, corpo } e, quando algo muda, a nova linha.
+export function atender(p, linha, agora, vip = false) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
 
   if (p.op === 'novo' || p.op === 'importar') {
@@ -50,7 +58,15 @@ export function atender(p, linha, agora) {
   if (!linha) return p.op === 'abrir' ? { status: 200, corpo: { vazio: true } } : erro(404, 'vazio')
   // Quem fica fora mais que o limite só recebe o limite, mesmo trocando a hora do computador.
   linha = { ...linha, marco_em: Math.max(linha.marco_em, agora - linha.passos * MS - M.LIMITE_FORA * 1000) }
-  if (p.op === 'abrir') return abrir({ ...linha, rev: linha.rev + 1 }, agora)
+  if (p.op === 'abrir') {
+    // Ao abrir, o servidor marca na partida o VIP (se mudou) e o tempo com o jogo fechado, que rende menos.
+    const r = abrir({ ...linha, rev: linha.rev + 1 }, agora)
+    const extra = []
+    if (vipDaPartida(linha) !== vip) extra.push([linha.passos, 'vip', vip])
+    if (r.corpo.fora >= AUSENCIA_MIN) extra.push([linha.passos, 'ausente', Math.round(r.corpo.fora / M.PASSO), vip ? M.RENDE_FORA_VIP : M.RENDE_FORA])
+    if (extra.length) r.linha.acoes = r.corpo.acoes = [...linha.acoes, ...extra]
+    return r
+  }
   if (p.op !== 'salvar') return erro(400, 'op')
 
   const { acoes, passos } = p

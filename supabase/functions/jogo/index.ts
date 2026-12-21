@@ -8,11 +8,18 @@ const chaves = Deno.env.get('SUPABASE_SECRET_KEYS')
 const banco = createClient(Deno.env.get('SUPABASE_URL')!, chaves ? JSON.parse(chaves).default : Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 
 const DIA = 24 * 3600 * 1000
+// VIP liberado à mão (tabela vips, função dar_vip). Devolve a data de fim, ou null.
+async function vipAte(user_id: string): Promise<number | null> {
+  const { data, error } = await banco.from('vips').select('ate').eq('user_id', user_id).maybeSingle()
+  if (error) throw error
+  const ate = data ? Date.parse(data.ate) : 0
+  return ate > Date.now() ? ate : null
+}
 // Apelido e ranking. Devolve [status, corpo].
 async function social(pedido: { op: string, apelido?: unknown, tipo?: unknown }, user_id: string): Promise<[number, unknown]> {
   const perfil = await banco.from('perfis').select('apelido, mudou_em').eq('user_id', user_id).maybeSingle()
   if (perfil.error) throw perfil.error
-  if (pedido.op === 'perfil') return [200, { apelido: perfil.data?.apelido ?? null }]
+  if (pedido.op === 'perfil') return [200, { apelido: perfil.data?.apelido ?? null, vip_ate: await vipAte(user_id) }]
   if (pedido.op === 'ranking') {
     const { data, error } = await banco.rpc('ranking', { tipo: pedido.tipo === 'poder' ? 'poder' : 'recorde', eu: user_id })
     if (error) throw error
@@ -81,7 +88,8 @@ Deno.serve(async (req) => {
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }
 
-    const { status, corpo, linha, pontos, importada } = atender(pedido, antiga, Date.now())
+    const vip = pedido?.op === 'abrir' && antiga ? (await vipAte(user_id)) !== null : false
+    const { status, corpo, linha, pontos, importada } = atender(pedido, antiga, Date.now(), vip)
     if (linha) {
       const nova: Record<string, unknown> = { ...linha, marco_em: new Date(linha.marco_em).toISOString() }
       if (pontos) Object.assign(nova, pontos, !antiga || pontos.recorde > antiga.recorde ? { recorde_em: new Date().toISOString() } : {})
