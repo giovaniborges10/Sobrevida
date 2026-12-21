@@ -4,6 +4,7 @@ import { HABILIDADES } from './habilidades.js'
 import * as A from './abrigo.js'
 import * as S from './saque.js'
 import { PREMIOS } from './passe.js'
+import * as PV from './pvp.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
   AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
@@ -528,12 +529,22 @@ function anotar(e, item) {
   e.saque.registro.length = Math.min(e.saque.registro.length, S.REGISTRO)
 }
 // alvo: { nome, defesa, poder, estoque } com o estoque já exposto. Devolve o que ficou no registro.
+// Contra outro jogador (alvo.equipe), a equipe luta contra a equipe dele e o portão do abrigo.
 function resolverSaque(e, alvo, jogador) {
   const s = e.saque
   const rnd = sorteador(e, 'luta')
-  const forca = ataqueSaque(e, alvo.poder) * (0.85 + 0.3 * rnd())
-  const r = forca / Math.max(1, alvo.defesa)
-  const parte = S.leva(r)
+  let parte, luta = null
+  if (alvo.equipe) {
+    const treino = 1 + 0.05 * A.nivel(e.abrigo, 'Campo de Treino')
+    const a = membros(e).map((h) => PV.lutador(h.nome, h.raridade, atributos(e, h), 1, treino))
+    const d = [...alvo.equipe, PV.portao(a, alvo.equipe, alvo.forte)]
+    const b = PV.batalhar(a, d, rnd)
+    parte = b.vitoria ? S.leva(1 + b.sobra) : 0
+    luta = { a, d, golpes: b.golpes }
+  } else {
+    const forca = ataqueSaque(e, alvo.poder) * (0.85 + 0.3 * rnd())
+    parte = S.leva(forca / Math.max(1, alvo.defesa))
+  }
   const valores = {}
   if (parte) {
     const max = A.estoqueMax(e.abrigo)
@@ -558,8 +569,11 @@ function resolverSaque(e, alvo, jogador) {
   s.cargas--
   anotar(e, { tipo: 'feito', nome: alvo.nome, jogador, vitoria: parte > 0, valores, leva: parte })
   e.rev++
-  return s.registro[0]
+  return luta ? { ...s.registro[0], luta } : s.registro[0] // a luta não fica no save: só volta para mostrar
 }
+// O que o servidor manda de um abrigo para a luta: a equipe e a força do portão.
+export const equipeDeLuta = (e) => membros(e).map((h) => PV.lutador(h.nome, h.raridade, atributos(e, h)))
+export const forteDoAbrigo = (e) => Math.min(PV.FORTE_MAX, defesaSaque(e) / S.forcaBase(Math.max(1, A.nivel(e.abrigo, A.CENTRAL))))
 const podeSaquear = (e) => saqueAberto(e) && e.saque.cargas >= 1 && membros(e).length >= 1
 export function saquearNpc(e, id) {
   const alvo = e.saque.alvos.find((x) => x.id === id)
@@ -571,6 +585,7 @@ export function saquearNpc(e, id) {
 const numero = (n, max = 1e15) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max
 export function saquearJogador(e, d) {
   if (!d || typeof d.nome !== 'string' || d.nome.length > 16 || !numero(d.defesa) || !numero(d.poder, 1e18) || !d.estoque || !S.RECURSOS_SAQUE.every((k) => numero(d.estoque[k])) || !podeSaquear(e)) return null
+  if (d.equipe !== undefined && !(Array.isArray(d.equipe) && d.equipe.length <= EQUIPE_MAX && d.equipe.every(PV.lutadorValido) && numero(d.forte, PV.FORTE_MAX))) return null
   return resolverSaque(e, d, true)
 }
 export function sofrerSaque(e, d) {

@@ -134,3 +134,30 @@ ol.passe li i{font-style:normal;font-size:11px;font-weight:700;color:#7fdc8c}
 ol.passe li button{font-size:12px;padding:3px 10px}
 #abrirranking[hidden]{display:none}#abrirranking[hidden]+#abrirconta{margin-left:auto}
 #abrirpasse[hidden]{display:none}
+/* Ataque por apelido */
+.porapelido{margin:10px 0;padding:10px;border:2px solid #3a2a52;border-radius:4px;background:#1c1030;display:grid;gap:6px}
+.porapelido label{font-weight:700}.porapelido>div{display:flex;gap:8px}.porapelido input{flex:1;min-width:0;font:inherit;padding:6px 8px;background:#0f0820;color:inherit;border:2px solid #4a3866;border-radius:3px}
+.porapelido input:focus-visible{outline:2px solid #ffd36a;outline-offset:1px}
+/* Batalha entre jogadores, golpe a golpe */
+#batalha{width:min(760px,94vw)}
+#batalha .lados{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:start}
+#batalha .contra{align-self:center;font-size:28px;color:#ffd36a;font-weight:900}
+#batalha h3{margin:0 0 6px;font-size:14px;text-align:center}
+#batalha ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#batalha li{position:relative;display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto auto;column-gap:8px;align-items:center;padding:4px 6px;border:2px solid var(--c);border-radius:4px;background:#1c1030}
+#batalha li canvas{grid-row:1/4;width:44px;height:44px;image-rendering:pixelated}
+#batalha li b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#batalha li small{font-size:11px;color:#b9a8d6}
+#batalha li .barra{height:6px}#batalha li .barra i{transition:width .12s linear}
+#batalha section:last-of-type li{grid-template-columns:1fr 44px;text-align:right}#batalha section:last-of-type li canvas{grid-column:2}
+#batalha li.caiu{opacity:.35;filter:grayscale(1)}
+#batalha li.bate{animation:bate .18s ease-out}#batalha section:last-of-type li.bate{animation-name:bateD}
+#batalha li.apanha{animation:apanha .22s ease-out}
+#batalha .dano{position:absolute;right:8px;top:-4px;font-style:normal;font-weight:900;font-size:14px;color:#ff8a6a;text-shadow:0 1px 0 #000;pointer-events:none;animation:sobe .7s ease-out forwards}
+#batalha section:last-of-type .dano{right:auto;left:8px}
+#batalha .dano.crit{color:#ffd36a;font-size:17px}
+#batalhaf{text-align:center;font-weight:700;margin:12px 0 0}
+@keyframes bate{50%{transform:translateX(10px)}}@keyframes bateD{50%{transform:translateX(-10px)}}
+@keyframes apanha{30%{background:#5a1a24;transform:translateX(2px)}60%{transform:translateX(-2px)}}
+@keyframes sobe{to{transform:translateY(-22px);opacity:0}}
+@media (max-width:520px){#batalha .lados{grid-template-columns:1fr;gap:4px}#batalha .contra{display:none}}
+@media (prefers-reduced-motion:reduce){#batalha li.bate,#batalha li.apanha,#batalha .dano{animation:none}}

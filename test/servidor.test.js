@@ -121,8 +121,9 @@ test('apelido: tamanho, caracteres e palavras proibidas', () => {
 })
 
 test('saque entre jogadores: o atacante leva parte do exposto, o defensor perde ao abrir e fica protegido', () => {
-  const abrigo = (s, extra) => {
+  const abrigo = (s, extra, semEquipe = false) => {
     const e = M.novoJogo('Xande', { luta: s, item: s, grupo: s })
+    if (semEquipe) { e.equipe = []; e.local = 'abrigo' }
     e.recorde = 30
     Object.assign(e.abrigo.nv, { [A.CENTRAL]: 4 }, extra)
     e.sucata = 10000
@@ -130,7 +131,7 @@ test('saque entre jogadores: o atacante leva parte do exposto, o defensor perde 
     return atender({ versao, op: 'importar', estado: JSON.parse(M.serializar(e)) }, null, T).linha
   }
   const atk = { ...abrigo(1), user_id: 'a', apelido: 'Atacante', escudo_ate: null }
-  const def = { ...abrigo(2), user_id: 'd', apelido: 'Defensor', escudo_ate: null }
+  const def = { ...abrigo(2, {}, true), user_id: 'd', apelido: 'Defensor', escudo_ate: null }
   const pedido = { versao, op: 'saquear', rev: atk.rev }
   assert.equal(saquear({ ...pedido, rev: 9 }, atk, def, T).status, 409)
   assert.equal(saquear(pedido, { ...atk, apelido: null }, def, T).corpo.erro, 'apelido')
@@ -139,7 +140,17 @@ test('saque entre jogadores: o atacante leva parte do exposto, o defensor perde 
   assert.equal(saquear(pedido, atk, { ...abrigo(3, { [A.CENTRAL]: 9 }), user_id: 'x', apelido: 'Longe' }, T).corpo.erro, 'alvo')
   const r = saquear(pedido, atk, def, T)
   assert.equal(r.status, 200)
-  assert.ok(r.corpo.resultado.vitoria, 'abrigo sem defesa cai')
+  assert.ok(r.corpo.resultado.vitoria, 'abrigo sem equipe cai')
+  const luta = r.corpo.resultado.luta
+  assert.equal(luta.a.length, 1)
+  assert.deepEqual(luta.d.map((l) => l.nome), ['Portão'])
+  assert.ok(luta.golpes.length > 0)
+  assert.equal(JSON.parse(r.linha.estado).saque?.registro?.[0]?.luta, undefined, 'a luta não fica no save')
+  // o mesmo atacante contra uma equipe igual à dele mais o portão perde, e volta ferido
+  const igual = saquear(pedido, atk, { ...atk, user_id: 'i', apelido: 'Igual' }, T)
+  assert.equal(igual.status, 200)
+  assert.equal(igual.corpo.resultado.vitoria, false)
+  assert.equal(igual.corpo.resultado.luta.d.length, 2)
   assert.equal(r.defensor.escudo_ate, T + S.ESCUDO * 1000)
   const depois = P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e
   assert.equal(depois.sucata, 10000 + r.corpo.resultado.valores.sucata)

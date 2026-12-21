@@ -106,7 +106,7 @@ export function saquear(p, atacante, defensor, agora) {
   if (!s || !alvo) return erro(400, 'save')
   const central = A.nivel(s.e.abrigo, A.CENTRAL), dele = A.nivel(alvo.abrigo, A.CENTRAL)
   if (dele < S.SAQUE_CENTRAL || Math.abs(dele - central) > 2) return erro(400, 'alvo')
-  const r = P.agir(s, 'saquearJogador', { nome: defensor.apelido, defesa: M.defesaSaque(alvo), poder: M.poderDaEquipe(alvo), estoque: M.estoqueExposto(alvo) })
+  const r = P.agir(s, 'saquearJogador', { nome: defensor.apelido, defesa: M.defesaSaque(alvo), poder: M.poderDaEquipe(alvo), estoque: M.estoqueExposto(alvo), equipe: M.equipeDeLuta(alvo), forte: M.forteDoAbrigo(alvo) })
   if (!r) return erro(400, 'saque')
   const rev = atacante.rev + 1
   return {
