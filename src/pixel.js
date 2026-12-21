@@ -2,7 +2,7 @@
 import { CATALOGO, TIPOS } from './itens.js'
 import { funcao } from './motor.js'
 import { VISUAL } from './visual.js'
-import { desenharIconeItem, temIconeDeItem, chaveDoItem } from './iconesItens.js'
+import { desenharIconeItem, temIconeDeItem, chaveDoItem, PNG_DO_ICONE, IMAGENS_ITENS } from './iconesItens.js'
 
 export function tela(w, h) {
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h })
@@ -462,10 +462,18 @@ const ICONES = {
   oficina({ r, b, lin }) { b('#5a5040', 3, 15, 18, 6); r('#7a6e58', 3, 15, 18, 1); lin('#8a929a', 6, 13, 15, 4, 2); b('#8a929a', 13, 2, 7, 5); r('#2b2420', 15, 4, 3, 1); b('#a8322a', 4, 9, 4, 6) },
   acessorio({ r, b }) { b('#454d4f', 6, 8, 12, 12); r('#757f80', 8, 2, 1, 7); r('#a8322a', 14, 10, 2, 2); for (let i = 0; i < 4; i++) r('#1b1f1e', 8, 11 + i * 2, 5, 1); r('#8fb0b5', 14, 14, 3, 3) },
 }
+export const ladoIcone = (nome) => (temIconeDeItem(nome) ? 32 : ICONE)
 export function icone(nome) {
   return guardar('i ' + nome, () => {
     const [cv, c] = tela(ICONE, ICONE)
-    if (temIconeDeItem(nome)) { desenharIconeItem(nome, (x, y, cor) => { c.fillStyle = cor; c.fillRect(x, y, 1, 1) }); return cv }
+    if (temIconeDeItem(nome)) {
+      // ícones de item têm 32 px: o desenho do pacote, quando há, ou o do código centralizado
+      const [g, d] = tela(32, 32)
+      const img = IMAGENS_ITENS.get(PNG_DO_ICONE[nome])
+      if (img) d.drawImage(img, 0, 0)
+      else desenharIconeItem(nome, (x, y, cor) => { d.fillStyle = cor; d.fillRect(x + 4, y + 4, 1, 1) })
+      return g
+    }
     const p = pincel(c)
     if (ICONES[nome]) ICONES[nome](p)
     else {

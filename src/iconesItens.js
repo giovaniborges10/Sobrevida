@@ -352,10 +352,10 @@ const DESENHOS = {
 function disco2(px, cx, cy) { for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x * x + y * y <= 5 && cx + x >= cx - 1) px(cx + x, cy + y, x + y < 0 ? R.vermelho[0] : x + y > 1 ? R.vermelho[2] : R.vermelho[1]) }
 function disco0(px, cx, cy) { for (let y = -3; y <= 2; y++) for (let x = -3; x <= 3; x++) if (x * x + y * y <= 10) px(cx + x, cy + y, x + y > 2 ? R.couro[2] : R.couro[1]) }
 
-const APELIDOS = { chama: 'chama', fuzil: 'fuzil', pistola: 'pistola', cabeca: 'capacete', peito: 'jaqueta', botas: 'bota', acessorio: 'radio' }
+const APELIDOS = { improvisada: 'taco', chama: 'chama', fuzil: 'fuzil', pistola: 'pistola', cabeca: 'capacete', peito: 'jaqueta', botas: 'bota', acessorio: 'radio' }
 export const POR_TIPO = {
   Escudos: 'escudo', 'Impacto leve': 'taco', 'Impacto pesado': 'marreta', 'Lâminas curtas': 'faca', 'Lâminas longas': 'espada',
-  Machados: 'machado', Hastes: 'haste', Motorizadas: 'serra', Improvisadas: 'taco', Pistolas: 'pistola', Revólveres: 'revolver',
+  Machados: 'machado', Hastes: 'haste', Motorizadas: 'serra', Improvisadas: 'improvisada', Pistolas: 'pistola', Revólveres: 'revolver',
   Submetralhadoras: 'smg', Espingardas: 'espingarda', Fuzis: 'fuzil', 'Rifles de precisão': 'rifle', Metralhadoras: 'metralhadora',
   Arcos: 'arco', Bestas: 'besta', 'Lança-chamas': 'chama', Lançadores: 'lancador', Ferramentas: 'ferramenta', Elétricas: 'eletrica', Médicas: 'medica',
 }
@@ -386,3 +386,35 @@ export function desenharIconeItem(nome, p) {
   }
 }
 export const NOMES_ICONES = Object.keys(DESENHOS)
+
+// ---------- Desenhos do pacote de itens (public/itens, 32×32) ----------
+// pega: onde a mão segura; eixo: dois pontos ao longo da arma (o segundo é a ponta ou a boca do cano).
+// fixo: não gira com o golpe. espelhar: vira na horizontal depois de girar (o arco fica com a corda para trás).
+export const ARMAS_PNG = {
+  escudo_metal: { pega: [16, 16], fixo: true, esc: 0.42 },
+  taco_beisebol: { pega: [7, 26], eixo: [[7, 26], [26, 6]] },
+  taco_com_pregos: { pega: [7, 26], eixo: [[7, 26], [25, 6]] },
+  machado: { pega: [8, 26], eixo: [[8, 26], [23, 9]] },
+  haste: { pega: [9, 23], eixo: [[4, 28], [28, 3]] },
+  serra_eletrica: { pega: [8, 21], eixo: [[8, 21], [29, 6]] },
+  pistola: { pega: [11, 24], eixo: [[9, 13], [29, 7]] },
+  revolver: { pega: [8, 24], eixo: [[13, 12], [30, 5]] },
+  submetralhadora: { pega: [11, 24], eixo: [[8, 14], [29, 10]] },
+  espingarda: { pega: [9, 20], eixo: [[4, 22], [29, 9]] },
+  fuzil: { pega: [10, 20], eixo: [[3, 24], [29, 8]] },
+  rifle_precisao: { pega: [10, 19], eixo: [[4, 23], [29, 8]] },
+  metralhadora: { pega: [11, 21], eixo: [[4, 22], [29, 7]] },
+  arco: { pega: [15, 16], eixo: [[6, 29], [27, 3]], alvo: -Math.PI / 2, espelhar: true },
+  besta: { pega: [8, 24], eixo: [[12, 19], [29, 3]] },
+  lanca_chamas: { pega: [12, 22], eixo: [[12, 22], [29, 5]] },
+  furadeira: { pega: [10, 21], eixo: [[10, 20], [28, 4]] },
+  kit_medico: { pega: [16, 5], fixo: true, esc: 0.4 },
+}
+// ícone do item → desenho do pacote (os que faltam continuam desenhados no código)
+export const PNG_DO_ICONE = {
+  escudo: 'escudo_metal', taco: 'taco_beisebol', improvisada: 'taco_com_pregos', machado: 'machado', haste: 'haste', serra: 'serra_eletrica',
+  pistola: 'pistola', revolver: 'revolver', smg: 'submetralhadora', espingarda: 'espingarda', fuzil: 'fuzil', rifle: 'rifle_precisao',
+  metralhadora: 'metralhadora', arco: 'arco', besta: 'besta', chama: 'lanca_chamas', ferramenta: 'furadeira', medica: 'kit_medico',
+}
+// imagens carregadas pelo jogo (sprites.js); ficam vazias fora do navegador
+export const IMAGENS_ITENS = new Map()
