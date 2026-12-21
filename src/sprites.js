@@ -5,6 +5,7 @@ import { CATALOGO_SPRITES as C } from './spritesDados.js'
 import { formaDa } from './arte.js'
 import { CATALOGO } from './itens.js'
 import { ARMAS_PNG, PNG_DO_ICONE, IMAGENS_ITENS, chaveDoItem } from './iconesItens.js'
+import { carregarPets, faixaPet, quadrosPet, CEL_PET, PES_PET } from './petsSprites.js'
 
 const BASE = `${import.meta.env.BASE_URL}sprites/`
 const K = 1.5 // ampliação dos quadros nativos
@@ -28,6 +29,7 @@ export async function carregarSprites() {
   }
   for (const z in C.celulas) if (z !== 'sobrevivente') for (const a in ANIM_ZUMBI) tarefas.push(carregar(`zumbis/${z}/${a}.png`).then((i) => imgs.set(`${z}/${a}`, i)))
   // desenhos das armas: servem aos ícones e à mão dos personagens; se faltar algum, fica o desenho do código
+  tarefas.push(carregarPets(import.meta.env.BASE_URL))
   for (const k in ARMAS_PNG) tarefas.push(new Promise((ok) => { const i = new Image(); i.onload = () => { IMAGENS_ITENS.set(k, i); ok() }; i.onerror = ok; i.src = `${import.meta.env.BASE_URL}itens/${k}.png` }))
   await Promise.all(tarefas)
   pronto = [...imgs.values()].every(Boolean)
@@ -137,12 +139,12 @@ function montar(h, anim, semArma = false) {
 }
 
 // Desenha um quadro nativo ampliado K vezes, com os pés em (x, chao), em unidades do cenário (px pixels por unidade).
-function quadro(c, folha, f, cel, pes, x, chao, px, res = 1) {
-  const dx = (Math.round(x * px) - (cel * K) / 2) / px
-  const dy = (Math.round(chao * px) - pes * K) / px
+function quadro(c, folha, f, cel, pes, x, chao, px, res = 1, k = K) {
+  const dx = (Math.round(x * px) - (cel * k) / 2) / px
+  const dy = (Math.round(chao * px) - pes * k) / px
   const suave = c.imageSmoothingEnabled
   c.imageSmoothingEnabled = false
-  c.drawImage(folha, f * cel * res, 0, cel * res, cel * res, dx, dy, (cel * K) / px, (cel * K) / px)
+  c.drawImage(folha, f * cel * res, 0, cel * res, cel * res, dx, dy, (cel * k) / px, (cel * k) / px)
   c.imageSmoothingEnabled = suave
 }
 
@@ -163,6 +165,28 @@ export function bocaDaArma(h, anim, f) {
 export function desenharSprite(c, x, chao, h, anim, f, px) {
   if (!pronto || !idDe(h)) return false
   quadro(c, montar(h, anim), f % ANIM[anim], CEL, PES, x, chao, px, R)
+  return true
+}
+
+// No abrigo, parado com a arma nas costas (pacote de animações). As faixas carregam na primeira vez;
+// até lá, e para armas sem desenho, fica o quadro parado comum.
+const costas = new Map()
+export function desenharSpriteAbrigo(c, x, chao, h, f, px) {
+  if (!pronto || !idDe(h)) return false
+  const png = pngDa(h)
+  const k = png && `${idDe(h)}/${png}`
+  if (k && !costas.has(k)) { costas.set(k, null); carregar(`../animacoes/${k}.png`).then((i) => costas.set(k, i)) }
+  const img = k && costas.get(k)
+  if (img) quadro(c, img, f % 4, CEL, PES, x, chao, px)
+  else quadro(c, montar(h, 'parado', true), f % ANIM.parado, CEL, PES, x, chao, px, R)
+  return true
+}
+
+// Pet na cena: anim parado, andar, reacao, voar ou levitar. Devolve false se não houver desenho.
+export function desenharPet(c, x, chao, nome, anim, f, px) {
+  const faixa = faixaPet(nome, anim)
+  if (!faixa) return false
+  quadro(c, faixa, f % quadrosPet(anim), CEL_PET, PES_PET, x, chao, px, 1, 1) // 1 pixel do buffer por pixel: 2/3 do tamanho de quem segura
   return true
 }
 

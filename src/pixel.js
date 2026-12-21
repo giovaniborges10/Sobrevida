@@ -2,6 +2,7 @@
 import { CATALOGO, TIPOS } from './itens.js'
 import { funcao } from './motor.js'
 import { VISUAL } from './visual.js'
+import { faixaPet } from './petsSprites.js'
 import { desenharIconeItem, temIconeDeItem, chaveDoItem, PNG_DO_ICONE, IMAGENS_ITENS } from './iconesItens.js'
 
 export function tela(w, h) {
@@ -354,9 +355,10 @@ const FUNDO_PET = { cao: '#3a3328', gato: '#33303a', ave: '#2c3640', aspirador: 
 export function retratoPet(nome) {
   return guardar('p ' + nome, () => {
     const [forma, v] = VISUAL_PET[nome]
+    const sprite = faixaPet(nome, 'parado') // desenho do pacote, quando o pet tem um
     const [corpo, c] = tela(RETRATO, RETRATO)
-    DESENHO_PET[forma](pincel(c), v)
-    contornar(corpo)
+    if (sprite) c.drawImage(sprite, 0, 0, 32, 32, 2, 4, 32, 32) // pés na linha 34
+    else { DESENHO_PET[forma](pincel(c), v); contornar(corpo) }
     const [cv, f] = tela(RETRATO, RETRATO)
     const q = pincel(f).r
     const fundo = FUNDO_PET[forma]
