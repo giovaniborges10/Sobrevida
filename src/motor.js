@@ -302,6 +302,62 @@ export function equiparMelhores(e) {
   return trocas
 }
 
+// ---------- Melhor equipe ----------
+
+// Bônus de quem ainda pode subir muito de nível: até +15% na nota, para quem está no nível 1.
+export const POTENCIAL = 0.15
+export const folga = (h) => (nivelMaximo(h) - h.nivel) / nivelMaximo(h)
+
+// Poder que o sobrevivente teria usando os melhores destes itens, um por espaço.
+export function poderComMelhores(e, h, itens) {
+  const equip = {}
+  const usados = new Set()
+  for (const slot in SLOTS) {
+    let melhor = null
+    let mais = poder(e, h, equip)
+    for (const it of itens) {
+      if (usados.has(it) || CATALOGO.get(it.nome).categoria !== categoriaDoSlot(slot) || !podeUsar(funcao(h), it)) continue
+      const p = poder(e, h, { ...equip, [slot]: it })
+      if (p > mais) [melhor, mais] = [it, p]
+    }
+    if (melhor) { equip[slot] = melhor; usados.add(melhor) }
+  }
+  return poder(e, h, equip)
+}
+
+// Nota de cada sobrevivente saudável: o poder com os melhores itens do grupo (já conta nível, Qualidade e raridade)
+// e o bônus de potencial. Os itens dos feridos ficam com eles.
+export function notasDeEquipe(e) {
+  const vivos = e.grupo.filter(saudavel)
+  const itens = [...e.mochila, ...vivos.flatMap((h) => Object.values(h.equip))]
+  return new Map(vivos.map((h) => [h, poderComMelhores(e, h, itens) * (1 + POTENCIAL * folga(h))]))
+}
+
+// Põe na equipe os 5 de nota maior e passa para eles os melhores itens. Quem sai empresta os itens;
+// o que ninguém da equipe quis volta para o dono. Devolve quem entrou e quem saiu, ou null se nada mudou.
+export function montarMelhorEquipe(e) {
+  const notas = notasDeEquipe(e)
+  if (!notas.size) return null
+  const melhores = [...notas.keys()].sort((a, b) => notas.get(b) - notas.get(a) || a.id - b.id).slice(0, EQUIPE_MAX)
+  const novos = new Set(melhores.map((h) => h.id))
+  const saem = e.equipe.filter((id) => !novos.has(id))
+  const entram = melhores.filter((h) => !e.equipe.includes(h.id)).map((h) => h.id)
+  // os itens de quem fica de fora vão para a mochila, anotando o dono
+  const donos = new Map()
+  for (const h of e.grupo) if (saudavel(h) && !novos.has(h.id)) for (const slot in h.equip) { donos.set(h.equip[slot], [h, slot]); e.mochila.push(h.equip[slot]); delete h.equip[slot] }
+  if (saem.length || entram.length) {
+    const fila = [...entram]
+    e.equipe = e.equipe.map((id) => (novos.has(id) ? id : fila.shift()))
+    e.equipe.push(...fila)
+    mudouEquipe(e)
+  }
+  const trocas = equiparMelhores(e)
+  for (const [it, [h, slot]] of donos) if (e.mochila.includes(it) && !h.equip[slot]) { e.mochila = e.mochila.filter((x) => x !== it); h.equip[slot] = it }
+  atualizar(e)
+  e.rev++
+  return saem.length || entram.length || trocas ? { entram, saem, trocas } : null
+}
+
 export function desmontar(e, ids) {
   const vao = new Set(ids)
   let total = 0

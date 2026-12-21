@@ -46,7 +46,7 @@ header button{font-size:20px}
 .recursos{display:flex;align-items:center;flex-wrap:wrap;gap:8px 26px;padding:0 4px 12px;color:var(--mut)}
 .recurso{display:flex;align-items:center;gap:8px}.recurso canvas{width:36px;height:36px}
 .recurso b{font:400 34px/1 var(--t);color:var(--osso);font-variant-numeric:tabular-nums}.sucata b{color:var(--mostarda)}
-.recursos .forte{margin-left:auto}
+.recursos [data-a=melhorEquipe]{margin-left:auto}
 #time{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
 #time button{--p:4px;display:flex;gap:10px;text-align:left;align-items:center;background:var(--c);box-shadow:none;padding:4px;min-height:112px;font-family:inherit;position:relative;isolation:isolate}
 #time button::before{content:"";position:absolute;inset:4px;background:var(--fundo2);clip-path:var(--pix);z-index:-1}
@@ -126,7 +126,7 @@ body{font-size:16px;padding-bottom:76px}
 #abas{position:fixed;inset:auto 0 0;z-index:2;background:#141917;gap:0;padding:4px 2px;border-top:3px solid #6a3a22}
 #abas button{flex:1;width:auto;font-size:17px;padding:4px 0 8px}#abas .icone{width:36px;height:36px}#abas i{right:8px;top:0;font-size:14px;line-height:18px;min-width:18px;padding:0 5px}
 .marca{font-size:30px}header{padding:8px 12px 6px;gap:10px;font-size:14px}header button{font-size:18px;padding:6px 10px 8px}
-.esquadrao{padding:20px 4px 6px}.recursos{gap:8px 14px}.recurso canvas{width:24px;height:24px}.recurso b{font-size:26px}.recursos .forte{margin:0;width:100%}
+.esquadrao{padding:20px 4px 6px}.recursos{gap:8px 14px}.recurso canvas{width:24px;height:24px}.recurso b{font-size:26px}.recursos button{margin:0;width:100%}
 #time{gap:4px}#time button{--p:3px;min-height:0;padding:9px 4px}.foto .retrato{width:54px;height:54px}.dados b{font-size:18px}.dados small{display:block;font-size:13px}.dados small span{display:none}.barra{height:7px}.foto em{font-size:18px}#time .vazio{font-size:17px}
 #painel{padding:26px 8px 24px}.lista,#lista{grid-template-columns:1fr}
 .slots button,.item{padding:8px 8px 8px 12px;gap:4px 10px}.ficha .retrato{width:72px;height:72px}

@@ -295,6 +295,11 @@ const ACOES = {
   aba: ({ v }) => { aba = v; if (v === 'saquear') buscarJogadores(); if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
+  melhorEquipe: () => {
+    const r = agir('montarMelhorEquipe')
+    const nomes = (ids) => ids.map((id) => M.doGrupo(e, id).nome).join(', ')
+    recado(!r ? 'A equipe já é a mais forte' : r.entram.length ? `Entram: ${nomes(r.entram)}. Saem: ${nomes(r.saem) || 'ninguém'}` : `Mesma equipe, ${r.trocas} ${r.trocas === 1 ? 'item trocado' : 'itens trocados'}`)
+  },
   melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
   resgatar: () => { const h = agir('resgatar'); if (h) mostrarAchado(h, 'Sobrevivente resgatado') },
   entrar: ({ id }) => { if (!agir('escalar', Number(id))) abrirTroca(Number(id)) },
