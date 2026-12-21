@@ -142,8 +142,10 @@ function abaSaque() {
   const ordem = [...alvos].sort((a, b) => b.sel - a.sel)
   return `${cabeca}<div class="mapasaque"><canvas id="mapasaque" width="${MAPA.largura}" height="${MAPA.altura}" data-mapa role="img" aria-label="Mapa com seu abrigo no centro e os alvos em volta"></canvas>
     <p class="mut legenda"><span class="m npc"></span>Acampamento <span class="m jog"></span>Jogador. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
+    ${conta && jogadores.apelido ? `<div class="porapelido"><label for="apelidoalvo">Atacar um jogador pelo apelido</label><div><input id="apelidoalvo" data-k="apelidoalvo" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Apelido" value="${esc(apelidoAlvo)}">${botao('atacarNome', 'Atacar', {}, 'class="forte"')}</div><small class="mut">Vale a mesma regra do mapa: Central de Comando até 2 níveis de diferença e abrigo sem proteção. A luta é sua equipe contra a equipe dele e o portão do abrigo.</small></div>` : ''}
     ${aviso ? `<p class="mut">${aviso}</p>` : ''}<div class="lista">${ordem.map(cartaoAlvo).join('')}</div>`
 }
+let apelidoAlvo = ''
 async function buscarJogadores(forcar = false) {
   if (!conta || !e || !M.saqueAberto(e) || (!forcar && Date.now() - jogadores.em < 60000)) return
   jogadores.em = Date.now()
@@ -161,8 +163,8 @@ async function saquearJogador(apelido) {
   texto('situacao', 'Saqueando…')
   if ((await conta.enviar()) !== 'ok') return recado('Sem conexão com o servidor. Tente de novo.')
   const r = await pedir({ op: 'saquear', alvo: apelido, rev: conta.enviar.rev() })
-  if (r.status === 200) { await abrirNuvem(false, true); contarSaque(r.resultado); jogadores.em = 0; return buscarJogadores() }
-  const motivo = { escudo: 'Esse abrigo acabou de ficar protegido.', alvo: 'Esse abrigo não está mais ao seu alcance.', apelido: 'Escolha um apelido no Ranking primeiro.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não aceitou o saque. Tente de novo.'
+  if (r.status === 200) { await abrirNuvem(false, true); if (r.resultado?.luta) await mostrarLuta(r.resultado); contarSaque(r.resultado); jogadores.em = 0; return buscarJogadores() }
+  const motivo = { escudo: 'Esse abrigo está protegido de saques agora.', alvo: 'Esse abrigo não existe ou não está ao seu alcance (Central de Comando com mais de 2 níveis de diferença).', apelido: 'Escolha um apelido no Ranking primeiro.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não aceitou o saque. Tente de novo.'
   recado(motivo)
   jogadores.em = 0
   buscarJogadores(true)
@@ -208,6 +210,7 @@ const ORDENS = {
 const ABAS = {
   equipe: ['Equipe', () => 0, () => {
     const time = M.membros(e)
+    if (!time.length) return `<h2>Equipe</h2><p class="mut">Ninguém na equipe agora. ${e.voltam.length ? 'A equipe está ferida e volta quando sarar, ou' : 'Ponha'} sobreviventes saudáveis na equipe pela aba Sobreviventes.</p>`
     const h = time.find((x) => x.id === escolhido) ?? time[0]
     escolhido = h.id
     const a = M.atributos(e, h)
@@ -393,6 +396,13 @@ const ACOES = {
   saquear: async ({ t, id }) => {
     if (t === 'npc') return contarSaque(agir('saquearNpc', Number(id)))
     if (await perguntar(`Saquear ${id}?`, `Gasta 1 dos seus saques. Se a equipe perder, volta ferida.`, 'Saquear')) await saquearJogador(id)
+  },
+  atacarNome: async () => {
+    const nome = ($('apelidoalvo')?.value ?? '').trim()
+    if (!nome) return recado('Escreva o apelido de quem você quer atacar.')
+    if (nome.toLowerCase() === (jogadores.apelido ?? '').toLowerCase()) return recado('Esse é o seu apelido.')
+    if (e.saque.cargas < 1) return recado('Sem saques guardados agora.')
+    if (await perguntar(`Atacar ${nome}?`, 'Gasta 1 dos seus saques. Sua equipe luta contra a equipe dele e o portão do abrigo. Se perder, volta ferida.', 'Atacar')) await saquearJogador(nome)
   },
   tratar: ({ id }) => { if (agir('tratar', Number(id))) recado('Curado') },
   obra: ({ n }) => abrirObra(n),
@@ -587,7 +597,7 @@ function faixaDaEquipe() {
 
 function painel(ja) {
   const marca = `${e.rev} ${aba}`
-  const ocupado = apertando || document.activeElement?.tagName === 'SELECT'
+  const ocupado = apertando || ['SELECT', 'INPUT'].includes(document.activeElement?.tagName)
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
@@ -658,7 +668,7 @@ function telas(qual) {
 function parar(tela = 'carregando') {
   partida = e = null
   if (conta) conta.enviar = null
-  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking', 'passe']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
+  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking', 'passe', 'batalha']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
   texto('situacao', '')
   telas(tela)
 }
@@ -935,6 +945,52 @@ async function abrirRanking(tipo = tipoRanking) {
   }
 }
 $('abrirranking').onclick = () => abrirRanking()
+document.addEventListener('input', (ev) => { if (ev.target.id === 'apelidoalvo') apelidoAlvo = ev.target.value })
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'apelidoalvo') { ev.preventDefault(); document.querySelector('[data-a=atacarNome]')?.click() } })
+
+// ---------- Batalha entre jogadores ----------
+
+// Mostra a luta golpe a golpe. r: o resultado do saque, com luta { a, d, golpes }. Termina quando a janela fecha.
+function mostrarLuta(r) {
+  const { a, d, golpes } = r.luta
+  const janela = $('batalha')
+  const cartao = (l, k, i) => `<li data-l="${k}-${i}" style="--c:${l.raridade === 'portao' ? '#9a8a70' : I.RARIDADES.get(l.raridade)?.color ?? '#888'}">
+    ${l.raridade === 'portao' ? '<canvas class="retrato" width="96" height="96" data-menu="abrigo" aria-hidden="true"></canvas>' : `<canvas class="retrato" width="${ROSTO}" height="${ROSTO}" data-retrato="${esc(l.nome)}" aria-hidden="true"></canvas>`}
+    <b>${esc(l.nome)}</b><span class="barra vida"><i style="width:100%"></i></span><small>${fmt(l.vid)}</small></li>`
+  $('batalhat').textContent = `Ataque a ${r.nome}`
+  $('batalhac').innerHTML = `<div class="lados"><section><h3>Sua equipe</h3><ol>${a.map((l, i) => cartao(l, 0, i)).join('')}</ol></section>
+    <span class="contra" aria-hidden="true">×</span><section><h3>${esc(r.nome)}</h3><ol>${d.map((l, i) => cartao(l, 1, i)).join('')}</ol></section></div>
+    <p id="batalhaf" class="mut" role="status">A luta começou.</p>`
+  pintar($('batalhac'))
+  const lados = [a, d]
+  const vida = [a.map((l) => l.vid), d.map((l) => l.vid)]
+  const el = (k, i) => $('batalhac').querySelector(`[data-l="${k}-${i}"]`)
+  const aplicar = ([k, i, j, dano, crit], animar) => {
+    vida[1 - k][j] = Math.max(0, vida[1 - k][j] - dano)
+    const alvo = el(1 - k, j), quem = el(k, i), resta = vida[1 - k][j]
+    alvo.querySelector('i').style.width = `${(100 * resta) / lados[1 - k][j].vid}%`
+    alvo.querySelector("small").textContent = fmt(resta)
+    if (!resta) alvo.classList.add('caiu')
+    if (!animar) return
+    for (const [n, c] of [[quem, 'bate'], [alvo, 'apanha']]) { n.classList.remove(c); void n.offsetWidth; n.classList.add(c) }
+    const num = document.createElement('em')
+    num.className = crit ? 'dano crit' : 'dano'
+    num.textContent = fmt(dano)
+    alvo.append(num)
+    setTimeout(() => num.remove(), 700)
+  }
+  const fim = () => { $('batalhaf').textContent = r.vitoria ? 'Sua equipe venceu.' : `${r.nome} segurou o ataque.`; $('batalhaf').className = r.vitoria ? 'mais' : 'menos'; $('batalhab').textContent = 'Ver o resultado' }
+  let n = 0, timer = 0
+  const passo = Math.max(25, Math.min(140, 9000 / Math.max(1, golpes.length)))
+  const pular = () => { clearTimeout(timer); while (n < golpes.length) aplicar(golpes[n++], false); fim() }
+  const andar = () => { if (n >= golpes.length) return fim(); aplicar(golpes[n++], true); timer = setTimeout(andar, passo) }
+  $('batalhab').textContent = 'Pular'
+  $('batalhab').onclick = (ev) => { if (n < golpes.length) { ev.preventDefault(); pular() } }
+  janela.showModal()
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) pular()
+  else timer = setTimeout(andar, 500)
+  return new Promise((ok) => janela.addEventListener('close', () => { clearTimeout(timer); ok() }, { once: true }))
+}
 
 // ---------- Passe de temporada ----------
 
