@@ -171,12 +171,19 @@ test('quem cai fica ferido, a equipe recua, se cura no abrigo e volta sozinha', 
   assert.equal(vitorias, M.TREINO)
 })
 
-test('luta sem desfecho acaba no limite de tempo', () => {
+test('luta não tem limite de tempo: continua até a horda morrer', () => {
   const e = M.novoJogo('Chico Tatuado', sementes(1))
-  for (const p of e.luta.herois) p.a.VID = p.vida = 1e12
-  for (const p of e.luta.herois) p.a.ATQ = 0
-  for (let i = 0; i < (M.LIMITE_LUTA + 1) / M.PASSO; i++) M.passo(e)
-  assert.equal(e.quedas, 1)
+  const fase = e.fase
+  const l = e.luta
+  l.imune = 1e9 // ninguém da equipe apanha
+  for (const p of l.herois) { p.a.ATQ = 0; p.a.RES = 100 } // e ninguém mata nem adoece
+  for (let i = 0; i < 600 / M.PASSO; i++) M.passo(e)
+  assert.equal(e.quedas, 0)
+  assert.equal(e.luta, l, 'dez minutos depois ainda é a mesma luta')
+  for (const p of l.herois) p.a.ATQ = 1e9
+  for (let i = 0; i < 120 / M.PASSO && e.luta === l; i++) M.passo(e)
+  assert.notEqual(e.luta, l, 'agora a horda morreu e a luta acabou')
+  assert.equal(e.quedas, 0)
 })
 
 test('melhoria cobra sucata, e o nível para no máximo da raridade', () => {

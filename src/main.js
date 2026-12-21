@@ -516,7 +516,7 @@ function aoVivo() {
   const feridos = e.grupo.filter((h) => h.ferido)
   texto('fase', fora ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
   texto('zona', fora ? (e.local === 'curando' ? `Cuidando dos feridos. A equipe sai em ${tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e))}` : 'Parados até você mandar sair') : e.parada ? 'Repetindo esta fase' : e.treino ? `Treinando: ${e.treino} para tentar de novo` : M.zona(e.fase))
-  texto('resto', fora ? `Próxima luta: setor ${M.nomeFase(e.fase)}` : `${l.espera.length + l.zumbis.length} de ${l.total} zumbis, ${Math.max(0, Math.ceil(l.resta))} s`)
+  texto('resto', fora ? `Próxima luta: setor ${M.nomeFase(e.fase)}` : `${l.espera.length + l.zumbis.length} de ${l.total} zumbis`)
   texto('ordem', fora ? 'Sair para lutar' : 'Voltar ao abrigo')
   $('ordem').classList.toggle('forte', fora)
   $('tela').setAttribute('aria-label', fora ? 'O abrigo e suas construções' : 'Batalha automática entre sua equipe e os zumbis')

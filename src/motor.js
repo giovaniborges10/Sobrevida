@@ -34,7 +34,6 @@ const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOI
 const CHANCE_ITEM = 0.035 // por abate
 export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
-export const LIMITE_LUTA = 120 // segundos até a horda cercar a equipe
 export const GANHO_MELHORIA = 1.04
 export const FERIDO = 2 * 60 // segundos para quem caiu se recuperar no abrigo, sem Enfermaria
 export const RECUAR = { primeiro: 'quando alguém cai', metade: 'quando metade cai', todos: 'só quando todos caem' }
@@ -737,7 +736,7 @@ function iniciarFase(e) {
   if (pet.escudo) for (const p of herois) p.escudo = (p.a.VID * pet.escudo) / 100
   e.luta = {
     // vidas e soro: uma vez por fase, só valem com o pet certo na equipe
-    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, resta: LIMITE_LUTA,
+    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, tempo: 0,
     provocador: null, bAtq: 0, bDef: 0, imune: 0, torreta: 0, tiro: 0, dono: null,
   }
   posicionar(e.luta)
@@ -793,7 +792,7 @@ function acoes(e, rnd) {
       }
       if (l.pet.esquiva && rnd() * 100 < l.pet.esquiva) return
       let d = ((dano * 100) / (100 + p.a.DEF * (l.bDef > 0 ? 1.15 : 1))) * (p.guarda > 0 ? 0.5 : 1)
-      if (l.pet.inicio && LIMITE_LUTA - l.resta < 10) d *= 1 - l.pet.inicio / 100
+      if (l.pet.inicio && l.tempo < 10) d *= 1 - l.pet.inicio / 100
       const barra = Math.min(p.escudo, d)
       p.escudo -= barra
       d -= barra
@@ -955,10 +954,10 @@ export function passo(e) {
     aviso(e, 'habilidade', FRENTE_X, { id: 0, nome: 'Soro da Cobaia 47' })
   }
 
-  l.resta -= dt
+  l.tempo += dt
+  // sem limite de tempo: a luta só acaba quando a horda morre ou a equipe cai
   if (caiuDemais(e)) perdeu(e)
   else if (!l.zumbis.length && !l.espera.length) venceu(e)
-  else if (l.resta <= 0) perdeu(e)
 }
 
 // ---------- Feridos e recuo ----------
