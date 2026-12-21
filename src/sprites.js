@@ -3,6 +3,8 @@
 // Os quadros são nativos (32 px; 40 nos zumbis grandes) e aparecem ampliados 2x, sem suavizar.
 import { CATALOGO_SPRITES as C } from './spritesDados.js'
 import { formaDa } from './arte.js'
+import { CATALOGO } from './itens.js'
+import { ARMAS_PNG, PNG_DO_ICONE, IMAGENS_ITENS, chaveDoItem } from './iconesItens.js'
 
 const BASE = `${import.meta.env.BASE_URL}sprites/`
 const K = 1.5 // ampliação dos quadros nativos
@@ -25,6 +27,8 @@ export async function carregarSprites() {
     tarefas.push(carregar(`personagens/${id}/retrato.png`).then((i) => imgs.set(`${id}/retrato`, i)))
   }
   for (const z in C.celulas) if (z !== 'sobrevivente') for (const a in ANIM_ZUMBI) tarefas.push(carregar(`zumbis/${z}/${a}.png`).then((i) => imgs.set(`${z}/${a}`, i)))
+  // desenhos das armas: servem aos ícones e à mão dos personagens; se faltar algum, fica o desenho do código
+  for (const k in ARMAS_PNG) tarefas.push(new Promise((ok) => { const i = new Image(); i.onload = () => { IMAGENS_ITENS.set(k, i); ok() }; i.onerror = ok; i.src = `${import.meta.env.BASE_URL}itens/${k}.png` }))
   await Promise.all(tarefas)
   pronto = [...imgs.values()].every(Boolean)
   return pronto
@@ -82,23 +86,50 @@ function desenharArma(c, forma, hx, hy, ang) {
 }
 export const deFogo = (forma) => !!ARMAS[forma]?.fogo
 
+// Desenho do pacote que o sobrevivente segura, ou null para usar o do código.
+const ESC = 0.5 // tamanho da arma em relação ao desenho de 32 px
+const R = 2 // os quadros com arma são montados no dobro da resolução, para a arma reduzida não perder os detalhes
+function pngDa(h) {
+  const chave = h.equip?.arma ? chaveDoItem(CATALOGO.get(h.equip.arma.nome)) : formaDa(h)
+  const k = PNG_DO_ICONE[chave]
+  return k && IMAGENS_ITENS.has(k) ? k : null
+}
+const anguloDo = (d) => Math.atan2(d.eixo[1][1] - d.eixo[0][1], d.eixo[1][0] - d.eixo[0][0])
+// Giro aplicado ao desenho para a arma apontar no ângulo pedido.
+// Espelhado, o eixo do desenho passa a apontar para -ângulo; por isso o giro soma em vez de subtrair.
+const giroDe = (d, ang) => (d.fixo ? 0 : (d.alvo ?? ang) + (d.espelhar ? 1 : -1) * anguloDo(d))
+function desenharPng(c, k, hx, hy, ang) {
+  const d = ARMAS_PNG[k]
+  c.save()
+  c.translate(hx, hy)
+  c.rotate(giroDe(d, ang))
+  if (d.espelhar) c.scale(1, -1) // espelha no eixo da arma: o arco fica com a corda do lado de quem segura
+  c.scale(d.esc ?? ESC, d.esc ?? ESC)
+  c.drawImage(IMAGENS_ITENS.get(k), -d.pega[0], -d.pega[1])
+  c.restore()
+}
+
 // ---------- Sobreviventes ----------
 
 const montados = new Map()
+const anguloNa = (forma, anim, f) => (deFogo(forma) ? 0 : anim === 'ataque_corpo_a_corpo' ? GOLPE[f] : DESCANSO)
 function montar(h, anim, semArma = false) {
   const id = idDe(h)
   const forma = anim === 'caido' || semArma ? '' : formaDa(h)
-  const k = `${id}|${anim}|${forma}`
+  const png = forma ? pngDa(h) : null
+  const k = `${id}|${anim}|${forma}|${png}`
   if (montados.has(k)) return montados.get(k)
   const n = ANIM[anim]
-  const cv = Object.assign(document.createElement('canvas'), { width: CEL * n, height: CEL })
+  const cv = Object.assign(document.createElement('canvas'), { width: CEL * n * R, height: CEL * R })
   const c = cv.getContext('2d')
-  c.drawImage(imgs.get(`${id}/${anim}`), 0, 0)
+  c.imageSmoothingEnabled = false
+  c.drawImage(imgs.get(`${id}/${anim}`), 0, 0, CEL * n * R, CEL * R)
   if (forma) C.maos[id][anim].forEach(([x, y], f) => {
-    const fogo = deFogo(forma)
-    const ang = fogo ? 0 : anim === 'ataque_corpo_a_corpo' ? GOLPE[f] : DESCANSO
-    c.save(); c.beginPath(); c.rect(f * CEL, 0, CEL, CEL); c.clip()
-    desenharArma(c, forma, f * CEL + x, y, ang)
+    const ang = anguloNa(forma, anim, f)
+    c.save(); c.beginPath(); c.rect(f * CEL * R, 0, CEL * R, CEL * R); c.clip()
+    c.scale(R, R)
+    if (png) desenharPng(c, png, f * CEL + x, y, ang)
+    else desenharArma(c, forma, f * CEL + x, y, ang)
     c.restore()
   })
   montados.set(k, cv)
@@ -106,12 +137,12 @@ function montar(h, anim, semArma = false) {
 }
 
 // Desenha um quadro nativo ampliado K vezes, com os pés em (x, chao), em unidades do cenário (px pixels por unidade).
-function quadro(c, folha, f, cel, pes, x, chao, px) {
+function quadro(c, folha, f, cel, pes, x, chao, px, res = 1) {
   const dx = (Math.round(x * px) - (cel * K) / 2) / px
   const dy = (Math.round(chao * px) - pes * K) / px
   const suave = c.imageSmoothingEnabled
   c.imageSmoothingEnabled = false
-  c.drawImage(folha, f * cel, 0, cel, cel, dx, dy, (cel * K) / px, (cel * K) / px)
+  c.drawImage(folha, f * cel * res, 0, cel * res, cel * res, dx, dy, (cel * K) / px, (cel * K) / px)
   c.imageSmoothingEnabled = suave
 }
 
@@ -119,13 +150,19 @@ function quadro(c, folha, f, cel, pes, x, chao, px) {
 export function bocaDaArma(h, anim, f) {
   if (!pronto || !idDe(h)) return null
   const [x, y] = C.maos[idDe(h)][anim][f % ANIM[anim]]
+  const png = pngDa(h)
+  if (png && !ARMAS_PNG[png].fixo && !ARMAS_PNG[png].espelhar) { // ponta do desenho, girada como na mão
+    const d = ARMAS_PNG[png], g = giroDe(d, anguloNa(formaDa(h), anim, f)), e = d.esc ?? ESC
+    const vx = (d.eixo[1][0] - d.pega[0]) * e, vy = (d.eixo[1][1] - d.pega[1]) * e
+    return [(x + vx * Math.cos(g) - vy * Math.sin(g) - CEL / 2) * K, (y + vx * Math.sin(g) + vy * Math.cos(g) - PES) * K]
+  }
   return [(x + 4 - CEL / 2) * K, (y - PES) * K]
 }
 
 // anim: parado, andar, ataque_corpo_a_corpo, recuo, dano ou caido. Devolve false se os sprites não carregaram.
 export function desenharSprite(c, x, chao, h, anim, f, px) {
   if (!pronto || !idDe(h)) return false
-  quadro(c, montar(h, anim), f % ANIM[anim], CEL, PES, x, chao, px)
+  quadro(c, montar(h, anim), f % ANIM[anim], CEL, PES, x, chao, px, R)
   return true
 }
 

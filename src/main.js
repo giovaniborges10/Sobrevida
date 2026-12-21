@@ -7,7 +7,7 @@ import * as S from './saque.js'
 import { desenharMapa, alvoNoPonto, lugarDoJogador, MAPA } from './mapaSaque.js'
 import { HABILIDADES } from './habilidades.js'
 import { desenhar, CENA, areasDoAbrigo, focarAbrigo, areaDoBau } from './cena.js'
-import { retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
+import { retratoPet, icone, iconeDoItem, ladoIcone, vestirPagina, RETRATO } from './pixel.js'
 import { retrato as pintarRetrato } from './arte.js'
 import { vestirFundo } from './fundo.js'
 import { iconeDeMenu } from './icones.js'
@@ -50,7 +50,7 @@ const c = $('tela').getContext('2d')
 
 const rar = (x) => I.RARIDADES.get(x.raridade)
 const retrato = (h) => `<canvas class="retrato" width="${ROSTO}" height="${ROSTO}" data-retrato="${h.nome}" aria-hidden="true"></canvas>`
-const desenho = (nome) => `<canvas class="icone" width="24" height="24" data-icone="${nome}" aria-hidden="true"></canvas>`
+const desenho = (nome) => { const n = ladoIcone(nome); return `<canvas class="icone${n > 24 ? ' i32' : ''}" width="${n}" height="${n}" data-icone="${nome}" aria-hidden="true"></canvas>` }
 const botao = (acao, rotulo, dados = {}, extra = '') => `<button type="button" data-a="${acao}" data-k="${acao}${Object.values(dados).join('-')}" ${Object.entries(dados).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${extra}>${rotulo}</button>`
 const tipoItem = (it) => { const b = I.CATALOGO.get(it.nome); return b.categoria === 'arma' ? b.tipo : b.categoria === 'acessorio' ? 'Acessório' : `${CATEGORIAS[b.categoria]}, ${b.tipo.toLowerCase()}` }
 
