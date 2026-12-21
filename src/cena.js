@@ -11,7 +11,7 @@ import { desenharPatio, LUGARES } from './patio.js'
 const K = 3
 export const CENA = { largura: LARG * K, altura: ALT * K }
 const X = (x) => Math.round((x + 50) / 2) // posição do motor -> pixel do cenário
-const FONTE = '"Tiny5", "Segoe UI", sans-serif'
+const FONTE = '"Nunito", "Segoe UI", sans-serif'
 const TITULO = FONTE
 const ESC = 0.85 // tamanho dos personagens: a câmera fica um pouco mais longe
 const calmo = matchMedia('(prefers-reduced-motion: reduce)')
