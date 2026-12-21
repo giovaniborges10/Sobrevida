@@ -40,7 +40,7 @@ header button{font:800 13px var(--n);letter-spacing:.04em;text-transform:upperca
 .secao{display:flex;flex-direction:column;align-items:stretch}
 .secao>small{font:900 11px var(--n);letter-spacing:.08em;text-transform:uppercase;color:var(--g);text-align:center;padding-bottom:3px;border-bottom:2px solid var(--g);margin-bottom:6px;text-shadow:0 1px 0 #000}
 .secao>div{display:flex;gap:4px}
-#abas button{width:88px;padding:4px 2px 6px;background:none;border:0;box-shadow:none;color:#f0dcff;font:900 12px var(--n);letter-spacing:.05em;text-transform:uppercase;text-shadow:0 2px 0 #000}
+#abas button{width:auto;min-width:88px;padding:4px 6px 6px;background:none;border:0;box-shadow:none;color:#f0dcff;font:900 12px var(--n);letter-spacing:.05em;text-transform:uppercase;text-shadow:0 2px 0 #000}
 #abas .icone{width:46px;height:46px;image-rendering:auto;filter:drop-shadow(0 3px 0 #0008);transition:transform .12s}
 #abas button:hover .icone{transform:translateY(-2px)}#abas button[aria-current=true] .icone{filter:drop-shadow(0 3px 0 #0008) drop-shadow(0 0 8px #ffd36a99)}
 #abas button:hover{background:#ffffff0c;color:#fff}
@@ -98,7 +98,7 @@ dialog::backdrop{background:#14041fcc}
 .cena,.esquadrao,#painel,#escolha,dialog{border-width:2px}
 #abas{background:linear-gradient(#2e0e48,#1c0830);border-top:2px solid var(--ouro);gap:0;flex-wrap:nowrap;justify-content:space-around;padding:2px}
 .secao>small{display:none}.secao>div{gap:0}
-#abas button{width:auto;flex:1;font-size:7px;letter-spacing:0;padding:3px 2px 6px}#abas .icone{width:32px;height:32px}
+#abas button span{overflow:visible}#abas button.longo{flex:1.5}#abas button{width:auto;min-width:0;flex:1;font-size:6.5px;letter-spacing:0;padding:3px 2px 6px}#abas .icone{width:32px;height:32px}
 #abas button[aria-current=true]::after{bottom:auto;top:-5px}
 .marca{font-size:20px}header button{font-size:9px;padding:6px 8px}
 .fase strong{font-size:18px}.dados b{font-size:12px;padding-right:0}.dados .tag{display:none}.recurso b{font-size:20px}
@@ -112,3 +112,5 @@ dialog::backdrop{background:#14041fcc}
 .aberto{text-align:center}.aberto>.retrato{width:96px;height:96px;background:none;border:0}.saiu{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px;text-align:left}
 .saiu li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:3px;background:#2a0e46;border:2px solid var(--c)}.saiu li .retrato{width:40px;height:40px}.saiu li .icone{width:32px;height:32px}
 .saiu b{display:block;color:var(--c)}.saiu small{color:#e8d4f4}
+.filtros.selecoes{align-items:center;gap:12px;margin-top:8px}.selecoes label{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px}.selecoes select{padding:4px 6px;font-size:13px}.filtros button .mut{margin-left:2px}
+.filtros button[aria-pressed=true] .mut{color:#6a4a14}
