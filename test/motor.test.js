@@ -84,7 +84,7 @@ test('equipe: no máximo 5, sem repetir, e nunca vazia', () => {
   assert.ok(M.dispensar(e, 1) > 0)
 })
 
-test('ascensão gasta 3 cópias, sobe a raridade e devolve os itens', () => {
+test('de Comum, a ascensão gasta 3 cópias, sobe a raridade e devolve os itens', () => {
   const e = comGrupo(['Xande', 'Xande'])
   e.grupo[0].qualidade = 40
   e.grupo[1].qualidade = 60
@@ -92,6 +92,16 @@ test('ascensão gasta 3 cópias, sobe a raridade e devolve os itens', () => {
   const h = M.ascender(e, 1)
   assert.deepEqual([h.raridade, h.qualidade, e.grupo.length, e.mochila.length], ['incomum', 65, 1, 1])
   assert.equal(M.ascender(e, 1), null)
+})
+
+test('subir de Incomum pede 4 cópias, e de Raro pede 5', () => {
+  const e = comGrupo(['Xande', 'Xande'])
+  for (const h of e.grupo) h.raridade = 'incomum'
+  assert.equal(M.ascender(e, 1), null)
+  e.grupo.push({ ...structuredClone(e.grupo[1]), id: e.prox++ })
+  assert.equal(M.ascender(e, 1).raridade, 'raro')
+  assert.equal(e.grupo.length, 1)
+  assert.deepEqual([M.copiasPara({ raridade: 'comum' }), M.copiasPara({ raridade: 'raro' }), M.copiasPara({ raridade: 'epico' })], [3, 5, Infinity])
 })
 
 test('equipamento respeita a função, troca com a mochila e aumenta o poder', () => {

@@ -194,7 +194,7 @@ const SITUACOES = {
   livres: ['Fora da equipe', (h) => !e.equipe.includes(h.id) && !h.ferido],
   feridos: ['Feridos', (h) => !!h.ferido],
   trabalhando: ['Trabalhando', (h) => !!trabalhoDo(h)],
-  ascender: ['Podem ascender', (h) => M.podeSubir(h) && M.copias(e, h).length > 2],
+  ascender: ['Podem ascender', (h) => M.podeSubir(h) && M.copias(e, h).length >= M.copiasPara(h)],
 }
 const ORDENS = {
   poder: ['Poder', (a, b) => M.poder(e, b) - M.poder(e, a)],
@@ -239,15 +239,15 @@ const ABAS = {
       <label>Situação ${opcoes('situacao', [['', 'Todos'], ...Object.entries(SITUACOES).map(([k, [n]]) => [k, n])])}</label>
       <label>Ordenar por ${opcoes('ordem', Object.entries(ORDENS).map(([k, [n]]) => [k, n]))}</label>
       ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span></div>`
-    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 2 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}). Os baús também podem trazer alguém.</p></div>
+    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 3 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}). Os baús também podem trazer alguém.</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}</div>
       ${filtros}
       <div class="lista">${ordem.length ? '' : '<p class="mut">Ninguém com esses filtros.</p>'}${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
         const iguais = M.copias(e, h).length
         const entrar = h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
-        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Qualidade ${h.qualidade} · nível ${h.nivel} · poder ${fmt(M.poder(e, h))}${M.podeSubir(h) && iguais > 1 ? `<br>${iguais} de 3 cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
-          <div class="acoes">${entrar}${M.podeSubir(h) && iguais > 2 ? botao('ascender', 'Ascender', { id: h.id }, 'class="forte"') : ''}${dentro ? '' : botao('dispensar', 'Dispensar', { id: h.id })}</div></div></article>`
+        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Qualidade ${h.qualidade} · nível ${h.nivel} · poder ${fmt(M.poder(e, h))}${M.podeSubir(h) && iguais > 1 ? `<br>${Math.min(iguais, M.copiasPara(h))} de ${M.copiasPara(h)} cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
+          <div class="acoes">${entrar}${M.podeSubir(h) && iguais >= M.copiasPara(h) ? botao('ascender', 'Ascender', { id: h.id }, 'class="forte"') : ''}${dentro ? '' : botao('dispensar', 'Dispensar', { id: h.id })}</div></div></article>`
       }).join('')}</div>`
   }],
 
@@ -366,7 +366,7 @@ const ACOES = {
   tirar: ({ id }) => agir('tirar', Number(id)),
   ascender: async ({ id }) => {
     const h = M.doGrupo(e, Number(id))
-    if (await perguntar('Ascender?', `3 cópias de ${h.nome} viram uma só, de raridade maior. Os itens das outras voltam para a mochila.`, 'Ascender')) {
+    if (await perguntar('Ascender?', `${M.copiasPara(h)} cópias de ${h.nome} viram uma só, de raridade maior. Os itens das outras voltam para a mochila.`, 'Ascender')) {
       const novo = agir('ascender', h.id)
       if (novo) mostrarAchado(novo, 'Ascensão')
     }

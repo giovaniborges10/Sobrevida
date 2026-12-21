@@ -32,7 +32,7 @@ const CRESCE = { vida: 1.16, atq: 1.12, xp: 1.14, sucata: 1.12 } // por fase
 const VIRADA = 30
 const DEPOIS = { vida: 1.07, atq: 1.05 }
 const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOIS[k], f - VIRADA)
-const CHANCE_BAU = 0.05 // por abate
+const CHANCE_BAU = 0.02 // por abate
 export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const GANHO_MELHORIA = 1.02
@@ -241,17 +241,20 @@ export function dispensar(e, id) {
 const ORDEM = [...RARIDADES.keys()]
 export const podeSubir = (h) => RARIDADES.get(h.raridade).i < RARIDADES.get('epico').i
 export const copias = (e, h) => e.grupo.filter((x) => x.nome === h.nome && x.raridade === h.raridade)
+// Quantas cópias iguais cada raridade pede para subir: fica mais difícil quanto mais alto.
+export const COPIAS = { comum: 3, incomum: 4, raro: 5 }
+export const copiasPara = (h) => COPIAS[h.raridade] ?? Infinity
 
-// 3 cópias iguais viram 1 da raridade seguinte, com a maior Qualidade + 5 (regra da Wiki).
+// As cópias iguais (3, 4 ou 5) viram 1 da raridade seguinte, com a maior Qualidade + 5 (regra da Wiki).
 export function ascender(e, id) {
   const h = doGrupo(e, id)
-  if (!h || !podeSubir(h) || copias(e, h).length < 3) return null
+  if (!h || !podeSubir(h) || copias(e, h).length < copiasPara(h)) return null
   const naEquipe = (x) => Number(e.equipe.includes(x.id))
   const gastos = copias(e, h).filter((x) => x !== h)
-    .sort((a, b) => naEquipe(a) - naEquipe(b) || a.nivel - b.nivel || a.qualidade - b.qualidade).slice(0, 2)
-  const tres = [h, ...gastos]
-  const melhor = tres.reduce((a, b) => (b.qualidade > a.qualidade ? b : a))
-  const forte = tres.reduce((a, b) => (b.nivel > a.nivel ? b : a))
+    .sort((a, b) => naEquipe(a) - naEquipe(b) || a.nivel - b.nivel || a.qualidade - b.qualidade).slice(0, copiasPara(h) - 1)
+  const todas = [h, ...gastos]
+  const melhor = todas.reduce((a, b) => (b.qualidade > a.qualidade ? b : a))
+  const forte = todas.reduce((a, b) => (b.nivel > a.nivel ? b : a))
   const raridade = ORDEM[RARIDADES.get(h.raridade).i + 1]
   const qualidade = limita(melhor.qualidade + 5, RARIDADES.get(raridade).qmin, 100)
   const notas = melhor.notas.map((n) => limita(n + qualidade - melhor.qualidade, 0, 100))
@@ -689,11 +692,11 @@ function guardarPet(e, pet) {
 
 // Os zumbis soltam baús, que ficam guardados até o jogador abrir. min: raridade mínima de item, pet e sobrevivente (índice em RARIDADES).
 export const BAUS = {
-  comum: { nome: 'Baú Comum', chance: 60, itens: 1, item: 1, pet: 0.05, gente: 0.03, min: 1 },
-  incomum: { nome: 'Baú Incomum', chance: 26, itens: 2, item: 2, pet: 0.12, gente: 0.08, min: 1 },
-  raro: { nome: 'Baú Raro', chance: 10, itens: 2, item: 3, pet: 0.3, gente: 0.2, min: 2 },
-  epico: { nome: 'Baú Épico', chance: 3.4, itens: 3, item: 4, pet: 0.6, gente: 0.45, min: 3 },
-  lendario: { nome: 'Baú Lendário', chance: 0.6, itens: 3, item: 5, pet: 1, gente: 1, min: 4 },
+  comum: { nome: 'Baú Comum', chance: 60, itens: 1, item: 1, pet: 0.05, gente: 0.015, min: 1 },
+  incomum: { nome: 'Baú Incomum', chance: 26, itens: 2, item: 2, pet: 0.12, gente: 0.04, min: 1 },
+  raro: { nome: 'Baú Raro', chance: 10, itens: 2, item: 3, pet: 0.3, gente: 0.1, min: 2 },
+  epico: { nome: 'Baú Épico', chance: 3.4, itens: 3, item: 4, pet: 0.6, gente: 0.22, min: 3 },
+  lendario: { nome: 'Baú Lendário', chance: 0.6, itens: 3, item: 5, pet: 1, gente: 0.5, min: 4 },
 }
 const ORDEM_BAUS = Object.keys(BAUS)
 export const BAUS_MAX = 100
@@ -1112,7 +1115,7 @@ function venceu(e) {
   ferirCaidos(e)
   const inedita = e.fase === e.recorde
   if (!inedita) e.busca++
-  if ((inedita && e.fase % 2 === 0) || e.busca >= BUSCA - (e.luta.pet.busca ?? 0)) {
+  if ((inedita && e.fase % 3 === 0) || e.busca >= BUSCA - (e.luta.pet.busca ?? 0)) {
     if (!inedita) e.busca = 0
     e.resgates++
     aviso(e, 'resgate', FRENTE_X)
