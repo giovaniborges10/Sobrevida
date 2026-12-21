@@ -3,6 +3,7 @@ import jogo from '../dados/jogo.json' with { type: 'json' }
 import { HABILIDADES } from './habilidades.js'
 import * as A from './abrigo.js'
 import * as S from './saque.js'
+import { PREMIOS } from './passe.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
   AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
@@ -762,6 +763,23 @@ export function ausentar(e, passos, fator) {
   if (!Number.isInteger(passos) || passos < 1 || !(fator >= 0 && fator <= 1)) return false
   e.ausente = [Math.min(passos, Math.round(LIMITE_FORA / PASSO)), fator]
   return true
+}
+
+// ---------- Passe de temporada ----------
+// O servidor põe o prêmio do dia na partida (ação "premio"). Só aceita prêmios que existem no passe.
+const PREMIOS_VALIDOS = new Set(PREMIOS.flatMap((d) => [JSON.stringify(d.gratis), JSON.stringify(d.vip)]))
+export function premiar(e, p) {
+  if (!p || typeof p !== 'object' || !PREMIOS_VALIDOS.has(JSON.stringify(p))) return null
+  e.rev++
+  if (p.sucata) { const v = valorBau(e, 'comum') * p.sucata; e.sucata += v; return { sucata: v } }
+  if (p.bau) {
+    if (e.baus.length >= BAUS_MAX) { const v = valorBau(e, p.bau); e.sucata += v; return { sucata: v } } // sem lugar: vira sucata
+    e.baus.push({ id: e.prox++, r: p.bau, nv: e.recorde, ...(p.pet ? { pet: 1 } : {}) })
+    return { bau: p.bau }
+  }
+  if (e.grupo.length >= grupoMax(e)) { const v = valorBau(e, 'raro'); e.sucata += v; return { sucata: v } }
+  const h = novoDoBau(e, sorteador(e, 'grupo'), RARIDADES.get(p.gente).i)
+  return { gente: h.nome, raridade: h.raridade }
 }
 
 // Abre todos, do melhor para o pior.

@@ -4,6 +4,7 @@ import * as P from './partida.js'
 import { RARIDADES } from './itens.js'
 import * as A from './abrigo.js'
 import * as S from './saque.js'
+import * as PS from './passe.js'
 
 const MS = M.PASSO * 1000
 const FOLGA = 5000 // diferença tolerada entre os relógios
@@ -117,5 +118,30 @@ export function saquear(p, atacante, defensor, agora) {
       acoes: [...defensor.acoes, [defensor.passos, 'sofrerSaque', { nome: atacante.apelido, leva: r.leva }]],
       escudo_ate: r.vitoria ? agora + S.ESCUDO * 1000 : defensor.escudo_ate,
     },
+  }
+}
+
+// ---------- Passe de temporada ----------
+export const momentoDoPasse = PS.momento
+
+// Prêmio do dia numa trilha. linha: a partida no banco; pegos: { gratis, vip } em bits, desta temporada.
+// Devolve { status, corpo } e, quando dá certo, a nova linha, a temporada e o bit do dia.
+export function pegarPremio(p, linha, agora, vip, pegos) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!linha) return erro(404, 'vazio')
+  if (p.rev !== linha.rev) return erro(409, 'rev')
+  if (!PS.TRILHAS.includes(p.trilha)) return erro(400, 'trilha')
+  if (p.trilha === 'vip' && !vip) return erro(403, 'vip')
+  const { temporada, dia } = PS.momento(agora)
+  if (PS.pegou(pegos?.[p.trilha] ?? 0, dia)) return erro(409, 'pegou')
+  const s = P.refazer(M.restaurar(JSON.parse(linha.estado)), linha.acoes, linha.passos)
+  if (!s) return erro(400, 'save')
+  const r = P.agir(s, 'premio', PS.PREMIOS[dia][p.trilha])
+  if (!r) return erro(400, 'premio')
+  const rev = linha.rev + 1
+  return {
+    status: 200, temporada, bit: 2 ** dia,
+    corpo: { rev, premio: r, temporada, dia },
+    linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: linha.passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS, ...pontos(s.e) },
   }
 }

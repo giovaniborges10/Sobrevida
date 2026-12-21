@@ -12,6 +12,7 @@ import { retrato as pintarRetrato } from './arte.js'
 import { vestirFundo } from './fundo.js'
 import { iconeDeMenu } from './icones.js'
 import { carregarSprites, retratoSprite } from './sprites.js'
+import * as PS from './passe.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
@@ -657,7 +658,7 @@ function telas(qual) {
 function parar(tela = 'carregando') {
   partida = e = null
   if (conta) conta.enviar = null
-  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
+  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking', 'passe']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
   texto('situacao', '')
   telas(tela)
 }
@@ -738,6 +739,7 @@ function mostrarVip(ate) {
 function abrirLocal() {
   conta = null
   mostrarVip(null)
+  $('abrirpasse').hidden = true // o passe é só de quem entrou numa conta
   nomeDaAba(null)
   const salvo = M.carregar(localStorage.getItem(CHAVE))
   if (!salvo) return mostrarEscolha()
@@ -847,6 +849,7 @@ function abrirConta(qual = conta ? 'logado' : 'entrar') {
 async function entrou(sessao, entrando) {
   if (!conta) guardar()
   conta = { email: sessao.user.email, enviar: null }
+  $('abrirpasse').hidden = false
   await abrirNuvem(entrando)
 }
 
@@ -932,6 +935,47 @@ async function abrirRanking(tipo = tipoRanking) {
   }
 }
 $('abrirranking').onclick = () => abrirRanking()
+
+// ---------- Passe de temporada ----------
+
+async function abrirPasse() {
+  const c = $('passec')
+  if (!$('passe').open) $('passe').showModal()
+  if (!conta) { c.innerHTML = '<p>O passe é de quem joga com conta.</p>'; return }
+  c.innerHTML = '<p class="mut">Carregando…</p>'
+  const r = await pedir({ op: 'passe' })
+  if (r.status !== 200) { c.innerHTML = '<p class="mut">Não deu para carregar o passe agora. Tente de novo em instantes.</p>'; return }
+  const resta = Math.max(1, Math.ceil((r.fim - Date.now()) / PS.DIA_MS))
+  $('passet').textContent = `Passe da temporada ${r.temporada}`
+  const celula = (d, trilha) => {
+    const p = PS.PREMIOS[d][trilha], pego = PS.pegou(r.pegos[trilha], d)
+    const estado = pego ? 'pego' : d < r.dia ? 'perdido' : d === r.dia ? 'hoje' : 'futuro'
+    const pode = estado === 'hoje' && (trilha === 'gratis' || r.vip_ate)
+    const figura = p.bau ? `<canvas class="icone i32" width="96" height="96" data-menu="bau-${p.bau}" aria-hidden="true"></canvas>` : desenho(PS.iconePremio(p))
+    return `<li class="${estado}" title="Dia ${d + 1}: ${PS.textoPremio(p)}"><b>${d + 1}</b>${figura}<small>${PS.textoPremio(p)}</small>${pego ? '<i>Pego</i>' : ''}${pode ? botao('premio', 'Pegar', { trilha }, 'class="forte"') : ''}</li>`
+  }
+  const trilha = (k, nome, nota) => `<h3>${nome} <small class="mut">${nota}</small></h3><ol class="passe">${PS.PREMIOS.map((_, d) => celula(d, k)).join('')}</ol>`
+  c.innerHTML = `<p class="mut">Dia ${r.dia + 1} de ${PS.DIAS}. A temporada termina em ${resta} ${resta > 1 ? 'dias' : 'dia'}. Cada prêmio só pode ser pego no próprio dia.</p>
+    ${trilha('gratis', 'Grátis', 'para todos com conta')}
+    ${trilha('vip', 'VIP', r.vip_ate ? `seu VIP vai até ${new Date(r.vip_ate).toLocaleDateString('pt-BR')}` : 'só com VIP')}`
+  pintar(c)
+  for (const o of c.querySelectorAll('ol.passe')) { const h = o.querySelector('li.hoje, li:nth-child(' + (r.dia + 1) + ')'); if (h) o.scrollLeft = h.offsetLeft - o.clientWidth / 2 + h.clientWidth / 2 }
+  for (const b of c.querySelectorAll('[data-a=premio]')) b.onclick = () => pegarPremio(b.dataset.trilha, b)
+}
+async function pegarPremio(trilha, b) {
+  b.disabled = true
+  if ((await conta.enviar()) !== 'ok') { b.disabled = false; return recado('Sem conexão com o servidor. Tente de novo.') }
+  const r = await pedir({ op: 'premio', trilha, rev: conta.enviar.rev() })
+  if (r.status !== 200) {
+    recado({ pegou: 'Esse prêmio já foi pego hoje.', vip: 'A trilha VIP é só para quem tem VIP.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não entregou o prêmio agora. Tente de novo.')
+    return abrirPasse()
+  }
+  await abrirNuvem(false, true)
+  await abrirPasse()
+  const p = r.premio
+  avisar('Prêmio do dia', p.sucata ? `Você ganhou ${fmt(p.sucata)} de sucata.` : p.bau ? `Você ganhou um ${M.BAUS[p.bau].nome}. Ele está na aba Baús.` : `${p.gente} entrou para o grupo.`, 'Entendi')
+}
+$('abrirpasse').onclick = () => abrirPasse()
 $('sair').onclick = async () => {
   $('sair').disabled = true
   await sincronizar()

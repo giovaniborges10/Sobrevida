@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido, saquear } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -69,6 +69,29 @@ async function saques(pedido: { op: string, alvo?: unknown, rev?: unknown, versa
   return [200, r.corpo]
 }
 
+// Passe de temporada: o que já foi pego e o resgate do prêmio do dia. Devolve [status, corpo].
+async function passe(pedido: { op: string, trilha?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const agora = Date.now()
+  const { temporada, dia, fim } = momentoDoPasse(agora)
+  const lido = await banco.from('passe').select('gratis, vip').eq('user_id', user_id).eq('temporada', temporada).maybeSingle()
+  if (lido.error) throw lido.error
+  const pegos = { gratis: lido.data?.gratis ?? 0, vip: lido.data?.vip ?? 0 }
+  const vip_ate = await vipAte(user_id)
+  if (pedido.op === 'passe') return [200, { temporada, dia, fim, pegos, vip_ate }]
+  const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
+  if (meu.error) throw meu.error
+  const r = pegarPremio(pedido, lerLinha(meu.data), agora, vip_ate !== null, pegos)
+  if (r.status !== 200) return [r.status, r.corpo]
+  const { data: gravou, error } = await banco.rpc('pegar_premio', {
+    dono: user_id, temp: r.temporada, trilha: pedido.trilha, bit: r.bit, rev_antes: meu.data!.rev,
+    linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() },
+  })
+  if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+  if (error) throw error
+  if (!gravou) return [409, { erro: 'pegou' }]
+  return [200, r.corpo]
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
@@ -84,6 +107,7 @@ Deno.serve(async (req) => {
     const user_id = data.user.id
     if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
+    if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido, saquear } from '../src/servidor.js'
+import { atender, apelidoValido, saquear, pegarPremio } from '../src/servidor.js'
+import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
 import { atender as publicado } from '../supabase/functions/jogo/regras.gen.js'
@@ -156,4 +157,33 @@ test('quem foi saqueado com o jogo aberto recebe "saque" e só recarrega', () =>
   const saqueada = { ...linha, rev: linha.rev + 1, acoes: [...linha.acoes, [linha.passos, 'sofrerSaque', { nome: 'x', leva: 0.1 }]] }
   assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [], passos: 10 }, saqueada, T + 60e3).corpo.erro, 'saque')
   assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [], passos: 10 }, { ...linha, rev: linha.rev + 1 }, T + 60e3).corpo.erro, 'rev')
+})
+
+test('passe: o prêmio do dia entra na partida pelo servidor, uma vez por trilha, e a VIP só com VIP', () => {
+  const agora = PS.EPOCA + 4 * PS.DIA_MS + HORA // temporada 1, dia 5 (índice 4)
+  assert.deepEqual(PS.momento(agora).temporada, 1)
+  assert.equal(PS.momento(agora).dia, 4)
+  assert.equal(PS.momento(PS.EPOCA + 31 * PS.DIA_MS).temporada, 2)
+  const linha = { ...criar(agora), marco_em: agora }
+  const antes = abrir(atender({ versao, op: 'abrir', rev: linha.rev }, linha, agora)).e.baus.length
+  const r = pegarPremio({ versao, rev: linha.rev, trilha: 'gratis' }, linha, agora, false, { gratis: 0, vip: 0 })
+  assert.equal(r.status, 200)
+  assert.equal(r.bit, 16)
+  assert.equal(r.temporada, 1)
+  const s = P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos)
+  assert.deepEqual(r.corpo.premio, { bau: 'incomum' })
+  assert.equal(s.e.baus.length, antes + 1)
+  assert.equal(pegarPremio({ versao, rev: linha.rev, trilha: 'gratis' }, linha, agora, false, { gratis: 16, vip: 0 }).status, 409)
+  assert.equal(pegarPremio({ versao, rev: linha.rev, trilha: 'vip' }, linha, agora, false, { gratis: 0, vip: 0 }).status, 403)
+  const v = pegarPremio({ versao, rev: linha.rev, trilha: 'vip' }, linha, agora, true, { gratis: 16, vip: 0 })
+  assert.equal(v.status, 200)
+  assert.equal(v.corpo.premio.bau, 'epico')
+  // o navegador não pode mandar o prêmio por conta própria
+  const salvo = atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'premio', PS.PREMIOS[0].vip]], passos: linha.passos }, linha, agora)
+  assert.equal(salvo.status, 400)
+  // prêmio que não existe no passe é recusado pelo motor
+  const e = M.novoJogo('Xande', { luta: 1, item: 1, grupo: 1 })
+  assert.equal(M.premiar(e, { bau: 'lendario', pet: 1 }), null)
+  assert.equal(M.premiar(e, { sucata: 999 }), null)
+  assert.deepEqual(M.premiar(e, { gente: 'raro' }).gente !== undefined, true)
 })
