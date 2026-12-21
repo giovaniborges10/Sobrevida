@@ -18,7 +18,9 @@ import { auth, pedir, criarEnvio } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const $ = (id) => document.getElementById(id)
-const fmt = (n) => (n < 1e4 ? Math.floor(n).toLocaleString('pt-BR') : Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
+// Números grandes encurtados: 4,7 mil, 1,2 mi.
+const fmt = (n) => (n < 1e3 ? Math.floor(n).toLocaleString('pt-BR') : Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
+const fmtAtributo = (n) => (n < 100 ? (Math.floor(n * 10) / 10).toLocaleString('pt-BR') : fmt(n)) // ataque baixo com uma casa: 4,2
 const pct = (n) => n.toFixed(1).replace('.', ',').replace(',0', '') + '%'
 const texto = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s }
 const tempo = (s) => { if (s < 60) return `${Math.max(1, Math.ceil(s))} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
@@ -199,7 +201,7 @@ const ABAS = {
     return `<div class="detalhe"><div>
         <div class="linha ficha">${retrato(h)}<div><h2 class="r" style="--c:${rar(h).color}">${h.nome}</h2><p class="mut">${M.FUNCOES[M.funcao(h)]}, ${rar(h).name}</p></div><div class="qual" style="color:${q.color}"><b>${h.qualidade}</b><span>${q.name}</span></div></div>
         <p class="linha mut" style="margin-top:10px"><span>Nível ${h.nivel} de ${M.nivelMaximo(h)}</span><span data-xpt="${h.id}"></span></p><div class="barra"><i data-xp="${h.id}"></i></div>
-        <dl class="atributos">${Object.entries(ROTULOS).map(([k, n]) => `<div><dt>${n}</dt><dd>${k === 'CRT' ? pct(a.CRT) : fmt(a[k])}</dd></div>`).join('')}</dl>
+        <dl class="atributos">${Object.entries(ROTULOS).map(([k, n]) => `<div><dt>${n}</dt><dd>${k === 'CRT' ? pct(a.CRT) : fmtAtributo(a[k])}</dd></div>`).join('')}</dl>
         <p class="mut"><b>${M.ficha(h).skill.split(':')[0]}:</b> ${HABILIDADES[h.nome].efeito}.</p>
         <p class="mut" style="margin-top:6px">${a.perto ? 'Luta de perto' : 'Ataca de longe'}, acerta ${a.alvos} ${a.alvos > 1 ? 'alvos' : 'alvo'} por golpe. Poder ${fmt(M.poder(e, h))}.</p>
         <div class="acoes">${botao('tirar', 'Tirar da equipe', { id: h.id }, time.length < 2 ? 'disabled' : '')}</div>

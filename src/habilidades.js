@@ -58,8 +58,8 @@ export const HABILIDADES = {
   }),
   'Dr. Gerson Freire': ativa(13, 'atordoa a horda por 2 s', (m, l) => m.atordoar(2, l.zumbis)),
 
-  Glênio: passiva('+10% de sucata e de chance de item', { loot: 10 }),
+  Glênio: passiva('+10% de sucata e de chance de baú', { loot: 10 }),
   'Franco Oeste': ativa(11, 'o flash atordoa a horda por 1,5 s', (m, l) => m.atordoar(1.5, l.zumbis)),
-  'Caio Grua': ativa(6, 'desvia do próximo golpe e revida. +5% de sucata e de itens', (m, l, p) => { p.esquiva = 1 }, { loot: 5 }),
+  'Caio Grua': ativa(6, 'desvia do próximo golpe e revida. +5% de sucata e de baús', (m, l, p) => { p.esquiva = 1 }, { loot: 5 }),
   'Dario Dias': ativa(10, 'os 3 ataques seguintes são críticos', (m, l, p) => { p.certeiro = 3 }),
 }
