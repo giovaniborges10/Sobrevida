@@ -7,7 +7,9 @@ import * as S from './saque.js'
 import { desenharMapa, alvoNoPonto, lugarDoJogador, MAPA } from './mapaSaque.js'
 import { HABILIDADES } from './habilidades.js'
 import { desenhar, CENA, areasDoAbrigo, focarAbrigo } from './cena.js'
-import { retrato as pintarRetrato, retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
+import { retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
+import { retrato as pintarRetrato } from './arte.js'
+const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
 
@@ -38,7 +40,7 @@ const c = $('tela').getContext('2d')
 // ---------- Pedaços de HTML ----------
 
 const rar = (x) => I.RARIDADES.get(x.raridade)
-const retrato = (h) => `<canvas class="retrato" width="${RETRATO}" height="${RETRATO}" data-retrato="${h.nome}" aria-hidden="true"></canvas>`
+const retrato = (h) => `<canvas class="retrato" width="${ROSTO}" height="${ROSTO}" data-retrato="${h.nome}" aria-hidden="true"></canvas>`
 const desenho = (nome) => `<canvas class="icone" width="24" height="24" data-icone="${nome}" aria-hidden="true"></canvas>`
 const botao = (acao, rotulo, dados = {}, extra = '') => `<button type="button" data-a="${acao}" data-k="${acao}${Object.values(dados).join('-')}" ${Object.entries(dados).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${extra}>${rotulo}</button>`
 const tipoItem = (it) => { const b = I.CATALOGO.get(it.nome); return b.categoria === 'arma' ? b.tipo : b.categoria === 'acessorio' ? 'Acessório' : `${CATEGORIAS[b.categoria]}, ${b.tipo.toLowerCase()}` }
@@ -470,6 +472,9 @@ function recado(s) {
   recadoFim = setTimeout(() => texto('recado', ''), 2500)
 }
 
+// o menu em seções, cada uma com sua cor
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'saquear']]]
+
 // ---------- Redesenho do painel ----------
 
 let desenhado = ''
@@ -479,7 +484,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => setTim
 
 // Copia para a página os desenhos já prontos.
 function pintar(onde) {
-  for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }), 0, 0)
+  for (const t of onde.querySelectorAll('[data-retrato]')) t.getContext('2d').drawImage(pintarRetrato({ nome: t.dataset.retrato }, ROSTO), 0, 0)
   for (const t of onde.querySelectorAll('[data-pet]')) t.getContext('2d').drawImage(retratoPet(t.dataset.pet), 0, 0)
   for (const t of onde.querySelectorAll('[data-icone]')) t.getContext('2d').drawImage(icone(t.dataset.icone), 0, 0)
   for (const t of onde.querySelectorAll('[data-mapa]')) desenharMapa(t, alvosDoMapa())
@@ -489,7 +494,7 @@ function pintar(onde) {
 function faixaDaEquipe() {
   const cartoes = M.membros(e).map((h) => `<button type="button" data-a="abrir" data-k="abrir${h.id}" data-id="${h.id}" aria-pressed="${aba === 'equipe' && h.id === escolhido}" style="--c:${rar(h).color}">
     <span class="foto">${retrato(h)}<em data-caido="${h.id}" hidden>Caiu</em></span>
-    <span class="dados"><b>${h.nome}</b><small>Nv. ${h.nivel}<span>${fmt(M.poder(e, h))}</span></small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span><small class="hab" data-hab="${h.id}"></small></span></button>`)
+    <span class="dados"><b>${h.nome}</b><span class="tag">${rar(h).name}</span><small>Nv. ${h.nivel}<span>${fmt(M.poder(e, h))}</span></small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span><small class="hab" data-hab="${h.id}"></small></span></button>`)
   while (cartoes.length < M.EQUIPE_MAX) cartoes.push(`<button type="button" class="vazio" data-a="aba" data-k="vaga${cartoes.length}" data-v="grupo">Vaga livre</button>`)
   return cartoes.join('')
 }
@@ -500,7 +505,8 @@ function painel(ja) {
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
-    $('abas').innerHTML = Object.entries(ABAS).map(([k, [n, conta]]) => botao('aba', desenho(k) + `<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`)).join('')
+    const aBotao = (k) => { const [n, conta] = ABAS[k]; return botao('aba', desenho(k) + `<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`) }
+    $('abas').innerHTML = SECOES.map(([titulo, cor, ks]) => `<div class="secao" style="--g:${cor}"><small>${titulo}</small><div>${ks.map(aBotao).join('')}</div></div>`).join('')
     $('painel').innerHTML = ABAS[aba][2]()
     $('time').innerHTML = faixaDaEquipe()
     for (const id of ['abas', 'painel', 'time']) pintar($(id))
