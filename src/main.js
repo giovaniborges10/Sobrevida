@@ -147,6 +147,7 @@ async function buscarJogadores(forcar = false) {
   if (!conta || !e || !M.saqueAberto(e) || (!forcar && Date.now() - jogadores.em < 60000)) return
   jogadores.em = Date.now()
   const r = await pedir({ op: 'alvos' })
+  if (r.status === 200) nomeDaAba(r.apelido)
   if (r.status === 200) jogadores = { lista: r.alvos ?? [], em: Date.now(), escudo: r.escudo_ate ? Date.parse(r.escudo_ate) : null, apelido: r.apelido, erro: '' }
   else jogadores = { ...jogadores, erro: 'Não deu para carregar os abrigos dos outros jogadores agora.' }
   desenhado = ''
@@ -723,8 +724,12 @@ function quadro(t) {
   if (t - painelEm > 200) { painelEm = t; painel() }
 }
 
+// Nome da aba do navegador: Sobrevida, e o apelido do ranking quando há um.
+const nomeDaAba = (apelido) => { document.title = apelido ? `Sobrevida - ${apelido}` : 'Sobrevida' }
+
 function abrirLocal() {
   conta = null
+  nomeDaAba(null)
   const salvo = M.carregar(localStorage.getItem(CHAVE))
   if (!salvo) return mostrarEscolha()
   parar()
@@ -772,6 +777,7 @@ function receber(r, silencioso = false) {
   comecar(p)
   if (r.fora > 1) recuperar(r.fora, silencioso)
   texto('situacao', 'Salvo na nuvem')
+  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) nomeDaAba(s.apelido) })
 }
 
 async function atualizar() {
@@ -889,6 +895,7 @@ async function abrirRanking(tipo = tipoRanking) {
   c.innerHTML = '<p class="mut">Carregando…</p>'
   const r = await pedir({ op: 'ranking', tipo })
   if (r.status !== 200) { c.innerHTML = `<p class="erro">${r.status ? 'O servidor não respondeu. Tente de novo mais tarde.' : ERRO_APELIDO[0]}</p>`; return }
+  nomeDaAba(r.apelido)
   let antes = 0
   const linhas = r.linhas.map((l) => {
     const pulo = l.posicao > antes + 1 ? '<li class="pulo" aria-hidden="true">…</li>' : ''
