@@ -130,10 +130,18 @@ function preparar(e) {
 // Fórmula da Wiki: base x raridade x (0,7 + 0,6 x nota/100) x nível. Depois entram melhorias e equipamento.
 // Vida e ataque da Wiki (e de ZUMBIS) valem 1/50 no jogo, para os números não ficarem enormes. A Defesa é uma nota e fica igual.
 export const ESCALA = 50
+// Poder: nível x soma dos níveis dos itens equipados x peso da raridade. É o que mais faz vida e ataque crescerem.
+export const PESO_RARIDADE = { comum: 1, incomum: 2, raro: 3, epico: 4, lendario: 5, reliquia: 6 }
+// Vida e ataque crescem com a raiz quarta do Poder: 16 vezes mais Poder, o dobro de vida e ataque.
+// Só raízes quadradas (exatas em qualquer navegador), para o servidor e o jogo chegarem no mesmo número.
+export const fatorDoPoder = (p) => Math.sqrt(Math.sqrt(p))
+export const nivelDosItens = (equip) => Object.values(equip).reduce((s, it) => s + it.nv, 0)
+export const poder = (e, h, equip = h.equip) => h.nivel * Math.max(1, nivelDosItens(equip)) * (PESO_RARIDADE[h.raridade] ?? 1)
 export function atributos(e, h, equip = h.equip) {
   const f = funcao(h)
   const { mult } = RARIDADES.get(h.raridade)
-  const v = jogo.base_por_funcao[f].map((b, i) => (i < 2 ? b / ESCALA : b) * mult * (0.7 + (0.6 * h.notas[i]) / 100) * (i < 3 ? 1 + GANHO_NIVEL * (h.nivel - 1) : 1))
+  const fp = fatorDoPoder(poder(e, h, equip))
+  const v = jogo.base_por_funcao[f].map((b, i) => (i < 2 ? (b / ESCALA) * fp : b * mult * (i === 2 ? 1 + GANHO_NIVEL * (h.nivel - 1) : 1)) * (0.7 + (0.6 * h.notas[i]) / 100))
   for (const k in MELHORIAS) v[MELHORIAS[k].i] *= pot(GANHO_MELHORIA, e.melhorias[k])
   const pt = bonusDaEquipe(petsDaEquipe(e))
   const t = { ATQ: pt.atq ?? 0, VID: pt.vid ?? 0, DEF: (pt.def ?? 0) + (f === 'muralha' ? pt.defMuralha ?? 0 : 0), VEL: 0, CRT: pt.critico ?? 0, RES: 0 }
@@ -159,7 +167,8 @@ export function atributos(e, h, equip = h.equip) {
   }
 }
 
-export function poder(e, h, equip) {
+// Força na luta (todos os atributos juntos): decide os itens e a equipe automáticos.
+export function forca(e, h, equip) {
   const a = atributos(e, h, equip)
   let extra = 1
   for (const k in a.afixos) extra += (a.afixos[k] * AFIXOS[k].peso) / 100
@@ -272,7 +281,7 @@ export function ascender(e, id) {
 // ---------- Equipamento ----------
 
 export const servem = (e, h, slot) => e.mochila.filter((it) => CATALOGO.get(it.nome).categoria === categoriaDoSlot(slot) && podeUsar(funcao(h), it))
-export const ganhoDePoder = (e, h, slot, it) => poder(e, h, { ...h.equip, [slot]: it }) - poder(e, h)
+export const ganhoDeForca = (e, h, slot, it) => forca(e, h, { ...h.equip, [slot]: it }) - forca(e, h)
 
 export function equipar(e, h, slot, id) {
   if (!h || !Object.hasOwn(SLOTS, slot)) return false
@@ -300,7 +309,7 @@ export function equiparMelhores(e) {
       let melhor = null
       let mais = 0.01
       for (const it of servem(e, h, slot)) {
-        const g = ganhoDePoder(e, h, slot, it)
+        const g = ganhoDeForca(e, h, slot, it)
         if (g > mais) [melhor, mais] = [it, g]
       }
       if (melhor && equipar(e, h, slot, melhor.id)) trocas++
@@ -316,20 +325,20 @@ export const POTENCIAL = 0.15
 export const folga = (h) => (nivelMaximo(h) - h.nivel) / nivelMaximo(h)
 
 // Poder que o sobrevivente teria usando os melhores destes itens, um por espaço.
-export function poderComMelhores(e, h, itens) {
+export function forcaComMelhores(e, h, itens) {
   const equip = {}
   const usados = new Set()
   for (const slot in SLOTS) {
     let melhor = null
-    let mais = poder(e, h, equip)
+    let mais = forca(e, h, equip)
     for (const it of itens) {
       if (usados.has(it) || CATALOGO.get(it.nome).categoria !== categoriaDoSlot(slot) || !podeUsar(funcao(h), it)) continue
-      const p = poder(e, h, { ...equip, [slot]: it })
+      const p = forca(e, h, { ...equip, [slot]: it })
       if (p > mais) [melhor, mais] = [it, p]
     }
     if (melhor) { equip[slot] = melhor; usados.add(melhor) }
   }
-  return poder(e, h, equip)
+  return forca(e, h, equip)
 }
 
 // Nota de cada sobrevivente saudável: o poder com os melhores itens do grupo (já conta nível, Qualidade e raridade)
@@ -337,7 +346,7 @@ export function poderComMelhores(e, h, itens) {
 export function notasDeEquipe(e) {
   const vivos = e.grupo.filter(saudavel)
   const itens = [...e.mochila, ...vivos.flatMap((h) => Object.values(h.equip))]
-  return new Map(vivos.map((h) => [h, poderComMelhores(e, h, itens) * (1 + POTENCIAL * folga(h))]))
+  return new Map(vivos.map((h) => [h, forcaComMelhores(e, h, itens) * (1 + POTENCIAL * folga(h))]))
 }
 
 // Põe na equipe os 5 de nota maior e passa para eles os melhores itens. Quem sai empresta os itens;
