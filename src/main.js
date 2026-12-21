@@ -729,6 +729,7 @@ const nomeDaAba = (apelido) => { document.title = apelido ? `Sobrevida - ${apeli
 
 function abrirLocal() {
   conta = null
+  $('abrirranking').hidden = true // o ranking é só de quem entrou numa conta
   nomeDaAba(null)
   const salvo = M.carregar(localStorage.getItem(CHAVE))
   if (!salvo) return mostrarEscolha()
@@ -835,6 +836,7 @@ function abrirConta(qual = conta ? 'logado' : 'entrar') {
 async function entrou(sessao, entrando) {
   if (!conta) guardar()
   conta = { email: sessao.user.email, enviar: null }
+  $('abrirranking').hidden = false
   await abrirNuvem(entrando)
 }
 
@@ -888,7 +890,7 @@ async function abrirRanking(tipo = tipoRanking) {
   const c = $('rankingc')
   if (!$('ranking').open) $('ranking').showModal()
   if (!conta) {
-    c.innerHTML = '<p>O ranking é de quem joga com conta, porque o servidor confere cada partida. Entre ou crie uma conta para aparecer nele.</p><div class="acoes"><button type="button" class="forte" id="rankingentrar">Entrar ou criar conta</button></div>'
+    c.innerHTML = '<p>O ranking só aparece para quem entrou numa conta, porque o servidor confere cada partida. Entre ou crie uma conta para ver o ranking.</p><div class="acoes"><button type="button" class="forte" id="rankingentrar">Entrar ou criar conta</button></div>'
     $('rankingentrar').onclick = () => { $('ranking').close(); abrirConta() }
     return
   }

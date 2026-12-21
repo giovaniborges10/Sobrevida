@@ -121,3 +121,4 @@ dialog::backdrop{background:#14041fcc}
 /* ícones de item têm 32 px: 2x no computador, 1,5x no celular */
 .item>.icone.i32,.slots .icone.i32{width:64px;height:64px}.slots button{grid-template-columns:auto 1fr auto}
 @media (max-width:700px){.item>.icone.i32,.slots .icone.i32{width:48px;height:48px}}
+#abrirranking[hidden]{display:none}#abrirranking[hidden]+#abrirconta{margin-left:auto}
