@@ -2,6 +2,7 @@
 import { CATALOGO, TIPOS } from './itens.js'
 import { funcao } from './motor.js'
 import { VISUAL } from './visual.js'
+import { desenharIconeItem, temIconeDeItem, chaveDoItem } from './iconesItens.js'
 
 export function tela(w, h) {
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h })
@@ -464,6 +465,7 @@ const ICONES = {
 export function icone(nome) {
   return guardar('i ' + nome, () => {
     const [cv, c] = tela(ICONE, ICONE)
+    if (temIconeDeItem(nome)) { desenharIconeItem(nome, (x, y, cor) => { c.fillStyle = cor; c.fillRect(x, y, 1, 1) }); return cv }
     const p = pincel(c)
     if (ICONES[nome]) ICONES[nome](p)
     else {
@@ -474,7 +476,7 @@ export function icone(nome) {
     return contornar(cv)
   })
 }
-export const iconeDoItem = (it) => { const b = CATALOGO.get(it.nome); return b.categoria === 'arma' ? TIPOS[b.tipo].forma : b.categoria }
+export const iconeDoItem = (it) => chaveDoItem(CATALOGO.get(it.nome))
 
 // ---------- Molduras e texturas da página ----------
 
