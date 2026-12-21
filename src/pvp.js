@@ -26,7 +26,7 @@ export const lutadorValido = (l) => l && typeof l === 'object' && typeof l.nome 
 export function portao(atacantes, defensores, forte) {
   const media = (xs, k) => xs.reduce((s, l) => s + l[k], 0) / Math.max(1, xs.length)
   const base = defensores.length ? defensores : atacantes
-  return { nome: 'Portão', raridade: 'portao', vid: Math.max(1, Math.round(media(base, 'vid') * (1 + forte))), atq: Math.max(1, Math.round(media(base, 'atq') * 0.4 * forte)), def: Math.round(media(base, 'def')), vel: 60, crt: 0, alvos: 1 }
+  return { nome: 'Portão', raridade: 'portao', vid: Math.max(1, Math.round(media(base, 'vid') * (1 + forte))), atq: Math.max(1, Math.round(media(base, 'atq') * (0.5 + 0.5 * forte))), def: Math.round(media(base, 'def')), vel: 60, crt: 0, alvos: 1 }
 }
 
 // a, d: lutadores de cada lado (o portão já entra em d). rnd: sorteador de 0 a 1.

@@ -132,6 +132,8 @@ ol.passe li.hoje{border-color:#ffd36a;background:#2c1a3e;box-shadow:0 0 10px #ff
 ol.passe li.perdido{opacity:.38}ol.passe li.pego{border-color:#4f9a5a}
 ol.passe li i{font-style:normal;font-size:11px;font-weight:700;color:#7fdc8c}
 ol.passe li button{font-size:12px;padding:3px 10px}
+#abrirranking[hidden]{display:none}#abrirranking[hidden]+#abrirconta{margin-left:auto}
+#abrirpasse[hidden]{display:none}
 /* Ataque por apelido */
 .porapelido{margin:10px 0;padding:10px;border:2px solid #3a2a52;border-radius:4px;background:#1c1030;display:grid;gap:6px}
 .porapelido label{font-weight:700}.porapelido>div{display:flex;gap:8px}.porapelido input{flex:1;min-width:0;font:inherit;padding:6px 8px;background:#0f0820;color:inherit;border:2px solid #4a3866;border-radius:3px}

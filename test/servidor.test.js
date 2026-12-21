@@ -147,7 +147,7 @@ test('saque entre jogadores: o atacante leva parte do exposto, o defensor perde 
   assert.ok(luta.golpes.length > 0)
   assert.equal(JSON.parse(r.linha.estado).saque?.registro?.[0]?.luta, undefined, 'a luta não fica no save')
   // o mesmo atacante contra uma equipe igual à dele mais o portão perde, e volta ferido
-  const igual = saquear(pedido, atk, { ...abrigo(1), user_id: 'i', apelido: 'Igual', escudo_ate: null }, T)
+  const igual = saquear(pedido, atk, { ...atk, user_id: 'i', apelido: 'Igual' }, T)
   assert.equal(igual.status, 200)
   assert.equal(igual.corpo.resultado.vitoria, false)
   assert.equal(igual.corpo.resultado.luta.d.length, 2)
