@@ -7,7 +7,7 @@ export const FAMILIAS = {
   gatos: { nome: 'Gatos', bonus: { critico: 5 }, texto: '+5% de crítico' },
   passaros: { nome: 'Pássaros', bonus: { xp: 10 }, texto: '+10% de XP' },
   robos: { nome: 'Robôs', bonus: { sucata: 10 }, texto: '+10% de sucata' },
-  exoticos: { nome: 'Exóticos', bonus: { item: 10 }, texto: '+10% de chance de item' },
+  exoticos: { nome: 'Exóticos', bonus: { item: 10 }, texto: '+10% de chance de baú' },
 }
 export const NIVEL_MAX = 10
 export const CANIL_MAX = 30
@@ -27,14 +27,14 @@ const EFEITOS = {
   Correio: [{ xp: 3 }, (v) => `+${v.xp}% de XP`],
   Falador: [{ chefe: 5 }, (v) => `Avisa o chefe: +${v.chefe}% de dano em chefes`],
   Sentinela: [{ sucata: 8 }, (v) => `+${v.sucata}% de sucata`],
-  Harpia: [{ item: 15 }, (v) => `Acha esconderijos: +${v.item}% de chance de item`],
+  Harpia: [{ item: 15 }, (v) => `Acha esconderijos: +${v.item}% de chance de baú`],
   Celeste: [{ xp: 10, sucata: 5 }, (v) => `+${v.xp}% de XP e +${v.sucata}% de sucata`],
   'Varre-Varre': [{ sucata: 5 }, (v) => `+${v.sucata}% de sucata`],
   Zumbido: [{ busca: 4, fixo: true }, () => 'Drone de entrega: 1 resgate a cada 16 vitórias em fases vencidas, em vez de 20'],
   'K9-Ferrugem': [{ escudo: 5 }, (v) => `Escudo de ${v.escudo}% da vida no começo de cada fase`],
   'Sentinela-7': [{ tiro: 30 }, (v) => `Atira junto: a cada segundo, ${v.tiro}% do ataque do dono`],
   ÍRIS: [{ atq: 6, vid: 6, def: 6 }, (v) => `IA tática: +${v.atq}% de ataque, vida e defesa da equipe`],
-  Fuinha: [{ item: 10, sucata: 5 }, (v) => `Rouba dos zumbis: +${v.item}% de chance de item e +${v.sucata}% de sucata`],
+  Fuinha: [{ item: 10, sucata: 5 }, (v) => `Rouba dos zumbis: +${v.item}% de chance de baú e +${v.sucata}% de sucata`],
   'Cobaia 47': [{ soro: 1, fixo: true }, () => 'Soro: uma vez por fase, cura toda a equipe quando alguém fica com menos de 30% da vida'],
 }
 export const PETS = new Map(jogo.pets.map((p) => [p.nome, { ...p, efeito: EFEITOS[p.nome] }]))
@@ -52,8 +52,8 @@ export function valoresPet(pet) {
 }
 export const textoPet = (pet) => PETS.get(pet.nome).efeito[1](Object.fromEntries(Object.entries(valoresPet(pet)).map(([k, x]) => [k, String(x).replace('.', ',')])))
 
-export function criarPet(id, rnd) {
-  const raridades = [...RARIDADES.values()].filter((r) => r.rate && jogo.pets.some((p) => p.raridade === r.id))
+export function criarPet(id, rnd, min = 0) {
+  const raridades = [...RARIDADES.values()].filter((r) => r.rate && r.i >= min && jogo.pets.some((p) => p.raridade === r.id))
   const r = sortear(rnd, raridades, (x) => x.rate)
   const base = sortear(rnd, jogo.pets.filter((p) => p.raridade === r.id), () => 1)
   const q = sortearQualidade(rnd, r.id)

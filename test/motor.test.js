@@ -110,7 +110,7 @@ test('equipamento respeita a função, troca com a mochila e aumenta o poder', (
 test('itens sorteados são válidos e a mochila não passa do limite', () => {
   const rnd = gerador(9)
   for (let i = 0; i < 3000; i++) {
-    const it = I.criarItem(i, 5, rnd, i % 10 === 0)
+    const it = I.criarItem(i, 5, rnd, i % 10 === 0 ? 2 : 0)
     assert.ok(it.q >= I.RARIDADES.get(it.raridade).qmin && it.q <= 100)
     assert.equal(I.CATALOGO.get(it.nome).raridade, it.raridade)
     assert.equal(new Set(it.afixos.map(([k]) => k)).size, it.afixos.length)
@@ -119,10 +119,12 @@ test('itens sorteados são válidos e a mochila não passa do limite', () => {
   }
   const e = M.novoJogo('Glênio', sementes(3))
   M.avancar(e, 3 * 3600)
+  M.abrirBaus(e)
   assert.ok(e.mochila.length <= M.MOCHILA_MAX && e.mochila.length > 15, e.mochila.length)
   e.descartar = 'reliquia'
   e.mochila = []
   M.avancar(e, 1800)
+  M.abrirBaus(e)
   assert.equal(e.mochila.length, 0)
 })
 
@@ -201,6 +203,7 @@ test('save volta igual e recusa lixo', () => {
   const e = comGrupo(['Selene', 'Elis'])
   M.escalar(e, 2)
   M.avancar(e, 1200)
+  M.abrirBaus(e)
   M.equiparMelhores(e)
   const { estado, fora } = M.carregar(M.salvar(e, 1000), 61000)
   assert.equal(fora, 60)
@@ -224,7 +227,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [9, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [10, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -240,7 +243,9 @@ test('todo pet tem efeito, e o primeiro Blindado vencido traz um e abre a Oficin
   assert.equal(M.oficinaAberta(e), false)
   M.avancar(e, 120)
   assert.ok(e.recorde > 10 && M.oficinaAberta(e))
-  assert.equal(e.pets.length, 1)
+  assert.ok(e.baus.some((b) => b.pet && ['raro', 'epico', 'lendario'].includes(b.r)), 'o Blindado inédito solta um baú Raro ou melhor com pet')
+  M.abrirBaus(e)
+  assert.ok(e.pets.length >= 1)
   assert.ok(Pt.petValido(e.pets[0]))
 })
 
@@ -548,34 +553,30 @@ test('montar a melhor equipe põe os mais fortes, passa os itens e devolve o que
   assert.equal(M.montarMelhorEquipe(e), null, 'na segunda vez nada muda')
 })
 
-test('o que cai vai para o baú do setor: abre ao vencer, se perde se a equipe cai, vai junto ao voltar ao abrigo', () => {
+test('zumbis soltam baús que ficam guardados; abrir dá itens, pets e às vezes sobreviventes', () => {
   const e = M.novoJogo('Chico Tatuado', sementes(4))
-  const itens = () => e.mochila.length
-  // vence setores até achar algo
-  let achou = 0
-  for (let i = 0; i < 3e4 && !achou; i++) {
-    const l = e.luta
-    const antes = itens()
-    const tinha = l.bau.itens.length
-    M.passo(e)
-    if (itens() > antes) { achou = itens() - antes; assert.ok(achou >= tinha, 'o último abate da horda também entra'); assert.equal(l.bau.itens.length, 0) }
-  }
-  assert.ok(achou > 0, 'o baú abriu ao vencer')
-  // equipe cai: o baú fica para trás
-  for (let i = 0; i < 100 && e.luta.pausa > 0; i++) M.passo(e)
-  const l = e.luta
-  l.bau.itens.push(I.criarItem(0, e.fase, gerador(3)))
-  const antes = itens()
-  for (const p of l.herois) p.vida = -1
-  for (let i = 0; i < 5 && !l.perdeu; i++) M.passo(e)
-  assert.ok(l.perdeu)
-  assert.equal(itens(), antes)
-  // voltar ao abrigo leva o baú
-  for (let i = 0; i < 4e4 && (e.local !== 'luta' || e.luta.pausa > 0); i++) M.passo(e)
-  e.luta.bau.itens.push(I.criarItem(0, e.fase, gerador(5)))
-  const agora = itens(), noBau = e.luta.bau.itens.length
-  const prox = e.prox
-  M.voltarAoAbrigo(e)
-  assert.equal(itens(), agora + noBau)
-  assert.equal(e.mochila.at(-1).id, prox + noBau - 1)
+  M.avancar(e, 1800)
+  assert.ok(e.baus.length > 3, e.baus.length)
+  assert.ok(e.baus.every((b) => Object.hasOwn(M.BAUS, b.r)))
+  assert.ok(M.carregar(M.salvar(e)), 'save com baús é válido')
+  const [b] = e.baus
+  const antes = e.mochila.length
+  const r = M.abrirBau(e, b.id)
+  assert.equal(r.r, b.r)
+  assert.equal(r.achados.filter((a) => a.tipo === 'item').length, M.BAUS[b.r].itens)
+  assert.ok(e.mochila.length > antes)
+  assert.ok(r.achados.filter((a) => a.tipo === 'item').every((a) => I.RARIDADES.get(a.raridade).i >= M.BAUS[b.r].item))
+  assert.equal(M.abrirBau(e, b.id), null, 'não abre duas vezes')
+  const resto = e.baus.length
+  const todos = M.abrirBaus(e)
+  assert.equal(todos.baus, resto)
+  assert.equal(e.baus.length, 0)
+  assert.equal(M.abrirBaus(e), null)
+  assert.ok(M.carregar(M.salvar(e)))
+  // um Baú Lendário sempre traz alguém para o grupo
+  e.baus.push({ id: e.prox++, r: 'lendario', nv: 1 })
+  const grupo = e.grupo.length
+  const l = M.abrirBau(e, e.prox - 1)
+  assert.equal(e.grupo.length, grupo + 1)
+  assert.ok(I.RARIDADES.get(l.achados.find((a) => a.tipo === 'gente').raridade).i >= M.BAUS.lendario.min)
 })

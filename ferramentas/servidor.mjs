@@ -4,6 +4,7 @@ const so = (lista, ...campos) => lista.map((x) => Object.fromEntries(campos.filt
 
 await build({
   configFile: false,
+  publicDir: false, // as imagens do jogo não vão para a função
   logLevel: 'warn',
   plugins: [{
     name: 'jogo-enxuto',

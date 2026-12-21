@@ -107,3 +107,8 @@ dialog::backdrop{background:#14041fcc}
 .fase strong,.recurso b,.qual b,dd,.melhorias b,.achado .nota{letter-spacing:-.1em}
 .slots .retrato{width:48px;height:48px}
 #abas button span{text-shadow:0 2px 0 #14041f,0 -1px 0 #14041f,1px 0 0 #14041f,-1px 0 0 #14041f,0 0 6px #14041f}
+.baus .cartao{align-items:center}.baus .cartao.sem{opacity:.55}.baus .retrato{width:64px;height:64px;background:none;border:0}
+.baus .conta{color:var(--ouro3);font-weight:900;margin-left:4px}.baus .efeitos{margin:4px 0 0;padding-left:16px;font-size:13px}
+.aberto{text-align:center}.aberto>.retrato{width:96px;height:96px;background:none;border:0}.saiu{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px;text-align:left}
+.saiu li{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:3px;background:#2a0e46;border:2px solid var(--c)}.saiu li .retrato{width:40px;height:40px}.saiu li .icone{width:32px;height:32px}
+.saiu b{display:block;color:var(--c)}.saiu small{color:#e8d4f4}
