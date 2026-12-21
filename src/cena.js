@@ -83,12 +83,12 @@ function membro(l, p, t) {
   if (g && p.a.perto && !p.caido) x += Math.round((X(l.frente) - X(p.x) + 8) * Math.sin((Math.PI * g.resta) / TEMPO_GOLPE)) // avança, bate e volta
   sombra(x, p.caido ? 18 : 9)
   if (feridos.has(p.h.id)) x -= 1
-  // sprite: caído, golpe (avança o quadro com o tempo do golpe; a distância mira com o braço esticado), dano ou parado
-  const golpe = g ? (p.a.perto ? Math.min(3, Math.floor((1 - g.resta / TEMPO_GOLPE) * 4)) : 2) : 0
-  const [anim, f] = p.caido ? ['caido', 0] : g ? ['acao_corpo_a_corpo', golpe] : feridos.has(p.h.id) ? ['dano', 0] : ['parado', Math.floor(t * 5 + p.h.id)]
+  // sprite: caído, golpe (avança o quadro com o tempo do golpe), tiro (recuo do corpo), dano ou parado
+  const passo = g ? 1 - g.resta / TEMPO_GOLPE : 0
+  const [anim, f] = p.caido ? ['caido', 0] : g ? (p.a.perto ? ['ataque_corpo_a_corpo', Math.min(3, Math.floor(passo * 4))] : ['recuo', Math.min(2, Math.floor(passo * 3))]) : feridos.has(p.h.id) ? ['dano', 0] : ['parado', Math.floor(t * 5 + p.h.id)]
   if (!desenharSprite(b, x, CHAO, p.h, anim, f, PX)) desenharHeroi(b, x, CHAO, p.h, g ? 2 : Math.sin(t * 3 + p.h.id) > 0 ? 0 : 1, p.caido, ESC)
   if (g && !p.a.perto && !p.caido) {
-    const [bx, by] = (bocaDaArma('acao_corpo_a_corpo', 2) ?? [28, -39]).map((v) => v / PX)
+    const [bx, by] = (bocaDaArma(p.h, 'recuo', f) ?? [28, -39]).map((v) => v / PX)
     const y = CHAO + by
     b.globalAlpha = 0.55; r('#ffe2a0', x + bx + 3, y, Math.max(0, g.alvo - x - bx - 3), 0.7); b.globalAlpha = 1
     bola('#f0a03c', x + bx + 1.5, y, 2.6, 2); bola('#fff0c4', x + bx + 1.5, y, 1.4, 1)
@@ -281,7 +281,7 @@ export function desenhar(c, e, t, dt, fmt) {
   for (let i = l.herois.length - 1; i >= 0; i--) {
     const p = l.herois[i]
     membro(l, p, t)
-    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 41, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
+    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 32, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
   }
   for (const p of pedacos) {
     p.vida -= dt; p.x += p.vx * dt; p.y += p.vy * dt
