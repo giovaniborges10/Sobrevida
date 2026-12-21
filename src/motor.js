@@ -104,7 +104,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 10, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 11, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -488,7 +488,8 @@ function abrigoSegundo(e) {
   }
   const fome = A.comFome(a)
   const max = A.estoqueMax(a)
-  for (const [k, v] of Object.entries(balanco(e))) {
+  for (const [k, n] of Object.entries(balanco(e))) {
+    const v = n > 0 ? n * rende(e) : n // ausente, a produção cai; o consumo não
     if (k === 'sucata') e.sucata += v / 3600
     else a.rec[k] = limita(a.rec[k] + v / 3600, 0, Math.max(max, a.rec[k]))
   }
@@ -746,9 +747,26 @@ export function abrirBau(e, id) {
   return { r: bau.r, achados }
 }
 
+// ---------- VIP e ausência ----------
+// Com o jogo fechado, a equipe continua, mas rende menos: 50%, ou 80% com VIP. Só o servidor marca as duas coisas.
+export const RENDE_FORA = 0.5
+export const RENDE_FORA_VIP = 0.8
+export const rende = (e) => (e.ausente ? e.ausente[1] : 1)
+export function definirVip(e, sim) {
+  e.vip = sim ? 1 : 0
+  e.rev++
+  return true
+}
+// Os próximos "passos" contam como ausência, rendendo "fator" do normal.
+export function ausentar(e, passos, fator) {
+  if (!Number.isInteger(passos) || passos < 1 || !(fator >= 0 && fator <= 1)) return false
+  e.ausente = [Math.min(passos, Math.round(LIMITE_FORA / PASSO)), fator]
+  return true
+}
+
 // Abre todos, do melhor para o pior.
 export function abrirBaus(e) {
-  if (!e.baus.length) return null
+  if (!e.vip || !e.baus.length) return null // abrir todos de uma vez é do VIP
   const ordem = [...e.baus].sort((a, b) => ORDEM_BAUS.indexOf(b.r) - ORDEM_BAUS.indexOf(a.r))
   const achados = []
   for (const b of ordem) achados.push(...abrirBau(e, b.id).achados)
@@ -912,13 +930,13 @@ function abater(e, m, z) {
   const bonus = 1 + lootEquipe(l)
   e.abates++
   const dobra = l.pet.dobro && rnd() * 100 < l.pet.dobro ? 2 : 1
-  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra
+  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra * rende(e)
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
   const inedito = e.fase === e.recorde
   if (base.chefe) soltarBau(e, rnd, inedito ? 2 : 1, z.x, inedito && e.fase > OFICINA - 1) // todo Blindado inédito traz um pet
-  else if (rnd() < CHANCE_BAU * bonus * (1 + (l.pet.item ?? 0) / 100)) soltarBau(e, rnd, 0, z.x)
-  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100))
+  else if (rnd() < CHANCE_BAU * bonus * (1 + (l.pet.item ?? 0) / 100) * rende(e)) soltarBau(e, rnd, 0, z.x)
+  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100) * rende(e))
 }
 
 function nascer(e) {
@@ -976,6 +994,7 @@ function agirZumbis(e, m, dt, rnd) {
 export function passo(e) {
   const dt = PASSO
   const l = e.luta
+  if (e.ausente && --e.ausente[0] <= 0) e.ausente = null
   if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; recuperar(e); if (abrigoAberto(e)) abrigoSegundo(e) }
   // no abrigo ninguém luta; uma luta que começou agora (a equipe saiu do abrigo) só anda no próximo passo
   if (e.local !== 'luta' || e.luta !== l) return
@@ -1167,7 +1186,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 10 && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 11 && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1187,6 +1206,7 @@ export function restaurar(e) {
     if (e.v === 7) e = { local: 'luta', recuar: 'metade', voltam: [], ...e, v: 8 }
     if (e.v === 8) e = { saque: S.novoSaque(), ...e, v: 9 }
     if (e.v === 9) e = { baus: [], ...e, v: 10 }
+    if (e.v === 10) e = { vip: 0, ausente: null, ...e, v: 11 }
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

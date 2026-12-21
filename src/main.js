@@ -315,7 +315,7 @@ const ABAS = {
         ${botao('abrirBau', 'Abrir', { r }, `class="forte" ${n ? '' : 'disabled'}`)}</article>`
     }).join('')
     return `<div class="linha"><div><h2>Baús</h2><p class="mut">${e.baus.length} de ${M.BAUS_MAX}. Os zumbis soltam baús, e o Blindado sempre solta um melhor. Abra para ganhar itens, pets e, com sorte, sobreviventes. Com ${M.BAUS_MAX} guardados, os novos viram sucata.</p></div>
-      ${botao('abrirBaus', e.baus.length ? `Abrir todos (${e.baus.length})` : 'Nenhum baú', {}, `class="forte" ${e.baus.length ? '' : 'disabled'}`)}</div>
+      ${e.vip ? botao('abrirBaus', e.baus.length ? `Abrir todos (${e.baus.length})` : 'Nenhum baú', {}, `class="forte" ${e.baus.length ? '' : 'disabled'}`) : '<button type="button" disabled title="Abrir todos de uma vez é um benefício do VIP">Abrir todos: só VIP</button>'}</div>
       <div class="lista baus">${cartoes}</div>`
   }],
 
@@ -523,7 +523,7 @@ function mostrarBau(res, n) {
   const lista = [...res.achados].sort((x, y) => r(y).i - r(x).i)
   abrirCaixa(`<div class="aberto"><canvas class="retrato" width="96" height="96" data-menu="bau-${res.r}" aria-hidden="true"></canvas><h2>${n > 1 ? `${n} baús abertos` : M.BAUS[res.r].nome}</h2>
     <ul class="saiu">${lista.map((a) => `<li style="--c:${r(a).color}">${figura(a)}<span><b>${a.nome}</b><small>${tipo[a.tipo]}${a.raridade === 'sucata' ? '' : ` · ${r(a).name}`}${a.sucata ? ' · virou sucata' : ''}</small></span></li>`).join('')}</ul>
-    ${e.baus.length ? `<div class="acoes" style="justify-content:center">${botao('abrirBaus', `Abrir os outros (${e.baus.length})`, {}, 'class="forte"')}</div>` : ''}</div>`)
+    ${e.baus.length && e.vip ? `<div class="acoes" style="justify-content:center">${botao('abrirBaus', `Abrir os outros (${e.baus.length})`, {}, 'class="forte"')}</div>` : ''}</div>`)
 }
 function mostrarAchado(h, titulo) {
   const q = I.faixa(h.qualidade)
@@ -692,11 +692,12 @@ function comecar(p) {
 }
 
 function recuperar(segundos, silencioso = false) {
+  const fator = e.ausente?.[1] // jogo fechado: a equipe rendeu menos
   const g = P.pular(partida, segundos)
   e.eventos.length = 0
   if (segundos >= 60 && !silencioso) {
     const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
-    texto('voltat', `Passaram ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}. ${e.local === 'luta' ? 'A equipe está lutando.' : e.local === 'curando' ? 'A equipe está no abrigo cuidando dos feridos.' : 'A equipe está no abrigo, esperando você mandar sair.'}`)
+    texto('voltat', `Passaram ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}. ${e.local === 'luta' ? 'A equipe está lutando.' : e.local === 'curando' ? 'A equipe está no abrigo cuidando dos feridos.' : 'A equipe está no abrigo, esperando você mandar sair.'}${fator ? ` Com o jogo fechado, a equipe rende ${Math.round(fator * 100)}% de sucata, XP, baús e produção${e.vip ? ' (VIP)' : `; com VIP, ${Math.round(M.RENDE_FORA_VIP * 100)}%`}.` : ''}`)
     $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Baús achados', g.baus], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : []), ...(g.feridos ? [['Vezes que alguém caiu', g.feridos]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
     if (!$('volta').open) $('volta').showModal()
   }
@@ -727,13 +728,23 @@ function quadro(t) {
 // Nome da aba do navegador: Sobrevida, e o apelido do ranking quando há um.
 const nomeDaAba = (apelido) => { document.title = apelido ? `Sobrevida - ${apelido}` : 'Sobrevida' }
 
+// Selo VIP no cabeçalho, com a data de fim.
+function mostrarVip(ate) {
+  const selo = $('selovip')
+  selo.hidden = !ate
+  if (ate) selo.title = `VIP até ${new Date(ate).toLocaleDateString('pt-BR')}`
+}
+
 function abrirLocal() {
   conta = null
+  mostrarVip(null)
   $('abrirranking').hidden = true // o ranking é só de quem entrou numa conta
   nomeDaAba(null)
   const salvo = M.carregar(localStorage.getItem(CHAVE))
   if (!salvo) return mostrarEscolha()
   parar()
+  // sem conta não há servidor: o próprio jogo marca o tempo fechado, que rende 50%
+  if (salvo.fora >= 60) M.ausentar(salvo.estado, Math.round(Math.min(salvo.fora, M.LIMITE_FORA) / M.PASSO), M.RENDE_FORA)
   comecar(P.criarPartida(salvo.estado))
   if (salvo.fora > 1) recuperar(salvo.fora)
 }
@@ -760,6 +771,7 @@ async function abrirNuvem(entrando = false, silencioso = false) {
     if (!(await perguntar('Com qual partida você quer ficar?', `A da conta chegou ao setor ${daConta}. A deste aparelho chegou ao setor ${M.nomeFase(local.estado.recorde)}. Se usar a deste aparelho, a da conta é apagada.`, 'Usar a deste aparelho', 'Usar a da conta'))) return receber(r, silencioso)
   }
   if (local) {
+    if (local.fora >= 60) M.ausentar(local.estado, Math.round(Math.min(local.fora, M.LIMITE_FORA) / M.PASSO), M.RENDE_FORA)
     M.avancar(local.estado, local.fora)
     r = await insistir({ op: 'importar', estado: JSON.parse(M.serializar(local.estado)), substituir: !r.vazio })
     if (r.status === 200) localStorage.removeItem(CHAVE)
@@ -778,7 +790,7 @@ function receber(r, silencioso = false) {
   comecar(p)
   if (r.fora > 1) recuperar(r.fora, silencioso)
   texto('situacao', 'Salvo na nuvem')
-  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) nomeDaAba(s.apelido) })
+  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) { nomeDaAba(s.apelido); mostrarVip(s.vip_ate) } })
 }
 
 async function atualizar() {

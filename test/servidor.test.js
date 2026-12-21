@@ -32,6 +32,20 @@ test('ganho fora usa a hora do servidor e para em 8 horas', () => {
   assert.equal(atender({ versao, op: 'abrir' }, linha, T - HORA).corpo.fora, 0)
 })
 
+test('ao abrir, o servidor marca o VIP e o tempo fechado; o navegador não pode marcar', () => {
+  const linha = criar()
+  const fechado = atender({ versao, op: 'abrir' }, linha, T + 2 * HORA)
+  assert.deepEqual(fechado.corpo.acoes.at(-1), [0, 'ausente', 7200 / M.PASSO, M.RENDE_FORA])
+  assert.deepEqual(abrir(fechado).e.ausente, [7200 / M.PASSO, M.RENDE_FORA])
+  const vip = atender({ versao, op: 'abrir' }, linha, T + 2 * HORA, true)
+  assert.deepEqual(vip.corpo.acoes.map((a) => a[1]), ['vip', 'ausente'])
+  assert.equal(vip.corpo.acoes[1][3], M.RENDE_FORA_VIP)
+  assert.equal(abrir(vip).e.vip, 1)
+  assert.equal(atender({ versao, op: 'abrir' }, linha, T + 30e3).corpo.acoes.length, 0) // menos de um minuto: nada
+  const r = atender({ versao, op: 'abrir' }, linha, T)
+  for (const a of [[0, 'vip', true], [0, 'ausente', 10, 1]]) assert.equal(atender({ versao, op: 'salvar', rev: r.linha.rev, acoes: [a], passos: 0 }, r.linha, T).status, 400)
+})
+
 test('8 horas fora, enviadas em partes, terminam iguais no navegador e no servidor', () => {
   let agora = T + 9 * HORA
   let r = atender({ versao, op: 'abrir' }, criar(), agora)
