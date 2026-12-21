@@ -2,6 +2,7 @@
 import jogo from '../dados/jogo.json' with { type: 'json' }
 
 export const RARIDADES = new Map(jogo.raridades.map((r, i) => [r.id, { ...r, i, mult: r.mult ?? 0.8, qmin: r.qmin ?? 0 }]))
+export const CHAVES = [...RARIDADES.keys()] // índice -> id da raridade
 export const SLOTS = { arma: 'Arma', cabeca: 'Cabeça', peito: 'Peito', botas: 'Botas', acessorio1: 'Acessório 1', acessorio2: 'Acessório 2' }
 export const CATEGORIAS = ['arma', 'cabeca', 'peito', 'botas', 'acessorio']
 export const categoriaDoSlot = (slot) => (slot.startsWith('acessorio') ? 'acessorio' : slot)
@@ -45,7 +46,7 @@ export const AFIXOS = {
   perfura: { texto: (v) => `Perfurante: ignora ${v}% da defesa`, v: 30, peso: 0.2, em: 'a' },
   roubo: { texto: (v) => `Roubo de vida: ${v}% do dano`, v: 4, peso: 2, em: 'a' },
   lento: { texto: (v) => `Lentidão: alvo ${v}% mais lento`, v: 22, peso: 0.4, em: 'a' },
-  loot: { texto: (v) => `+${v}% de sucata e de chance de item`, v: 8, peso: 0.3, em: 'ao' },
+  loot: { texto: (v) => `+${v}% de sucata e de chance de baú`, v: 8, peso: 0.3, em: 'ao' },
   ATQ: { texto: (v) => `+${v}% de ataque`, v: 7, peso: 0, em: 'o' },
   VID: { texto: (v) => `+${v}% de vida`, v: 9, peso: 0, em: 'o' },
   DEF: { texto: (v) => `+${v}% de defesa`, v: 10, peso: 0, em: 'o' },
@@ -77,9 +78,9 @@ const nota = (q) => 0.7 + (0.6 * q) / 100
 export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + 0.05 * (it.nv - 1))
 export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * pot(1.1, it.nv - 1))
 
-// categoria: só a Oficina escolhe; no sorteio normal fica de fora e não muda a sequência dos sorteios.
-export function criarItem(id, fase, rnd, chefe = false, escolhida = null) {
-  const possiveis = Object.keys(CHANCES).filter((r) => !chefe || RARIDADES.get(r).i >= 2) // chefe: Incomum ou melhor
+// min: raridade mínima (índice em RARIDADES). categoria: só a Oficina escolhe; no sorteio normal fica de fora e não muda a sequência dos sorteios.
+export function criarItem(id, fase, rnd, min = 0, escolhida = null) {
+  const possiveis = Object.keys(CHANCES).filter((r) => RARIDADES.get(r).i >= min)
   const raridade = sortear(rnd, possiveis, (r) => CHANCES[r])
   const categoria = escolhida ?? sortear(rnd, CATEGORIAS, (c) => (c === 'arma' ? 36 : 16))
   const todos = [...CATALOGO.values()].filter((i) => i.raridade === raridade)

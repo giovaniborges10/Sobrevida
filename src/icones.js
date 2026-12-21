@@ -86,6 +86,23 @@ const DESENHOS = {
   },
 }
 
+// Baú de madeira com ferragens na cor da raridade.
+function bau(c, metal, brilho) {
+  if (brilho) { const g = c.createRadialGradient(48, 52, 4, 48, 52, 46); g.addColorStop(0, brilho); g.addColorStop(1, '#00000000'); c.fillStyle = g; c.fillRect(0, 0, TAM, TAM) }
+  forma(c, caixa(14, 46, 68, 38, 6), tom(c, 46, 84, '#b0703a', '#6a3a18'))
+  forma(c, (k) => { k.moveTo(12, 50); k.lineTo(12, 38); k.bezierCurveTo(12, 14, 84, 14, 84, 38); k.lineTo(84, 50); k.closePath() }, tom(c, 18, 50, '#c88448', '#7a4420'))
+  for (const x of [24, 66]) forma(c, caixa(x, 22, 8, 62, 2), tom(c, 22, 84, metal[0], metal[1]), 4)
+  forma(c, caixa(12, 46, 72, 8, 2), tom(c, 46, 54, metal[0], metal[1]), 4)
+  forma(c, caixa(40, 44, 16, 20, 4), tom(c, 44, 64, metal[0], metal[1]), 4)
+  c.fillStyle = TINTA; c.beginPath(); c.arc(48, 52, 2.6, 0, Math.PI * 2); c.fill(); c.fillRect(46.8, 52, 2.4, 6)
+  reflexo(c, [[20, 34], [34, 24]])
+}
+export const METAIS = {
+  comum: ['#ffe08a', '#c08a20'], incomum: ['#b8f090', '#3a9a2a'], raro: ['#a8d4ff', '#2a70c0'], epico: ['#e0b0ff', '#8a3ad0'], lendario: ['#ffd090', '#e06a10'],
+}
+DESENHOS.baus = (c) => bau(c, METAIS.comum)
+for (const [r, m] of Object.entries(METAIS)) DESENHOS[`bau-${r}`] = (c) => bau(c, m, r === 'comum' ? null : m[0] + '66')
+
 const prontos = new Map()
 export const temIconeDeMenu = (nome) => Object.hasOwn(DESENHOS, nome)
 export function iconeDeMenu(nome) {

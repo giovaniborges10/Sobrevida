@@ -32,14 +32,13 @@ const CRESCE = { vida: 1.23, atq: 1.18, xp: 1.14, sucata: 1.12 } // por fase
 const VIRADA = 30
 const DEPOIS = { vida: 1.1, atq: 1.07 }
 const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOIS[k], f - VIRADA)
-const CHANCE_ITEM = 0.035 // por abate
+const CHANCE_BAU = 0.05 // por abate
 export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const GANHO_MELHORIA = 1.04
 export const FERIDO = 2 * 60 // segundos para quem caiu se recuperar no abrigo, sem Enfermaria
 export const RECUAR = { primeiro: 'quando alguém cai', metade: 'quando metade cai', todos: 'só quando todos caem' }
 export const OFICINA = 10 // a Oficina e os pets abrem depois do primeiro Blindado
-const CHANCE_PET = 0.08 // por Blindado já vencido antes
 
 export const MELHORIAS = {
   ATQ: { nome: 'Afiar as armas', i: 1 },
@@ -104,7 +103,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 9, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 10, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -380,6 +379,7 @@ function guardarItem(e, it) {
   e.rev++
   if (e.descartar && RARIDADES.get(it.raridade).i <= RARIDADES.get(e.descartar).i) desmontar(e, [it.id])
   else if (e.mochila.length > MOCHILA_MAX) desmontar(e, [e.mochila.reduce((a, b) => (forcaItem(b) < forcaItem(a) ? b : a)).id]) // cheia: sai o mais fraco
+  return e.mochila.includes(it) // false: virou sucata
 }
 
 // ---------- Oficina ----------
@@ -390,7 +390,7 @@ export const custoFabricar = (e) => Math.round(250 * pot(CRESCE.sucata, e.record
 export function fabricar(e, categoria) {
   if (!oficinaAberta(e) || !CATEGORIAS.includes(categoria) || e.sucata < custoFabricar(e)) return null
   e.sucata -= custoFabricar(e)
-  const it = criarItem(e.prox++, e.recorde, sorteador(e, 'item'), true, categoria)
+  const it = criarItem(e.prox++, e.recorde, sorteador(e, 'item'), 2, categoria)
   e.mochila.push(it)
   if (e.mochila.length > MOCHILA_MAX) desmontar(e, [e.mochila.reduce((a, b) => (forcaItem(b) < forcaItem(a) ? b : a)).id])
   else e.rev++
@@ -682,14 +682,71 @@ function guardarPet(e, pet) {
   e.rev++
 }
 
-// Abre o baú do setor: tudo o que caiu vai para a mochila e o canil.
-function abrirBau(e) {
-  const { itens, pets } = e.luta.bau
-  if (!itens.length && !pets.length) return
-  for (const pet of pets) { pet.id = e.prox++; guardarPet(e, pet) }
-  for (const it of itens) { it.id = e.prox++; guardarItem(e, it) }
-  aviso(e, 'bau', BAU_X, { achados: [...pets, ...itens].map((x) => ({ nome: x.nome, raridade: x.raridade, pet: pets.includes(x) })) })
-  e.luta.bau = { itens: [], pets: [] }
+// ---------- Baús ----------
+
+// Os zumbis soltam baús, que ficam guardados até o jogador abrir. min: raridade mínima de item, pet e sobrevivente (índice em RARIDADES).
+export const BAUS = {
+  comum: { nome: 'Baú Comum', chance: 60, itens: 1, item: 1, pet: 0.05, gente: 0.03, min: 1 },
+  incomum: { nome: 'Baú Incomum', chance: 26, itens: 2, item: 2, pet: 0.12, gente: 0.08, min: 1 },
+  raro: { nome: 'Baú Raro', chance: 10, itens: 2, item: 3, pet: 0.3, gente: 0.2, min: 2 },
+  epico: { nome: 'Baú Épico', chance: 3.4, itens: 3, item: 4, pet: 0.6, gente: 0.45, min: 3 },
+  lendario: { nome: 'Baú Lendário', chance: 0.6, itens: 3, item: 5, pet: 1, gente: 1, min: 4 },
+}
+const ORDEM_BAUS = Object.keys(BAUS)
+export const BAUS_MAX = 100
+export const valorBau = (e, r) => Math.round(15 * pot(RARIDADES.get(r).mult, 4) * pot(CRESCE.sucata, e.recorde - 1))
+
+// minimo: posição em ORDEM_BAUS. Blindado: Incomum ou melhor; Blindado inédito: Raro ou melhor e sempre com pet (depois da Oficina).
+function soltarBau(e, rnd, minimo, x, pet = false) {
+  const r = sortear(rnd, ORDEM_BAUS.slice(minimo), (k) => BAUS[k].chance)
+  if (e.baus.length >= BAUS_MAX) e.sucata += valorBau(e, r) // sem lugar: vira sucata
+  else e.baus.push({ id: e.prox++, r, nv: e.fase, ...(pet ? { pet: 1 } : {}) })
+  aviso(e, 'achado', x, { raridade: r })
+  e.rev++
+}
+
+function novoDoBau(e, rnd, min) {
+  const r = sortear(rnd, [...RARIDADES.values()].filter((x) => x.rate && x.i >= min), (x) => x.rate)
+  const h = novoSobrevivente(e, sortear(rnd, jogo.sobreviventes.filter((s) => s.rarity === r.id), () => 1), rnd)
+  e.grupo.push(h)
+  escalar(e, h.id)
+  return h
+}
+
+// Abre um baú: itens vão para a mochila, pets para o canil e sobreviventes para o grupo. Devolve o que saiu, ou null.
+export function abrirBau(e, id) {
+  const i = e.baus.findIndex((b) => b.id === id)
+  if (i < 0) return null
+  const [bau] = e.baus.splice(i, 1)
+  const t = BAUS[bau.r]
+  const rnd = sorteador(e, 'item')
+  const achados = []
+  for (let n = 0; n < t.itens; n++) {
+    const it = criarItem(e.prox++, bau.nv, rnd, t.item)
+    const guardou = guardarItem(e, it)
+    achados.push({ tipo: 'item', nome: it.nome, raridade: it.raridade, id: it.id, sucata: !guardou })
+  }
+  if (oficinaAberta(e) && (bau.pet || rnd() < t.pet)) {
+    const pet = criarPet(e.prox++, rnd, t.min)
+    const cabe = e.pets.length < canilMax(e)
+    guardarPet(e, pet)
+    achados.push({ tipo: 'pet', nome: pet.nome, raridade: pet.raridade, id: pet.id, sucata: !cabe })
+  }
+  if (rnd() < t.gente) {
+    if (e.grupo.length < grupoMax(e)) { const h = novoDoBau(e, rnd, t.min); achados.push({ tipo: 'gente', nome: h.nome, raridade: h.raridade, id: h.id }) }
+    else { const v = valorBau(e, bau.r); e.sucata += v; achados.push({ tipo: 'gente', nome: 'Grupo cheio', raridade: 'sucata', sucata: true }) }
+  }
+  e.rev++
+  return { r: bau.r, achados }
+}
+
+// Abre todos, do melhor para o pior.
+export function abrirBaus(e) {
+  if (!e.baus.length) return null
+  const ordem = [...e.baus].sort((a, b) => ORDEM_BAUS.indexOf(b.r) - ORDEM_BAUS.indexOf(a.r))
+  const achados = []
+  for (const b of ordem) achados.push(...abrirBau(e, b.id).achados)
+  return { r: ordem[0].r, achados, baus: ordem.length }
 }
 
 export function melhorar(e, m) {
@@ -745,7 +802,7 @@ function iniciarFase(e) {
   if (pet.escudo) for (const p of herois) p.escudo = (p.a.VID * pet.escudo) / 100
   e.luta = {
     // vidas e soro: uma vez por fase, só valem com o pet certo na equipe
-    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, tempo: 0, bau: { itens: [], pets: [] },
+    pet, vidas: 1, soro: 1, tiroPet: 1, herois, espera, total: espera.length, nasce: 0.4, zumbis: [], frente: FRENTE_X, pausa: 0, perdeu: false, tempo: 0,
     provocador: null, bAtq: 0, bDef: 0, imune: 0, torreta: 0, tiro: 0, dono: null,
   }
   posicionar(e.luta)
@@ -852,9 +909,9 @@ function abater(e, m, z) {
   e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
-  // o que cai vai para o baú do setor, que só abre no fim (o número de cada achado sai na hora de abrir)
-  if (base.chefe && e.fase > OFICINA - 1 && (e.fase === e.recorde || rnd() < CHANCE_PET)) { l.bau.pets.push(criarPet(0, rnd)); aviso(e, 'achado', z.x) } // todo Blindado inédito traz um pet
-  if (base.chefe || rnd() < CHANCE_ITEM * bonus * (1 + (l.pet.item ?? 0) / 100)) { l.bau.itens.push(criarItem(0, e.fase, rnd, base.chefe)); aviso(e, 'achado', z.x) }
+  const inedito = e.fase === e.recorde
+  if (base.chefe) soltarBau(e, rnd, inedito ? 2 : 1, z.x, inedito && e.fase > OFICINA - 1) // todo Blindado inédito traz um pet
+  else if (rnd() < CHANCE_BAU * bonus * (1 + (l.pet.item ?? 0) / 100)) soltarBau(e, rnd, 0, z.x)
   ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100))
 }
 
@@ -1008,7 +1065,7 @@ function sair(e) {
 }
 export function voltarAoAbrigo(e) {
   if (e.local === 'abrigo') return false
-  if (e.local === 'luta') { ferirCaidos(e); abrirBau(e) } // quem volta por conta própria leva o baú
+  if (e.local === 'luta') ferirCaidos(e)
   e.local = 'abrigo'
   iniciarFase(e)
   e.rev++
@@ -1049,7 +1106,6 @@ function perdeu(e) {
 
 function venceu(e) {
   e.luta.pausa = 1
-  abrirBau(e)
   ferirCaidos(e)
   const inedita = e.fase === e.recorde
   if (!inedita) e.busca++
@@ -1066,11 +1122,11 @@ function venceu(e) {
 
 // Avança o tempo e devolve o que foi ganho.
 export function avancar(e, segundos, andar = (n) => { while (n-- > 0) passo(e) }) {
-  const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, prox: e.prox, hordas: e.hordas, feridos: e.feridos }
+  const antes = { recorde: e.recorde, abates: e.abates, sucata: e.sucata, resgates: e.resgates, baus: e.baus.length, hordas: e.hordas, feridos: e.feridos }
   const t = limita(segundos, 0, LIMITE_FORA)
   andar(Math.round(t / PASSO))
-  const { prox: itens, ...g } = Object.fromEntries(Object.keys(antes).map((k) => [k, e[k] - antes[k]]))
-  return { segundos: t, itens, ...g }
+  const g = Object.fromEntries(Object.keys(antes).map((k) => [k, (k === 'baus' ? e.baus.length : e[k]) - antes[k]]))
+  return { segundos: t, ...g }
 }
 
 // ---------- Save ----------
@@ -1104,8 +1160,8 @@ const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.l
 function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
-  const ids = [...itens, ...e.grupo, ...pets].map((x) => x.id)
-  return e.v === 9 && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
+  return e.v === 10 && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1124,6 +1180,7 @@ export function restaurar(e) {
     if (e.v === 6) e = { ...e, v: 7, abrigo: { horda: A.HORDA, ultima: null, ...e.abrigo } }
     if (e.v === 7) e = { local: 'luta', recuar: 'metade', voltam: [], ...e, v: 8 }
     if (e.v === 8) e = { saque: S.novoSaque(), ...e, v: 9 }
+    if (e.v === 9) e = { baus: [], ...e, v: 10 }
     const { t, ...limpo } = e
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {

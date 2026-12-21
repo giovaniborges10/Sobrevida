@@ -6,7 +6,7 @@ import * as A from './abrigo.js'
 import * as S from './saque.js'
 import { desenharMapa, alvoNoPonto, lugarDoJogador, MAPA } from './mapaSaque.js'
 import { HABILIDADES } from './habilidades.js'
-import { desenhar, CENA, areasDoAbrigo, focarAbrigo } from './cena.js'
+import { desenhar, CENA, areasDoAbrigo, focarAbrigo, areaDoBau } from './cena.js'
 import { retratoPet, icone, iconeDoItem, vestirPagina, RETRATO } from './pixel.js'
 import { retrato as pintarRetrato } from './arte.js'
 import { vestirFundo } from './fundo.js'
@@ -209,7 +209,7 @@ const ABAS = {
   grupo: ['Grupo', () => e.resgates, () => {
     const cheio = e.grupo.length >= M.grupoMax(e)
     const ordem = [...e.grupo].sort((a, b) => e.equipe.includes(b.id) - e.equipe.includes(a.id) || M.poder(e, b) - M.poder(e, a))
-    return `<div class="linha"><div><h2>Grupo</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 2 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}).</p></div>
+    return `<div class="linha"><div><h2>Grupo</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 2 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}). Os baús também podem trazer alguém.</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}</div>
       <div class="lista">${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
@@ -272,6 +272,22 @@ const ABAS = {
 
   saquear: ['Saquear', () => (M.saqueAberto(e) && M.membros(e).length ? e.saque.cargas : 0), abaSaque],
 
+  baus: ['Baús', () => e.baus.length, () => {
+    const pct = (v) => `${fmt(v * 100)}%`
+    const cartoes = Object.entries(M.BAUS).map(([r, b]) => {
+      const n = e.baus.filter((x) => x.r === r).length
+      const cor = I.RARIDADES.get(r).color
+      const dentro = [`${b.itens} ${b.itens > 1 ? 'itens' : 'item'} ${I.RARIDADES.get(I.CHAVES[b.item]).name} ou melhor`,
+        M.oficinaAberta(e) ? `${pct(b.pet)} de chance de pet` : 'Pets depois do primeiro Blindado',
+        `${pct(b.gente)} de chance de um sobrevivente ${b.min > 1 ? `${I.RARIDADES.get(I.CHAVES[b.min]).name} ou melhor` : ''}`]
+      return `<article class="cartao bau${n ? '' : ' sem'}" style="--c:${cor}"><canvas class="retrato" width="96" height="96" data-menu="bau-${r}" aria-hidden="true"></canvas><div><h3>${b.nome} <span class="conta">× ${n}</span></h3><ul class="efeitos">${dentro.map((t) => `<li>${t}</li>`).join('')}</ul></div>
+        ${botao('abrirBau', 'Abrir', { r }, `class="forte" ${n ? '' : 'disabled'}`)}</article>`
+    }).join('')
+    return `<div class="linha"><div><h2>Baús</h2><p class="mut">${e.baus.length} de ${M.BAUS_MAX}. Os zumbis soltam baús, e o Blindado sempre solta um melhor. Abra para ganhar itens, pets e, com sorte, sobreviventes. Com ${M.BAUS_MAX} guardados, os novos viram sucata.</p></div>
+      ${botao('abrirBaus', e.baus.length ? `Abrir todos (${e.baus.length})` : 'Nenhum baú', {}, `class="forte" ${e.baus.length ? '' : 'disabled'}`)}</div>
+      <div class="lista baus">${cartoes}</div>`
+  }],
+
   mapa: ['Mapa', () => 0, () => {
     const atual = Math.floor((e.fase - 1) / 10)
     const ultimo = Math.max(5, Math.ceil(e.recorde / 10))
@@ -309,6 +325,11 @@ const ACOES = {
   },
   melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
   resgatar: () => { const h = agir('resgatar'); if (h) mostrarAchado(h, 'Sobrevivente resgatado') },
+  abrirBau: ({ r }) => {
+    const b = e.baus.filter((x) => x.r === r).sort((x, y) => y.nv - x.nv)[0] // primeiro o de fase mais alta
+    if (b) mostrarBau(agir('abrirBau', b.id), 1)
+  },
+  abrirBaus: () => { const n = e.baus.length; const res = agir('abrirBaus'); if (res) mostrarBau(res, n) },
   entrar: ({ id }) => { if (!agir('escalar', Number(id))) abrirTroca(Number(id)) },
   trocar: ({ sai, entra }) => { agir('trocar', Number(sai), Number(entra)); escolhido = Number(entra); $('caixa').close() },
   tirar: ({ id }) => agir('tirar', Number(id)),
@@ -417,7 +438,16 @@ function obraNoPonto(ev) {
   const x = (ev.clientX - q.left) / s / 3, y = (ev.clientY - q.top - (q.height - t.height * s) / 2) / s / 3
   return areasDoAbrigo.find((a) => x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h)?.nome ?? null
 }
-$('tela').addEventListener('pointermove', (ev) => { const n = obraNoPonto(ev); focarAbrigo(n); $('tela').style.cursor = n ? 'pointer' : '' })
+// Na luta, a pilha de baús atrás da equipe abre o menu de baús.
+function bauNoPonto(ev) {
+  if (!e || e.local !== 'luta' || !areaDoBau) return false
+  const t = $('tela'), q = t.getBoundingClientRect()
+  const s = Math.max(q.width / t.width, q.height / t.height)
+  const x = (ev.clientX - q.left - (q.width - t.width * s) / 2) / s / 3, y = (ev.clientY - q.top - (q.height - t.height * s) / 2) / s / 3
+  const a = areaDoBau
+  return x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h
+}
+$('tela').addEventListener('pointermove', (ev) => { const n = obraNoPonto(ev); focarAbrigo(n); $('tela').style.cursor = n || bauNoPonto(ev) ? 'pointer' : '' })
 $('tela').addEventListener('pointerleave', () => focarAbrigo(null))
 document.addEventListener('click', (ev) => {
   if (ev.target.id !== 'mapasaque' || !e) return
@@ -426,7 +456,11 @@ document.addEventListener('click', (ev) => {
   painel(true)
   if (al) document.getElementById(`alvo-${al.chave}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 })
-$('tela').addEventListener('click', (ev) => { const n = obraNoPonto(ev); if (n) abrirObra(n) })
+$('tela').addEventListener('click', (ev) => {
+  const n = obraNoPonto(ev)
+  if (n) abrirObra(n)
+  else if (bauNoPonto(ev)) { aba = 'baus'; painel(true); $('painel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
+})
 $('recuo').innerHTML = Object.entries(M.RECUAR).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')
 function abrirTrabalho(nome) {
   obraAberta = null
@@ -446,6 +480,17 @@ function abrirPets(id) {
 }
 const abrirTroca = (entra) => abrirCaixa(`<h2>Quem sai da equipe?</h2><p>${M.doGrupo(e, entra).nome} entra no lugar. Cada um mantém os próprios itens.</p>
   <div class="lista">${M.membros(e).map((h) => `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · poder ${fmt(M.poder(e, h))}</p></div>${botao('trocar', 'Trocar', { sai: h.id, entra })}</article>`).join('')}</div>`)
+// O que saiu dos baús abertos, do mais raro para o mais comum.
+function mostrarBau(res, n) {
+  if (!res) return
+  const r = (a) => I.RARIDADES.get(a.raridade)
+  const figura = (a) => a.tipo === 'item' ? desenho(iconeDoItem(a)) : a.tipo === 'pet' ? fotoPet(a.nome) : a.raridade === 'sucata' ? desenho('acessorio') : retrato(a)
+  const tipo = { item: 'Item', pet: 'Pet', gente: 'Sobrevivente' }
+  const lista = [...res.achados].sort((x, y) => r(y).i - r(x).i)
+  abrirCaixa(`<div class="aberto"><canvas class="retrato" width="96" height="96" data-menu="bau-${res.r}" aria-hidden="true"></canvas><h2>${n > 1 ? `${n} baús abertos` : M.BAUS[res.r].nome}</h2>
+    <ul class="saiu">${lista.map((a) => `<li style="--c:${r(a).color}">${figura(a)}<span><b>${a.nome}</b><small>${tipo[a.tipo]}${a.raridade === 'sucata' ? '' : ` · ${r(a).name}`}${a.sucata ? ' · virou sucata' : ''}</small></span></li>`).join('')}</ul>
+    ${e.baus.length ? `<div class="acoes" style="justify-content:center">${botao('abrirBaus', `Abrir os outros (${e.baus.length})`, {}, 'class="forte"')}</div>` : ''}</div>`)
+}
 function mostrarAchado(h, titulo) {
   const q = I.faixa(h.qualidade)
   abrirCaixa(`<div class="achado" style="--c:${rar(h).color}"><p>${titulo}</p>${retrato(h)}<h2>${h.nome}</h2><p><b class="r">${rar(h).name}</b>, ${rar(h).title}<br>${M.FUNCOES[M.funcao(h)]}</p><div class="nota" style="color:${q.color}">${h.qualidade}</div><p>Qualidade: ${q.name}</p>
@@ -478,7 +523,7 @@ function recado(s) {
 }
 
 // o menu em seções, cada uma com sua cor
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'saquear']]]
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'baus']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'saquear']]]
 
 // ---------- Redesenho do painel ----------
 
@@ -618,7 +663,7 @@ function recuperar(segundos, silencioso = false) {
   if (segundos >= 60 && !silencioso) {
     const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
     texto('voltat', `Passaram ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}. ${e.local === 'luta' ? 'A equipe está lutando.' : e.local === 'curando' ? 'A equipe está no abrigo cuidando dos feridos.' : 'A equipe está no abrigo, esperando você mandar sair.'}`)
-    $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Itens achados', g.itens], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : []), ...(g.feridos ? [['Vezes que alguém caiu', g.feridos]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
+    $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Baús achados', g.baus], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : []), ...(g.feridos ? [['Vezes que alguém caiu', g.feridos]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
     if (!$('volta').open) $('volta').showModal()
   }
   guardar()

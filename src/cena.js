@@ -1,6 +1,7 @@
 // Batalha: cenário, personagens e luz em 400x160 pixels, ampliados 3x. Textos e barras entram por cima, nítidos.
 import { RARIDADES } from './itens.js'
-import { BAU_X } from './motor.js'
+import { BAU_X, BAUS } from './motor.js'
+import { METAIS } from './icones.js'
 import { tela, pincel } from './pixel.js'
 import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
 import { desenharSprite, desenharZumbiSprite, bocaDaArma, ANIM_ZUMBI } from './sprites.js'
@@ -52,15 +53,11 @@ function lerEventos(e, fmt) {
     if (v.tipo === 'cura') escrever(x, CHAO - 58, '+' + fmt(v.valor), '#9cc46a', 24, 0.9)
     if (v.tipo === 'nivel') escrever(x, CHAO - 66, 'Nível ' + v.nivel, '#f0bf4c', 24, 1.4)
     if (v.tipo === 'habilidade') escrever(x, CHAO - 74 - (v.id % 3) * 9, v.nome, '#9fc7c2', 22, 1.1)
-    if (v.tipo === 'achado') { // algo caiu: uma faísca voa até o baú
-      escrever(x, CHAO - 60, '+1', '#ffd34a', 22, 0.9)
-      for (let i = 0; i < 4; i++) pedacos.push({ x, y: CHAO - 26, vx: (X(BAU_X) - x) / 0.7 + (Math.random() - 0.5) * 20, vy: -70 - Math.random() * 30, cor: i % 2 ? '#ffd34a' : '#fff4c0', vida: 0.7, cai: true })
-    }
-    if (v.tipo === 'bau') {
-      bauAberto = 2.6
-      const lista = v.achados.slice(0, 5)
-      lista.forEach((a, i) => escrever(LARG / 2, 54 + i * 11, (a.pet ? 'Pet: ' : '') + a.nome, RARIDADES.get(a.raridade).color, 26, 2.6))
-      escrever(LARG / 2, 40, v.achados.length > 5 ? `Baú do setor: ${v.achados.length} achados` : 'Baú do setor', '#ffe08a', 32, 2.6)
+    if (v.tipo === 'achado') { // um zumbi soltou um baú: faíscas na cor da raridade voam até a pilha
+      const cor = RARIDADES.get(v.raridade).color
+      escrever(x, CHAO - 60, BAUS[v.raridade].nome, cor, 22, 1.2)
+      for (let i = 0; i < 6; i++) pedacos.push({ x, y: CHAO - 26, vx: (X(BAU_X) - x) / 0.7 + (Math.random() - 0.5) * 20, vy: -70 - Math.random() * 30, cor: i % 2 ? cor : '#fff4c0', vida: 0.7, cai: true })
+      bauNovo = 1.2
     }
     if (v.tipo === 'horda') escrever(LARG / 2, 128, v.vitoria ? `Horda repelida no abrigo! +${fmt(v.sucata)} de sucata` : 'Uma horda invadiu o abrigo!', v.vitoria ? '#9cc46a' : '#e8705a', 28, 3)
     if (v.tipo === 'obra') escrever(LARG / 2, 104, `Obra pronta: ${v.nome}, nível ${v.nivel}`, '#9cc46a', 26, 2.6)
@@ -133,9 +130,11 @@ function brilho(x, y, raio, cor, forca) {
 }
 const TAMBOR = 12
 
-// Baú do setor: junta o que cai e abre quando a horda acaba.
-let bauAberto = 0
-function bau(x, aberto, t) {
+// Pilha de baús ainda fechados, atrás da equipe. Brilha quando chega um novo; um toque abre o menu de baús.
+let bauNovo = 0
+export let areaDoBau = null
+const ORDEM_BAUS = Object.keys(BAUS)
+function bau(x, aberto, t, metal = ['#e8a83a', '#e8a83a']) {
   sombra(x, 9)
   const brilha = aberto > 0
   if (brilha) { // luz saindo do baú
@@ -146,18 +145,18 @@ function bau(x, aberto, t) {
     for (let i = -2; i <= 2; i++) { b.beginPath(); b.moveTo(x + i * 2.2, CHAO - 9); b.lineTo(x + i * 7 - 2, CHAO - 34 - Math.abs(i) * 2); b.lineTo(x + i * 7 + 2, CHAO - 34 - Math.abs(i) * 2); b.fill() }
     b.globalAlpha = 1
   }
-  const pula = brilha ? 0 : Math.max(0, Math.sin(t * 3)) * 0.6
+  const pula = Math.max(0, Math.sin(t * 3)) * 0.6
   b.strokeStyle = '#14041f'; b.lineWidth = 0.8
   // corpo
   b.fillStyle = '#7a4524'; b.beginPath(); b.roundRect(x - 8, CHAO - 8, 16, 8, 1); b.fill(); b.stroke()
   b.fillStyle = '#9a5a2e'; b.fillRect(x - 7, CHAO - 7, 14, 2)
-  // tampa: fechada ou aberta para trás
-  if (brilha) { b.fillStyle = '#8a4e28'; b.beginPath(); b.roundRect(x - 8, CHAO - 15, 16, 5, 2); b.fill(); b.stroke(); b.fillStyle = '#ffe08a'; b.fillRect(x - 7, CHAO - 9.5, 14, 1.5) }
-  else { b.fillStyle = '#8a4e28'; b.beginPath(); b.roundRect(x - 8.5, CHAO - 13 - pula, 17, 6, [3, 3, 0.5, 0.5]); b.fill(); b.stroke() }
-  // ferragens de ouro
-  b.fillStyle = '#e8a83a'
+  // tampa
+  b.fillStyle = '#8a4e28'; b.beginPath(); b.roundRect(x - 8.5, CHAO - 13 - pula, 17, 6, [3, 3, 0.5, 0.5]); b.fill(); b.stroke()
+  // ferragens na cor da raridade
+  b.fillStyle = metal[1]
   b.fillRect(x - 8, CHAO - 8, 1.6, 8); b.fillRect(x + 6.4, CHAO - 8, 1.6, 8)
-  if (!brilha) { b.fillRect(x - 1.5, CHAO - 9 - pula, 3, 3.4); b.fillStyle = '#5a2a08'; b.fillRect(x - 0.4, CHAO - 8 - pula, 0.8, 1.4) }
+  b.fillStyle = metal[0]; b.fillRect(x - 1.5, CHAO - 9 - pula, 3, 3.4)
+  b.fillStyle = '#5a2a08'; b.fillRect(x - 0.4, CHAO - 8 - pula, 0.8, 1.4)
 }
 
 // ---------- Abrigo ----------
@@ -240,8 +239,14 @@ export function desenhar(c, e, t, dt, fmt) {
   b.drawImage(paisagem(zona), 0, 0, LARG, ALT)
   for (const m of manchas) { b.globalAlpha = 0.6; bola('#5a1b17', m.x, m.y + 1, m.l / 2, 1.6); bola('#421310', m.x + 2, m.y + 1.6, m.l / 3, 1); b.globalAlpha = 1 }
   tambor(TAMBOR, tf)
-  const achados = l.bau.itens.length + l.bau.pets.length
-  if ((bauAberto = Math.max(0, bauAberto - dt)) > 0 || achados) bau(X(BAU_X), bauAberto, tf)
+  const achados = e.baus.length
+  bauNovo = Math.max(0, bauNovo - dt)
+  areaDoBau = achados ? { x: X(BAU_X) - 12, y: CHAO - 26, w: 24, h: 30 } : null
+  if (achados) {
+    const melhor = e.baus.reduce((m, x) => Math.max(m, ORDEM_BAUS.indexOf(x.r)), 0)
+    if (achados > 1) bau(X(BAU_X) - 5, 0, 0, METAIS.comum) // mais de um: outro baú atrás
+    bau(X(BAU_X), bauNovo, tf, METAIS[ORDEM_BAUS[melhor]])
+  }
   // zumbis abatidos: tocam a animação de morte e somem aos poucos
   for (const k of corpos) {
     k.t += dt
@@ -306,7 +311,7 @@ export function desenhar(c, e, t, dt, fmt) {
 
   c.imageSmoothingEnabled = false
   c.drawImage(baixo, 0, 0, CENA.largura, CENA.altura)
-  if (achados && !bauAberto) { // quantos achados já estão no baú
+  if (achados && !bauNovo) { // quantos baús esperam ser abertos
     c.textAlign = 'center'; c.font = `26px ${FONTE}`; c.lineJoin = 'round'; c.lineWidth = 6; c.strokeStyle = '#14041f'
     c.strokeText(achados, X(BAU_X) * K, (CHAO - 17) * K); c.fillStyle = '#ffe08a'; c.fillText(achados, X(BAU_X) * K, (CHAO - 17) * K)
   }
