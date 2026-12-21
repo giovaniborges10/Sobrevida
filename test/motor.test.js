@@ -516,3 +516,27 @@ test('saque: derrota fere a equipe; sem carga não saqueia; jogador saqueado per
   assert.equal(M.saquearJogador(j, { nome: 'Fulano', defesa: -1, poder: 1, estoque: {} }), null)
   assert.ok(M.carregar(M.salvar(j)))
 })
+
+test('montar a melhor equipe põe os mais fortes, passa os itens e devolve o que sobrou ao dono', () => {
+  const e = comGrupo(['Selene', 'Glênio', 'Zoé', 'Nina Gambiarra', 'Sang-ho', 'Tocantins'])
+  e.equipe = e.grupo.slice(0, 5).map((h) => h.id)
+  e.grupo[1].nivel = 20 // Selene forte agora
+  const fraco = e.grupo[2] // Glênio, comum no nível 1
+  const ferido = e.grupo[6]; ferido.ferido = 60 // Tocantins ferido não entra
+  const taco = { ...item('Cassetete'), id: 901 }
+  fraco.equip.arma = taco
+  const r = M.montarMelhorEquipe(e)
+  assert.ok(r)
+  assert.ok(e.equipe.includes(e.grupo[5].id), 'a lendária entra')
+  assert.ok(!e.equipe.includes(ferido.id))
+  assert.ok(e.equipe.includes(e.grupo[1].id))
+  assert.equal(e.equipe.length, 5)
+  assert.equal(new Set(e.equipe).size, 5)
+  const notas = M.notasDeEquipe(e)
+  const corte = Math.min(...e.equipe.map((id) => notas.get(M.doGrupo(e, id))))
+  for (const [h, n] of notas) if (!e.equipe.includes(h.id)) assert.ok(n <= corte)
+  // o taco foi para quem pode usar na equipe, ou voltou para o dono
+  const comTaco = e.grupo.find((h) => h.equip.arma === taco)
+  assert.ok(comTaco)
+  assert.equal(M.montarMelhorEquipe(e), null, 'na segunda vez nada muda')
+})
