@@ -186,7 +186,7 @@ function cartaoPet(pet, lado) {
 }
 const treino = (p) => (p.nv < Pt.NIVEL_MAX ? botao('treinarPet', `Treinar<br><span class="mut">${fmt(Pt.custoTreino(p, e.recorde))}</span>`, { id: p.id }, `class="forte" data-preco="${Pt.custoTreino(p, e.recorde)}"`) : '<span class="mut">Nível máximo</span>')
 const reforco = (it) => (M.oficinaAberta(e) && it.nv < e.recorde ? botao('reforcar', `Reforçar (nível ${e.recorde})<br><span class="mut">${fmt(M.custoReforco(e, it))} de sucata</span>`, { id: it.id }, `data-preco="${M.custoReforco(e, it)}"`) : '')
-const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' : `<span class="${n > 0 ? 'mais' : 'menos'}">${n > 0 ? '+' : '−'}${fmt(Math.abs(n))} de poder</span>`)
+const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' : `<span class="${n > 0 ? 'mais' : 'menos'}">${n > 0 ? '+' : '−'}${fmt(Math.abs(n))} de força</span>`)
 
 // ---------- Abas ----------
 
@@ -217,17 +217,18 @@ const ABAS = {
     const q = I.faixa(h.qualidade)
     const slots = Object.entries(I.SLOTS).map(([s, nome]) => {
       const it = h.equip[s]
-      const melhor = Math.max(0, ...M.servem(e, h, s).map((x) => M.ganhoDePoder(e, h, s, x)))
+      const melhor = Math.max(0, ...M.servem(e, h, s).map((x) => M.ganhoDeForca(e, h, s, x)))
       const inicial = s === 'arma' ? `${M.ficha(h).weapon} <span class="mut">(inicial)</span>` : '<span class="mut">Vazio</span>'
       const figura = it ? iconeDoItem(it) : s === 'arma' ? FORMAS[M.funcao(h)] : s.replace(/\d/, '')
       return `<button type="button" data-a="slot" data-k="slot${s}" data-s="${s}" class="${it || s === 'arma' ? '' : 'livre'}" ${it ? `style="--c:${rar(it).color}"` : ''}>${desenho(figura)}<span><span class="mut">${nome}</span><br>${it ? `<b>${it.nome}</b> <span class="mut">${rar(it).name}, Q${it.q}</span>` : inicial}</span>${melhor > 0.5 ? '<span class="mais">Há melhor</span>' : '<span></span>'}</button>`
     }).join('')
     return `<div class="detalhe"><div>
         <div class="linha ficha">${retrato(h)}<div><h2 class="r" style="--c:${rar(h).color}">${h.nome}</h2><p class="mut">${M.FUNCOES[M.funcao(h)]}, ${rar(h).name}</p></div><div class="qual" style="color:${q.color}"><b>${h.qualidade}</b><span>${q.name}</span></div></div>
-        <p class="linha mut" style="margin-top:10px"><span>Nível ${h.nivel} de ${M.nivelMaximo(h)}</span><span data-xpt="${h.id}"></span></p><div class="barra"><i data-xp="${h.id}"></i></div>
+        <p class="poderh"><b>Poder ${fmt(M.poder(e, h))}</b><span class="mut">nível ${h.nivel} × itens ${M.nivelDosItens(h.equip)} × ${rar(h).name} ${M.PESO_RARIDADE[h.raridade] ?? 1}</span></p>
+        <p class="linha mut" style="margin-top:6px"><span>Nível ${h.nivel} de ${M.nivelMaximo(h)}</span><span data-xpt="${h.id}"></span></p><div class="barra"><i data-xp="${h.id}"></i></div>
         <dl class="atributos">${Object.entries(ROTULOS).map(([k, n]) => `<div><dt>${n}</dt><dd>${k === 'CRT' ? pct(a.CRT) : fmtAtributo(a[k])}</dd></div>`).join('')}</dl>
         <p class="mut"><b>${M.ficha(h).skill.split(':')[0]}:</b> ${HABILIDADES[h.nome].efeito}.</p>
-        <p class="mut" style="margin-top:6px">${a.perto ? 'Luta de perto' : 'Ataca de longe'}, acerta ${a.alvos} ${a.alvos > 1 ? 'alvos' : 'alvo'} por golpe. Poder ${fmt(M.poder(e, h))}.</p>
+        <p class="mut" style="margin-top:6px">${a.perto ? 'Luta de perto' : 'Ataca de longe'}, acerta ${a.alvos} ${a.alvos > 1 ? 'alvos' : 'alvo'} por golpe. Força na luta ${fmt(M.forca(e, h))}.</p>
         <div class="acoes">${botao('tirar', 'Tirar da equipe', { id: h.id }, time.length < 2 ? 'disabled' : '')}</div>
       </div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div></div>`
   }],
@@ -250,7 +251,7 @@ const ABAS = {
         const dentro = e.equipe.includes(h.id)
         const iguais = M.copias(e, h).length
         const entrar = h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
-        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Qualidade ${h.qualidade} · nível ${h.nivel} · poder ${fmt(M.poder(e, h))}${M.podeSubir(h) && iguais > 1 ? `<br>${Math.min(iguais, M.copiasPara(h))} de ${M.copiasPara(h)} cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
+        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Poder ${fmt(M.poder(e, h))} · nível ${h.nivel} · Qualidade ${h.qualidade}${M.podeSubir(h) && iguais > 1 ? `<br>${Math.min(iguais, M.copiasPara(h))} de ${M.copiasPara(h)} cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
           <div class="acoes">${entrar}${M.podeSubir(h) && iguais >= M.copiasPara(h) ? botao('ascender', 'Ascender', { id: h.id }, 'class="forte"') : ''}${dentro ? '' : botao('dispensar', 'Dispensar', { id: h.id })}</div></div></article>`
       }).join('')}</div>`
   }],
@@ -454,7 +455,7 @@ function abrirSlot(s) {
   obraAberta = null
   const h = M.doGrupo(e, escolhido)
   const atual = h.equip[s]
-  const lista = M.servem(e, h, s).map((it) => [it, M.ganhoDePoder(e, h, s, it)]).sort((a, b) => b[1] - a[1])
+  const lista = M.servem(e, h, s).map((it) => [it, M.ganhoDeForca(e, h, s, it)]).sort((a, b) => b[1] - a[1])
   abrirCaixa(`<h2>${I.SLOTS[s]} de ${h.nome}</h2>${atual ? item(atual, botao('desequipar', 'Tirar', { s }) + reforco(atual)) : '<p>Nada equipado.</p>'}
     <div class="lista">${lista.map(([it, g]) => item(it, `${diferenca(g)}<br>${botao('equipar', 'Equipar', { s, id: it.id }, g > 0 ? 'class="forte"' : '')}`)).join('') || `<p>Nenhum item da mochila serve para ${M.FUNCOES[M.funcao(h)]} aqui.</p>`}</div>`)
 }
@@ -590,7 +591,7 @@ function pintar(onde) {
 function faixaDaEquipe() {
   const cartoes = M.membros(e).map((h) => `<button type="button" data-a="abrir" data-k="abrir${h.id}" data-id="${h.id}" aria-pressed="${aba === 'equipe' && h.id === escolhido}" style="--c:${rar(h).color}">
     <span class="foto">${retrato(h)}<em data-caido="${h.id}" hidden>Caiu</em></span>
-    <span class="dados"><b>${h.nome}</b><span class="tag">${rar(h).name}</span><small>Nv. ${h.nivel}<span>${fmt(M.poder(e, h))}</span></small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span><small class="hab" data-hab="${h.id}"></small></span></button>`)
+    <span class="dados"><b>${h.nome}</b><span class="tag">${rar(h).name}</span><small class="pdr"><i>Poder <b>${fmt(M.poder(e, h))}</b></i><span>Nv. ${h.nivel}</span></small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span><small class="hab" data-hab="${h.id}"></small></span></button>`)
   while (cartoes.length < M.EQUIPE_MAX) cartoes.push(`<button type="button" class="vazio" data-a="aba" data-k="vaga${cartoes.length}" data-v="grupo">Vaga livre</button>`)
   return cartoes.join('')
 }

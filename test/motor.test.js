@@ -28,10 +28,16 @@ test('atributos seguem a fórmula da Wiki', () => {
   const h = e.grupo[0]
   h.notas = [50, 50, 50, 50, 50, 50]
   const { VID, ATQ, DEF, VEL, CRT, RES } = M.atributos(e, h)
-  // vida e ataque valem um décimo da Wiki
+  // vida e ataque valem 1/50 da Wiki e crescem com o Poder (nível 1, arma inicial e Comum: Poder 1)
+  assert.equal(M.poder(e, h), 1)
   assert.deepEqual([VID * M.ESCALA, ATQ * M.ESCALA, DEF, VEL, CRT, RES].map(Math.round), [650, 90, 20, 105, 12, 20])
+  // Poder = nível x soma dos níveis dos itens x raridade (1 a 5); vida e ataque com a raiz quarta dele
   h.raridade = 'lendario'
-  assert.equal(Math.round(M.atributos(e, h).ATQ * M.ESCALA), 180)
+  h.nivel = 4
+  h.equip = { cabeca: { id: 1, nome: 'x', raridade: 'comum', q: 50, nv: 2, afixos: [] }, botas: { id: 2, nome: 'y', raridade: 'comum', q: 50, nv: 2, afixos: [] } }
+  assert.equal(M.poder(e, h), 4 * 4 * 5)
+  assert.equal(M.fatorDoPoder(16), 2)
+  assert.equal(Math.round(M.atributos(e, h, {}).ATQ * M.ESCALA), Math.round(90 * M.fatorDoPoder(4 * 1 * 5)))
 })
 
 test('todas as habilidades rodam em combate sem quebrar os números', () => {
@@ -110,10 +116,10 @@ test('equipamento respeita a função, troca com a mochila e aumenta o poder', (
   e.mochila = [item('Marreta de Obra', { id: 901 }), item('Kalash 47', { id: 902 }), item('Armadura de Pneus', { id: 903 })]
   assert.equal(M.equipar(e, h, 'arma', 901), false)
   assert.equal(M.equipar(e, h, 'peito', 903), false)
-  const antes = M.poder(e, h)
+  const antes = M.forca(e, h)
   assert.equal(M.equiparMelhores(e), 1)
   assert.equal(h.equip.arma.nome, 'Kalash 47')
-  assert.ok(M.poder(e, h) > antes)
+  assert.ok(M.forca(e, h) > antes)
   assert.equal(M.desequipar(e, h, 'arma'), true)
   assert.equal(e.mochila.length, 3)
 })
@@ -591,12 +597,16 @@ test('zumbis soltam baús que ficam guardados; abrir dá itens, pets e às vezes
   assert.equal(e.baus.length, 0)
   assert.equal(M.abrirBaus(e), null)
   assert.ok(M.carregar(M.salvar(e)))
-  // um Baú Lendário sempre traz alguém para o grupo
-  e.baus.push({ id: e.prox++, r: 'lendario', nv: 1 })
+  // Baús Lendários trazem gente com frequência, e sempre Épico ou melhor
   const grupo = e.grupo.length
-  const l = M.abrirBau(e, e.prox - 1)
-  assert.equal(e.grupo.length, grupo + 1)
-  assert.ok(I.RARIDADES.get(l.achados.find((a) => a.tipo === 'gente').raridade).i >= M.BAUS.lendario.min)
+  const gente = []
+  for (let n = 0; n < 12; n++) {
+    e.baus.push({ id: e.prox++, r: 'lendario', nv: 1 })
+    gente.push(...M.abrirBau(e, e.prox - 1).achados.filter((a) => a.tipo === 'gente'))
+  }
+  assert.ok(gente.length >= 2, gente.length)
+  assert.equal(e.grupo.length, grupo + gente.length)
+  assert.ok(gente.every((a) => I.RARIDADES.get(a.raridade).i >= M.BAUS.lendario.min))
 })
 
 test('com o jogo fechado a equipe rende menos, e o corte acaba depois do tempo marcado', () => {
