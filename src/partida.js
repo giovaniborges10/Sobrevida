@@ -3,7 +3,7 @@
 import * as M from './motor.js'
 
 // Suba este número a cada mudança nas regras do jogo e publique a função "jogo" junto.
-export const VERSAO = 16
+export const VERSAO = 17
 export const ACOES_MAX = 2000 // por envio
 export const PASSOS_MAX = (2 * 3600) / M.PASSO // por envio, para caber no limite de CPU do servidor
 
@@ -42,10 +42,11 @@ const ACOES = {
   abrirBaus: (e) => M.abrirBaus(e),
   vip: (e, sim) => M.definirVip(e, sim),
   ausente: (e, passos, fator) => M.ausentar(e, passos, fator),
+  premio: (e, p) => M.premiar(e, p),
 }
 
 // Só o servidor põe estas na partida: trazem dados de outro jogador.
-export const DO_SERVIDOR = new Set(['saquearJogador', 'sofrerSaque', 'vip', 'ausente'])
+export const DO_SERVIDOR = new Set(['saquearJogador', 'sofrerSaque', 'vip', 'ausente', 'premio'])
 
 export function resumo(texto) {
   let a = 0xdeadbeef
