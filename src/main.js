@@ -309,7 +309,7 @@ const ABAS = {
       }).join('')}</ol>`
   }],
 
-  melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira. Cada nível dá mais 4% sobre o anterior.</p>
+  melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira. Cada nível dá mais ${fmt((M.GANHO_MELHORIA - 1) * 100)}% sobre o anterior.</p>
       <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>Nível ${e.melhorias[k]}: +${fmt((I.pot(M.GANHO_MELHORIA, e.melhorias[k]) - 1) * 100)}% de ${ROTULOS[k].toLowerCase()}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
       <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
       <div class="acoes">${conta ? '' : botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
