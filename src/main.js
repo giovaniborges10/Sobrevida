@@ -21,6 +21,7 @@ const $ = (id) => document.getElementById(id)
 // Números grandes encurtados: 4,7 mil, 1,2 mi.
 const fmt = (n) => (n < 1e3 ? Math.floor(n).toLocaleString('pt-BR') : Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
 const fmtAtributo = (n) => (n < 100 ? (Math.floor(n * 10) / 10).toLocaleString('pt-BR') : fmt(n)) // ataque baixo com uma casa: 4,2
+const fmtGolpe = (n) => (n < 10 ? Math.max(0.1, Math.round(n * 10) / 10).toLocaleString('pt-BR') : fmt(n)) // dano e cura na cena: 2,4
 const pct = (n) => n.toFixed(1).replace('.', ',').replace(',0', '') + '%'
 const texto = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s }
 const tempo = (s) => { if (s < 60) return `${Math.max(1, Math.ceil(s))} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
@@ -688,7 +689,7 @@ function quadro(t) {
     P.andar(partida, partida.passos + passos)
     sobra -= passos * M.PASSO
   }
-  desenhar(c, e, t / 1000, dt, fmt)
+  desenhar(c, e, t / 1000, dt, fmtGolpe)
   if (t - painelEm > 200) { painelEm = t; painel() }
 }
 

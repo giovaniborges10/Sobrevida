@@ -22,10 +22,10 @@ const ESPACO = 50
 // ---------- Números de equilíbrio ----------
 
 export const ZUMBIS = {
-  errante: { nome: 'Errante', vida: 10, atq: 2.2, def: 0, vel: 95, xp: 6, sucata: 3 },
-  corredor: { nome: 'Corredor', vida: 6.5, atq: 1.8, def: 0, vel: 190, xp: 7, sucata: 3 },
-  inchado: { nome: 'Inchado', vida: 19, atq: 2.6, def: 0, vel: 70, xp: 12, sucata: 6 },
-  blindado: { nome: 'Blindado', vida: 90, atq: 6, def: 50, vel: 60, xp: 70, sucata: 40, chefe: true },
+  errante: { nome: 'Errante', vida: 100, atq: 22, def: 0, vel: 95, xp: 6, sucata: 3 },
+  corredor: { nome: 'Corredor', vida: 65, atq: 18, def: 0, vel: 190, xp: 7, sucata: 3 },
+  inchado: { nome: 'Inchado', vida: 190, atq: 26, def: 0, vel: 70, xp: 12, sucata: 6 },
+  blindado: { nome: 'Blindado', vida: 900, atq: 60, def: 50, vel: 60, xp: 70, sucata: 40, chefe: true },
 }
 const CRESCE = { vida: 1.23, atq: 1.18, xp: 1.14, sucata: 1.12 } // por fase
 // Até a fase 30 os níveis e a equipe nova acompanham os zumbis. Depois quem sustenta são as melhorias, então eles crescem mais devagar.
@@ -125,8 +125,8 @@ function preparar(e) {
 // ---------- Atributos ----------
 
 // Fórmula da Wiki: base x raridade x (0,7 + 0,6 x nota/100) x nível. Depois entram melhorias e equipamento.
-// Vida e ataque da Wiki valem um décimo no jogo (os zumbis também), para os números não ficarem enormes. A Defesa é uma nota e fica igual.
-export const ESCALA = 10
+// Vida e ataque da Wiki (e de ZUMBIS) valem 1/50 no jogo, para os números não ficarem enormes. A Defesa é uma nota e fica igual.
+export const ESCALA = 50
 export function atributos(e, h, equip = h.equip) {
   const f = funcao(h)
   const { mult } = RARIDADES.get(h.raridade)
@@ -849,7 +849,7 @@ function acoes(e, rnd) {
       if (p.caido) return
       const antes = p.vida
       p.vida = Math.min(p.a.VID, p.vida + v * (1 + (l.pet.cura ?? 0) / 100))
-      if (!quieto && p.vida - antes > 0.1) aviso(e, 'cura', p.x, { valor: p.vida - antes })
+      if (!quieto && p.vida - antes > 0.02) aviso(e, 'cura', p.x, { valor: p.vida - antes })
     },
     ferir(p, dano, z) {
       if (p.caido || l.imune > 0) return
@@ -921,9 +921,9 @@ function nascer(e) {
   const l = e.luta
   const tipo = l.espera.shift()
   const z = ZUMBIS[tipo]
-  const vida = z.vida * forcaZumbi('vida', e.fase)
+  const vida = (z.vida / ESCALA) * forcaZumbi('vida', e.fase)
   l.zumbis.push({
-    tipo, vida, max: vida, atq: z.atq * forcaZumbi('atq', e.fase), def: z.def, vel: z.vel, x: NASCE_X, golpe: 0.5, autor: null,
+    tipo, vida, max: vida, atq: (z.atq / ESCALA) * forcaZumbi('atq', e.fase), def: z.def, vel: z.vel, x: NASCE_X, golpe: 0.5, autor: null,
     atordoado: 0, lento: 0, lentoV: 0, sangra: 0, sangraV: 0,
   })
   l.nasce = 0.8
