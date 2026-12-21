@@ -36,6 +36,7 @@ const agir = (nome, ...args) => P.agir(partida, nome, ...args)
 let aba = 'equipe'
 let escolhido = null // sobrevivente aberto na aba Equipe
 let filtro = ''
+let filtroGente = { funcao: '', raridade: '', situacao: '', ordem: 'poder' } // filtros da aba Sobreviventes
 let velocidade = 1
 let ultimo = Date.now()
 let sobra = 0
@@ -185,6 +186,23 @@ const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' :
 
 // ---------- Abas ----------
 
+// Filtros da aba Sobreviventes. Situação: [nome, teste]. Ordem: [nome, comparação].
+const ROTULO_FILTRO = { raridade: 'Raridade', situacao: 'Situação', ordem: 'Ordenar por' }
+const SITUACOES = {
+  equipe: ['Na equipe', (h) => e.equipe.includes(h.id)],
+  livres: ['Fora da equipe', (h) => !e.equipe.includes(h.id) && !h.ferido],
+  feridos: ['Feridos', (h) => !!h.ferido],
+  trabalhando: ['Trabalhando', (h) => !!trabalhoDo(h)],
+  ascender: ['Podem ascender', (h) => M.podeSubir(h) && M.copias(e, h).length > 2],
+}
+const ORDENS = {
+  poder: ['Poder', (a, b) => M.poder(e, b) - M.poder(e, a)],
+  nivel: ['Nível', (a, b) => b.nivel - a.nivel],
+  qualidade: ['Qualidade', (a, b) => b.qualidade - a.qualidade],
+  raridade: ['Raridade', (a, b) => rar(b).i - rar(a).i],
+  nome: ['Nome', (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')],
+}
+
 const ABAS = {
   equipe: ['Equipe', () => 0, () => {
     const time = M.membros(e)
@@ -209,12 +227,21 @@ const ABAS = {
       </div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div></div>`
   }],
 
-  grupo: ['Grupo', () => e.resgates, () => {
+  grupo: ['Sobreviventes', () => e.resgates, () => {
     const cheio = e.grupo.length >= M.grupoMax(e)
-    const ordem = [...e.grupo].sort((a, b) => e.equipe.includes(b.id) - e.equipe.includes(a.id) || M.poder(e, b) - M.poder(e, a))
-    return `<div class="linha"><div><h2>Grupo</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 2 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}). Os baús também podem trazer alguém.</p></div>
+    const f = filtroGente
+    const lista = e.grupo.filter((h) => (!f.funcao || M.funcao(h) === f.funcao) && (!f.raridade || h.raridade === f.raridade) && (!f.situacao || SITUACOES[f.situacao][1](h)))
+    const ordem = lista.sort((a, b) => (f.ordem === 'poder' ? e.equipe.includes(b.id) - e.equipe.includes(a.id) : 0) || ORDENS[f.ordem][1](a, b) || M.poder(e, b) - M.poder(e, a))
+    const opcoes = (k, lista) => `<select data-gente="${k}" data-k="gente${k}" aria-label="${ROTULO_FILTRO[k]}">${lista.map(([v, n]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`
+    const filtros = `<div class="filtros">${botao('filtroFuncao', 'Todas', { v: '' }, `aria-pressed="${!f.funcao}"`)}${Object.entries(M.FUNCOES).map(([k, n]) => botao('filtroFuncao', `${n} <span class="mut">${e.grupo.filter((h) => M.funcao(h) === k).length}</span>`, { v: k }, `aria-pressed="${f.funcao === k}"`)).join('')}</div>
+      <div class="filtros selecoes"><label>Raridade ${opcoes('raridade', [['', 'Todas'], ...[...I.RARIDADES.values()].filter((r) => r.lvl).map((r) => [r.id, r.name])])}</label>
+      <label>Situação ${opcoes('situacao', [['', 'Todos'], ...Object.entries(SITUACOES).map(([k, [n]]) => [k, n])])}</label>
+      <label>Ordenar por ${opcoes('ordem', Object.entries(ORDENS).map(([k, [n]]) => [k, n]))}</label>
+      ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span></div>`
+    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 2 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}). Os baús também podem trazer alguém.</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}</div>
-      <div class="lista">${ordem.map((h) => {
+      ${filtros}
+      <div class="lista">${ordem.length ? '' : '<p class="mut">Ninguém com esses filtros.</p>'}${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
         const iguais = M.copias(e, h).length
         const entrar = h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
@@ -348,6 +375,8 @@ const ACOES = {
     if (await perguntar(`Dispensar ${h.nome}?`, `Você recebe ${fmt(M.valorDispensa(e, h))} de sucata e não dá para desfazer.`, 'Dispensar')) agir('dispensar', h.id)
   },
   filtro: ({ v }) => { filtro = v },
+  filtroFuncao: ({ v }) => { filtroGente.funcao = v },
+  limparGente: () => { filtroGente = { ...filtroGente, funcao: '', raridade: '', situacao: '' } },
   desmontar: async ({ id }) => {
     const it = e.mochila.find((x) => x.id === Number(id))
     if (it && (rar(it).i < 4 || (await perguntar(`Desmontar ${it.nome}?`, `É um item ${rar(it).name} e não dá para desfazer.`, 'Desmontar')))) recado(`+${fmt(agir('desmontar', [it.id]))} de sucata`)
@@ -399,6 +428,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   if (e && ev.target.matches('[data-descartar]')) { agir('descartar', ev.target.value); guardar() }
   if (e && ev.target.id === 'recuo') { agir('recuo', ev.target.value); guardar() }
+  if (e && ev.target.dataset.gente) { filtroGente[ev.target.dataset.gente] = ev.target.value; painel(true) }
 })
 
 function abrirCaixa(html) {
@@ -559,7 +589,7 @@ function painel(ja) {
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
-    const aBotao = (k) => { const [n, conta] = ABAS[k]; return botao('aba', `<canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"`) }
+    const aBotao = (k) => { const [n, conta] = ABAS[k]; return botao('aba', `<canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${n.length > 10 ? ' class="longo"' : ''}`) }
     $('abas').innerHTML = SECOES.map(([titulo, cor, ks]) => `<div class="secao" style="--g:${cor}"><small>${titulo}</small><div>${ks.map(aBotao).join('')}</div></div>`).join('')
     $('painel').innerHTML = ABAS[aba][2]()
     $('time').innerHTML = faixaDaEquipe()
