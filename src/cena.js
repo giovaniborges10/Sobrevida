@@ -3,6 +3,7 @@ import { RARIDADES } from './itens.js'
 import { BAU_X } from './motor.js'
 import { tela, pincel } from './pixel.js'
 import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
+import { desenharSprite, desenharZumbiSprite, bocaDaArma, ANIM_ZUMBI } from './sprites.js'
 import { quintal, LARG, ALT, CHAO } from './cenario.js'
 import { paisagem, LUZES } from './paisagem.js'
 import { desenharPatio, LUGARES } from './patio.js'
@@ -34,6 +35,7 @@ let golpes = new Map() // id do sobrevivente -> { resta, alvo }
 let feridos = new Map() // quem acabou de apanhar
 let jeito = new WeakMap() // zumbi -> aparência sorteada
 let lutaAntes = null
+let corpos = [] // zumbis caindo (animação de morte)
 const gotas = Array.from({ length: 90 }, () => ({ x: Math.random() * (LARG + 60), y: Math.random() * ALT, v: 230 + Math.random() * 120 }))
 
 const escrever = (x, y, s, cor, g, vida) => textos.push({ x: x * K, y: y * K, s, cor, g, vida })
@@ -66,6 +68,7 @@ function lerEventos(e, fmt) {
     if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: x })
     if (v.tipo === 'torreta') { const t = X(l.frente) + 30; pedacos.push({ x: t, y: CHAO - 18, vx: 340, vy: 0, cor: '#ffe2a0', vida: Math.max(0.02, (x - t) / 340), l: 4 }) }
     if (v.tipo === 'abate') {
+      if (corpos.length < 10) corpos.push({ x, tipo: v.zumbi, t: 0 })
       for (let i = 0; i < 12; i++) pedacos.push({ x, y: CHAO - 20, vx: (Math.random() - 0.3) * 90, vy: -Math.random() * 95, cor: i % 3 ? '#7d241e' : corDoZumbi(v.zumbi), vida: 0.7, cai: true, l: 1 + (i % 2) })
       manchas.push({ x: x - 8 + Math.random() * 16, y: CHAO - 1 + Math.random() * 8, l: 8 + Math.random() * 14 })
     }
@@ -83,11 +86,15 @@ function membro(l, p, t) {
   if (g && p.a.perto && !p.caido) x += Math.round((X(l.frente) - X(p.x) + 8) * Math.sin((Math.PI * g.resta) / TEMPO_GOLPE)) // avança, bate e volta
   sombra(x, p.caido ? 18 : 9)
   if (feridos.has(p.h.id)) x -= 1
-  desenharHeroi(b, x, CHAO, p.h, g ? 2 : Math.sin(t * 3 + p.h.id) > 0 ? 0 : 1, p.caido, ESC)
+  // sprite: caído, golpe (avança o quadro com o tempo do golpe; a distância mira com o braço esticado), dano ou parado
+  const golpe = g ? (p.a.perto ? Math.min(3, Math.floor((1 - g.resta / TEMPO_GOLPE) * 4)) : 2) : 0
+  const [anim, f] = p.caido ? ['caido', 0] : g ? ['acao_corpo_a_corpo', golpe] : feridos.has(p.h.id) ? ['dano', 0] : ['parado', Math.floor(t * 5 + p.h.id)]
+  if (!desenharSprite(b, x, CHAO, p.h, anim, f, PX)) desenharHeroi(b, x, CHAO, p.h, g ? 2 : Math.sin(t * 3 + p.h.id) > 0 ? 0 : 1, p.caido, ESC)
   if (g && !p.a.perto && !p.caido) {
-    const y = CHAO - 26
-    b.globalAlpha = 0.55; r('#ffe2a0', x + 24, y, Math.max(0, g.alvo - x - 26), 1); b.globalAlpha = 1
-    r('#f0a03c', x + 19, y - 2, 6, 5); r('#fff0c4', x + 19, y - 1, 8, 3)
+    const [bx, by] = (bocaDaArma('acao_corpo_a_corpo', 2) ?? [28, -39]).map((v) => v / PX)
+    const y = CHAO + by
+    b.globalAlpha = 0.55; r('#ffe2a0', x + bx + 3, y, Math.max(0, g.alvo - x - bx - 3), 0.7); b.globalAlpha = 1
+    bola('#f0a03c', x + bx + 1.5, y, 2.6, 2); bola('#fff0c4', x + bx + 1.5, y, 1.4, 1)
   }
   if (!p.caido && (p.guarda > 0 || p.escudo > 0 || l.imune > 0)) {
     const cor = l.imune > 0 ? '#ffe08a' : '#9fe0dc'
@@ -185,12 +192,12 @@ function abrigo(c, e, t, dt) {
   feridos.slice(0, CAMAS.length).forEach((h, i) => {
     const [x, y] = CAMAS[i]
     r('#0a0d0c', x - 16, y - 1, 32, 4); r('#8a7a5a', x - 15, y - 2, 30, 2); r('#d8d0b8', x - 15, y - 3, 30, 1); r('#3e3a32', x - 15, y + 1, 1, 3); r('#3e3a32', x + 14, y + 1, 1, 3)
-    desenharHeroi(b, x, y + 9, h, 0, true, ESC)
+    if (!desenharSprite(b, x, y + 9, h, 'caido', 0, PX)) desenharHeroi(b, x, y + 9, h, 0, true, ESC)
   })
   const ficam = e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
   // em duas fileiras, a de trás primeiro
   const lugar = (i) => [36 + i * 15, CHAO + (i % 2 ? 0 : 9)]
-  ficam.map((h, i) => [h, ...lugar(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 8, 2.2); b.globalAlpha = 1; desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC) })
+  ficam.map((h, i) => [h, ...lugar(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 8, 2.2); b.globalAlpha = 1; if (!desenharSprite(b, x, y, h, 'parado', Math.floor(t * 4 + h.id), PX)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC) })
 
   const treme = 1 + 0.05 * Math.sin(tf * 11) + 0.04 * Math.sin(tf * 23)
   l2.globalCompositeOperation = 'source-over'; l2.fillStyle = '#b4a4cc'; l2.fillRect(0, 0, LARG, ALT)
@@ -235,6 +242,15 @@ export function desenhar(c, e, t, dt, fmt) {
   tambor(TAMBOR, tf)
   const achados = l.bau.itens.length + l.bau.pets.length
   if ((bauAberto = Math.max(0, bauAberto - dt)) > 0 || achados) bau(X(BAU_X), bauAberto, tf)
+  // zumbis abatidos: tocam a animação de morte e somem aos poucos
+  for (const k of corpos) {
+    k.t += dt
+    const f = Math.min(ANIM_ZUMBI.morte - 1, Math.floor(k.t / 0.12))
+    b.globalAlpha = Math.max(0, Math.min(1, 2.2 - k.t))
+    desenharZumbiSprite(b, k.x, CHAO, k.tipo, 'morte', f, PX)
+    b.globalAlpha = 1
+  }
+  corpos = corpos.filter((k) => k.t < 2.2)
   const barras = []
   for (let i = l.zumbis.length - 1; i >= 0; i--) {
     const z = l.zumbis[i]
@@ -244,7 +260,11 @@ export function desenhar(c, e, t, dt, fmt) {
     j.vida = z.vida; j.luz -= dt
     const x = X(z.x)
     sombra(x, z.tipo === 'blindado' || z.tipo === 'inchado' ? 14 : 8)
-    const alt = desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(t * (z.vel / 24) + j.f) % 4, j.luz > 0, ESC)
+    // parado na fila: ataca no ritmo do golpe; andando: passos
+    const andando = Math.abs(z.x - (j.x ?? z.x)) > 0.01
+    j.x = z.x
+    const [anim, f] = j.luz > 0 ? ['dano', 0] : z.atordoado > 0 ? ['andar', 1] : andando ? ['andar', Math.floor(t * (z.vel / 24) + j.f)] : ['ataque', z.golpe < 0.36 ? Math.min(2, Math.floor((0.36 - z.golpe) / 0.12)) : 0]
+    const alt = desenharZumbiSprite(b, x, CHAO, z.tipo, anim, f, PX, j.luz > 0) || desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(t * (z.vel / 24) + j.f) % 4, j.luz > 0, ESC)
     if (z.atordoado > 0) for (let k = 0; k < 3; k++) bola('#ffd34a', x - 2 + 6 * Math.sin(t * 5 + k * 2.1), CHAO - alt - 3 + 2 * Math.cos(t * 5 + k * 2.1), 1.2)
     if (z.vida < z.max) barras.push([x - 4, CHAO - alt - 7, z.tipo === 'blindado' ? 30 : 16, z.vida / z.max, '#b8392f'])
   }
@@ -256,7 +276,7 @@ export function desenhar(c, e, t, dt, fmt) {
   for (let i = l.herois.length - 1; i >= 0; i--) {
     const p = l.herois[i]
     membro(l, p, t)
-    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 44 * ESC - 3, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
+    if (!p.caido) { const v = Math.max(0, p.vida) / p.a.VID; barras.push([X(p.x), CHAO - 41, 18, v, p.infec > 0 ? '#a7a24a' : v < 0.3 ? '#b8392f' : '#7f9f4f']) }
   }
   for (const p of pedacos) {
     p.vida -= dt; p.x += p.vx * dt; p.y += p.vy * dt
