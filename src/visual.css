@@ -184,3 +184,22 @@ ol.passe li.hoje{border-color:var(--ouro);background:#2a2716;box-shadow:none}
   .dados small:not(.pdr){display:none}
   .slots{grid-template-columns:1fr 1fr}
 }
+
+/* fora do Ao vivo a luta vira uma janelinha presa no rodapé, que pode ser minimizada */
+.docabarra{display:none}
+body.doca .topocena,body.doca .ordens{display:none}
+body.doca .cena{position:fixed;z-index:20;right:16px;bottom:16px;width:min(440px,calc(100vw - 32px));margin:0;border:1px solid var(--borda2);border-radius:8px;box-shadow:0 12px 40px #000c}
+body.doca .docabarra{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--painel);border-bottom:1px solid var(--borda)}
+.docabarra span{display:flex;flex-direction:column;margin-right:auto;min-width:0;font:800 13px/1.2 var(--n);color:var(--ouro3)}
+.docabarra small{font:700 12px var(--n);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.docabarra button{min-height:30px;padding:4px 10px;font-size:12px}
+body.doca .fase,body.doca .resto{display:none}
+body.doca .cena canvas{height:auto;cursor:pointer}
+body.doca.docamin .cena canvas{display:none}
+body.doca main{padding-bottom:300px}
+body.doca.docamin main{padding-bottom:70px}
+@media (max-width:640px){
+  body.doca .cena{left:0;right:0;bottom:0;width:auto;border-radius:8px 8px 0 0;border-width:1px 0 0}
+  body.doca .cena canvas{height:36vw}
+  body.doca main{padding-bottom:calc(36vw + 60px)}
+}

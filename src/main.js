@@ -377,6 +377,8 @@ const ABAS = {
 // ---------- Ações ----------
 
 const ACOES = {
+  minimizar: () => { const m = document.body.classList.toggle('docamin'); texto('minimizar', m ? 'Abrir' : 'Minimizar'); localStorage['sobrevida-docamin'] = m ? '1' : '' },
+  pip: () => alternarPip(),
   aba: ({ v }) => { aba = v; if (v === 'saquear' || v === 'pvp') buscarJogadores(); if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
@@ -534,6 +536,7 @@ document.addEventListener('click', (ev) => {
   if (al) document.getElementById(`alvo-${al.chave}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 })
 $('tela').addEventListener('click', (ev) => {
+  if (document.body.classList.contains('doca')) { aba = 'equipe'; painel(true); return } // a janelinha leva de volta ao Ao vivo
   const n = obraNoPonto(ev)
   if (n) abrirObra(n)
   else if (bauNoPonto(ev)) { aba = 'baus'; painel(true); $('painel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
@@ -632,6 +635,7 @@ function faixaDaEquipe() {
 }
 
 function painel(ja) {
+  document.body.classList.toggle('doca', aba !== 'equipe')
   const marca = `${e.rev} ${aba}`
   const ocupado = apertando || ['SELECT', 'INPUT'].includes(document.activeElement?.tagName)
   if (ja || (marca !== desenhado && !ocupado)) {
@@ -661,6 +665,7 @@ function aoVivo() {
   texto('estado', fora ? (curando ? `Feridos: saem em ${curando}` : 'No abrigo') : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
   if ($('estado').dataset.v !== String(fora)) { $('estado').dataset.v = String(fora); $('estado').className = `estado ${fora ? 'fora' : 'luta'}` }
   texto('ondat', fora ? 'Próxima luta' : 'Zumbis')
+  texto('docatit', fora ? 'No abrigo' : `Setor ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
   if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`
   texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${M.zona(e.fase)}`)
   texto('resto', fora ? `Setor ${M.nomeFase(e.fase)}` : `${l.total - l.espera.length - l.zumbis.length} / ${l.total}`)
@@ -760,10 +765,29 @@ function recuperar(segundos, silencioso = false) {
   guardar()
 }
 
+// Luta em janela PiP: o vídeo sai do próprio canvas. Com a aba do navegador escondida o requestAnimationFrame para,
+// então um relógio comum continua desenhando enquanto a janela PiP estiver aberta.
+let video = null, relogioPip = 0
+const podePip = !!(document.pictureInPictureEnabled && HTMLCanvasElement.prototype.captureStream)
+$('pip').hidden = !podePip
+async function alternarPip() {
+  if (document.pictureInPictureElement) return document.exitPictureInPicture()
+  if (!video) {
+    video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: $('tela').captureStream(30) })
+    video.addEventListener('enterpictureinpicture', () => { relogioPip = setInterval(() => { if (document.hidden) passo(performance.now()) }, 50) })
+    video.addEventListener('leavepictureinpicture', () => clearInterval(relogioPip))
+  }
+  try { await video.play(); await video.requestPictureInPicture() } catch { recado('Seu navegador não abriu a janela PiP.') }
+}
+if (localStorage['sobrevida-docamin']) { document.body.classList.add('docamin'); texto('minimizar', 'Abrir') }
+
 let quadroAntes = 0
 let painelEm = 0
 function quadro(t) {
   requestAnimationFrame(quadro)
+  passo(t)
+}
+function passo(t) {
   const dt = Math.min(0.1, (t - quadroAntes) / 1000)
   quadroAntes = t
   if (!e) return
