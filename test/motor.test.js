@@ -635,3 +635,28 @@ test('VIP abre todos os baús de uma raridade só', () => {
   assert.deepEqual(e.baus.map((b) => b.r).sort(), ['incomum', 'raro'])
   assert.equal(M.abrirBaus(e).baus, 2, 'sem raridade, abre o resto')
 })
+
+test('save com mais pets que o canil abre, e os que sobram viram sucata', () => {
+  const e = M.novoJogo('Selene')
+  const max = M.canilMax(e)
+  const bruto = JSON.parse(M.serializar(e))
+  bruto.pets = Array.from({ length: max + 2 }, (_, i) => ({ id: bruto.prox + i, nome: 'Correio', raridade: 'comum', q: 50, nv: 1, sec: ['VID', 3] }))
+  bruto.prox += max + 2
+  const antes = bruto.sucata
+  const r = M.restaurar(bruto)
+  assert.ok(r)
+  assert.equal(r.pets.length, max)
+  assert.ok(r.sucata > antes)
+})
+
+test('tirar o pet com o canil cheio não deixa passar do limite', () => {
+  const e = M.novoJogo('Selene')
+  const max = M.canilMax(e)
+  e.pets = Array.from({ length: max }, (_, i) => ({ id: e.prox + i, nome: 'Correio', raridade: 'comum', q: 50, nv: 1, sec: ['VID', 3] }))
+  e.prox += max
+  const h = e.grupo[0]
+  h.pet = { id: e.prox++, nome: 'Fumaça', raridade: 'comum', q: 40, nv: 1, sec: ['ATQ', 3] }
+  assert.equal(M.tirarPet(e, h.id), false)
+  assert.equal(e.pets.length, max)
+  assert.ok(h.pet)
+})

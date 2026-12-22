@@ -556,7 +556,7 @@ function abrirPets(id) {
   slotAberto = null
   const h = M.doGrupo(e, id)
   const ordem = [...e.pets].sort((a, b) => rar(b).i - rar(a).i || Pt.forcaPet(b) - Pt.forcaPet(a))
-  abrirCaixa(`<h2>Pet de ${h.nome}</h2>${h.pet ? cartaoPet(h.pet, botao('tirarPet', 'Tirar', { h: h.id })) : '<p>Sem pet.</p>'}
+  abrirCaixa(`<h2>Pet de ${h.nome}</h2>${h.pet ? cartaoPet(h.pet, e.pets.length >= M.canilMax(e) ? '<span class="mut">Canil cheio: troque por outro pet ou libere espaço</span>' : botao('tirarPet', 'Tirar', { h: h.id })) : '<p>Sem pet.</p>'}
     <div class="lista">${ordem.map((p) => cartaoPet(p, `${M.petsDaEquipe(e).some((x) => x.nome === p.nome && x !== h.pet) ? '<span class="mut">Já tem um igual na equipe</span>' : ''}${botao('darPet', 'Levar', { h: h.id, id: p.id }, 'class="forte"')}`)).join('') || '<p>Nenhum pet no canil.</p>'}</div>`)
 }
 const abrirTroca = (entra) => abrirCaixa(`<h2>Quem sai da equipe?</h2><p>${M.doGrupo(e, entra).nome} entra no lugar. Cada um mantém os próprios itens.</p>
