@@ -94,7 +94,7 @@ test('repetir pedidos não cria tempo extra', () => {
 
 test('a função publicada tem as mesmas regras do jogo (senão, rode npm run servidor)', () => {
   const linha = criar()
-  const pedido = { versao, op: 'salvar', rev: linha.rev, passos: P.PASSOS_MAX, acoes: [[10, 'resgatar'], [10, 'resgatar'], [50, 'melhorar', 'ATQ'], [90000, 'equiparMelhores']] }
+  const pedido = { versao, op: 'salvar', rev: linha.rev, passos: P.PASSOS_MAX, acoes: [[10, 'resgatar'], [10, 'resgatar'], [50, 'recuo', 'todos'], [90000, 'equiparMelhores']] }
   assert.deepEqual(publicado(pedido, linha, T + 3 * HORA), atender(pedido, linha, T + 3 * HORA))
 })
 

@@ -13,7 +13,7 @@ function jogar(p, voltas) {
     const { e } = p
     if (i % 3 === 0) P.agir(p, 'resgatar')
     if (i % 4 === 1) P.agir(p, 'equiparMelhores')
-    if (i % 2) P.agir(p, 'melhorar', ['ATQ', 'VID', 'DEF'][i % 3])
+    if (i % 2) P.agir(p, 'recuo', ['primeiro', 'metade', 'todos'][i % 3])
     const fora = e.grupo.find((h) => !e.equipe.includes(h.id))
     if (i % 5 === 2 && fora) P.agir(p, 'trocar', e.equipe[0], fora.id)
     if (i % 11 === 10 && fora) P.agir(p, 'dispensar', fora.id)
@@ -59,12 +59,12 @@ test('ações sem sentido são recusadas ou não fazem nada', () => {
   const texto = inicio()
   for (const a of [['x'], [[5, 'sucata', 99]], [[5, 'constructor']], [[9, 'resgatar'], [5, 'resgatar']], [[500, 'resgatar']], [[-1, 'resgatar']], [[1.5, 'resgatar']]]) assert.equal(P.refazer(abrir(texto), a, 100), null)
   const nada = M.serializar(P.refazer(abrir(texto), [], 100).e)
-  const inuteis = [['equipar', 99, 'arma', 1], ['equipar', 1, '__proto__', 1], ['desequipar', 1, 'constructor'], ['melhorar', 'toString'], ['escalar', 77], ['tirar', 1], ['trocar', 1, 1], ['dispensar', 1], ['ascender', null], ['desmontar', 'tudo'], ['desmontar', [null, {}]], ['descartar', 'x'], ['irPara', 99], ['irPara', -1], ['irPara', '1'], ['irPara', 0.5], ['fabricar', 'x'], ['refinar', 'x'], ['combinar', [1, 1, 1, 1]], ['combinar', 'x'], ['combinarTodos', 'reliquia'], ['combinarTodos', '__proto__'], ['darPet', 1, 99], ['tirarPet', 1], ['treinarPet', null], ['soltarPet', {}], ['construir', 'Muros'], ['construir', '__proto__'], ['trabalhar', 'Horta', 1], ['pesquisar', 'toString']]
+  const inuteis = [['equipar', 99, 'arma', 1], ['equipar', 1, '__proto__', 1], ['desequipar', 1, 'constructor'], ['recuo', 'toString'], ['escalar', 77], ['tirar', 1], ['trocar', 1, 1], ['dispensar', 1], ['ascender', null], ['desmontar', 'tudo'], ['desmontar', [null, {}]], ['descartar', 'x'], ['irPara', 99], ['irPara', -1], ['irPara', '1'], ['irPara', 0.5], ['fabricar', 'x'], ['refinar', 'x'], ['combinar', [1, 1, 1, 1]], ['combinar', 'x'], ['combinarTodos', 'reliquia'], ['combinarTodos', '__proto__'], ['darPet', 1, 99], ['tirarPet', 1], ['treinarPet', null], ['soltarPet', {}], ['construir', 'Muros'], ['construir', '__proto__'], ['trabalhar', 'Horta', 1], ['pesquisar', 'toString']]
   assert.equal(M.serializar(P.refazer(abrir(texto), inuteis.map((a) => [50, ...a]), 100).e), nada)
 })
 
 test('regras mudaram? suba VERSAO em src/partida.js e atualize este valor', () => {
   const p = P.criarPartida(abrir(inicio()))
   jogar(p, 60)
-  assert.deepEqual([P.VERSAO, P.resumo(M.serializar(p.e))], [26, 'db6f2c765948e342'])
+  assert.deepEqual([P.VERSAO, P.resumo(M.serializar(p.e))], [27, '62bfe69d8b8745bd'])
 })
