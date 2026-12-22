@@ -2109,6 +2109,21 @@
       "time": 20,
       "worker": "medico",
       "fx": "Pesquisas com bônus permanentes e Soro de Potencial"
+    },
+    {
+      "name": "Fábrica",
+      "cat": "Produção",
+      "unlock": 8,
+      "res": "Peças",
+      "prod": 4,
+      "cost": {
+        "Sucata": 450,
+        "Energia": 60,
+        "Combustível": 40
+      },
+      "time": 15,
+      "worker": "engenheiro",
+      "fx": "Fabrica peças para refinar itens do +5 ao +10 (gasta 10 de energia por hora)"
     }
   ]
 }
