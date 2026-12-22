@@ -6,7 +6,7 @@ import * as S from './saque.js'
 
 const W = 320, H = 200, K = 3
 export const MAPA = { largura: W * K, altura: H * K }
-const BORDA = 16
+const BORDA = 0 // a arte do estado ocupa o mapa todo; as posições já vêm de dentro dela
 export const pontoNoMapa = (x, y) => [Math.round((x / 100) * (W - 2 * BORDA)) + BORDA, Math.round((y / 100) * (H - 2 * BORDA)) + BORDA]
 
 // Posição fixa de cada jogador no mapa, tirada do apelido.
@@ -78,7 +78,7 @@ function selecao(r, x, y, t) {
 
 // O grupo da expedição: três bonequinhos andando pela trilha, com a mochila de saque.
 function expedicao(r, ro, t) {
-  const [x0, y0] = pontoNoMapa(50, 50), [x1, y1] = pontoNoMapa(ro.x, ro.y)
+  const [x0, y0] = pontoNoMapa(S.BASE.x, S.BASE.y), [x1, y1] = pontoNoMapa(ro.x, ro.y)
   const p = Math.min(1, Math.max(0, ro.p))
   const x = Math.round(x0 + (x1 - x0) * p), y = Math.round(y0 + (y1 - y0) * p)
   for (let i = 0; i < 3; i++) {
@@ -114,11 +114,11 @@ function pintarMapa(canvas, alvos, t) {
   // a rota da expedição: trilha pontilhada do abrigo até o alvo, que continua marcado no mapa
   for (const ro of rotas) {
     c.setTransform(K, 0, 0, K, 0, 0)
-    const [x0, y0] = pontoNoMapa(50, 50), [x1, y1] = pontoNoMapa(ro.x, ro.y)
+    const [x0, y0] = pontoNoMapa(S.BASE.x, S.BASE.y), [x1, y1] = pontoNoMapa(ro.x, ro.y)
     const passos = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4))
     for (let i = 1; i < passos; i++) { const f = i / passos; r(OUT, Math.round(x0 + (x1 - x0) * f) - 1, Math.round(y0 + (y1 - y0) * f) - 1, 3, 3); r('#ffd36a', Math.round(x0 + (x1 - x0) * f), Math.round(y0 + (y1 - y0) * f), 1, 1) }
   }
-  const lista = [{ tipo: 'eu', x: 50, y: 50 }, ...alvos.filter((al) => al.tipo !== 'rota'), ...rotas.map((ro) => ({ tipo: 'npc', x: ro.x, y: ro.y, id: ro.id }))].map((al) => ({ al, pt: pontoNoMapa(al.x, al.y) }))
+  const lista = [{ tipo: 'eu', ...S.BASE }, ...alvos.filter((al) => al.tipo !== 'rota'), ...rotas.map((ro) => ({ tipo: 'npc', x: ro.x, y: ro.y, id: ro.id }))].map((al) => ({ al, pt: pontoNoMapa(al.x, al.y) }))
   lista.sort((a, b) => (a.al.sel ?? 0) - (b.al.sel ?? 0) || a.pt[1] - b.pt[1])
   for (const { al, pt: [x, y] } of lista) {
     const m = MARCAS[al.tipo]

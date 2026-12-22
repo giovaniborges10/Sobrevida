@@ -279,7 +279,7 @@ function abaSaque() {
   const aviso = 'Abrigos de outros jogadores ficam na aba PVP.'
   const ordem = [...alvos].sort((a, b) => b.sel - a.sel)
   return `${cabeca}<div class="mapasaque"><canvas id="mapasaque" width="${MAPA.largura}" height="${MAPA.altura}" data-mapa role="img" aria-label="Mapa do estado com seu abrigo no centro e os alvos em volta"></canvas>
-    <p class="mut legenda"><span class="m npc"></span>Acampamento. Seu abrigo fica no centro do estado: quanto mais longe o alvo, mais demora a viagem (de ${tempo(S.IDA_PERTO)} a ${tempo(S.IDA_LONGE)} para ir) e mais ele rende. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
+    <p class="mut legenda"><span class="m npc"></span>Acampamento. Os acampamentos ficam nas vilas do estado: quanto mais longe do seu abrigo, mais demora a viagem (de ${tempo(S.IDA_PERTO)} a ${tempo(S.IDA_LONGE)} para ir) e mais ele rende. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
     ${aviso ? `<p class="mut">${aviso}</p>` : ''}<div class="lista">${ordem.map(cartaoAlvo).join('')}</div>`
 }
 let apelidoAlvo = ''

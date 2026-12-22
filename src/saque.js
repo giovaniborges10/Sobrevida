@@ -15,11 +15,16 @@ export const REGISTRO = 15
 // a ida vai de 5 min (vizinho) a 1 h (outra ponta), pela distância no mapa (0 a 100), e quanto mais longe, mais saque.
 // Quem desmaia na luta é carregado e deixa a volta mais lenta.
 export const ATRASO_DESMAIO = 0.5 // cada desmaiado deixa a volta 50% mais longa
-export const PERTO = 10, LONGE = 46 // distância no mapa do alvo mais perto e do mais longe
 export const IDA_PERTO = 5 * 60, IDA_LONGE = 60 * 60
 export const BONUS_LONGE = 1.5 // o mais longe rende até +150%
-// O mapa é mais largo que alto: na vertical, 0,8 unidade vale 1 de caminho.
-export const distancia = (alvo) => Math.hypot(alvo.x - 50, (alvo.y - 50) / 0.8)
+// A arte do estado (public/saque/mapa.webp) mede 1598 × 984. Posições de 0 a 100 a partir do canto de cima à esquerda.
+// A base fica onde a arte deixou espaço para ela; os acampamentos aparecem nas vilas desenhadas (nunca no mar).
+const ARTE_LARG = 1598, ARTE_ALT = 984
+export const BASE = { x: 33.2, y: 50 }
+export const LUGARES = [[735, 72], [930, 70], [1000, 88], [1350, 110], [1420, 178], [1300, 225], [705, 175], [690, 270], [470, 262], [385, 135], [75, 312], [330, 375], [140, 400], [240, 485], [100, 545], [420, 598], [90, 625], [300, 662], [500, 735], [130, 790], [480, 815], [290, 880], [75, 908], [505, 925], [650, 650], [900, 535], [1010, 325], [890, 390], [1240, 395], [1290, 490], [1380, 600], [960, 635], [1080, 685], [1100, 775], [900, 850], [1400, 770], [1095, 890], [870, 948], [1300, 300]].map(([x, y]) => ({ x: Math.round((1000 * x) / ARTE_LARG) / 10, y: Math.round((1000 * y) / ARTE_ALT) / 10 }))
+// O mapa é mais largo que alto: na vertical, cada unidade vale ARTE_ALT / ARTE_LARG de caminho.
+export const distancia = (alvo) => Math.hypot(alvo.x - BASE.x, ((alvo.y - BASE.y) * ARTE_ALT) / ARTE_LARG)
+export const PERTO = Math.min(...LUGARES.map(distancia)), LONGE = Math.max(...LUGARES.map(distancia))
 const longe = (alvo) => Math.min(1, Math.max(0, (distancia(alvo) - PERTO) / (LONGE - PERTO)))
 export const tempoIda = (alvo) => Math.round(IDA_PERTO + (IDA_LONGE - IDA_PERTO) * longe(alvo))
 export const fatorDistancia = (alvo) => 1 + BONUS_LONGE * longe(alvo)
@@ -95,17 +100,20 @@ export function lutaDaExpedicao(a, d, semente) {
   return { d: fortes, ...batalhar(a, fortes, rnd) }
 }
 
-// Cada mapa tem alvos perto e longe: as faixas de distância são embaralhadas entre as dificuldades.
+// Cada mapa tem alvos perto e longe: as vilas são divididas em faixas de distância, embaralhadas entre as dificuldades.
+const POR_DISTANCIA = [...LUGARES].sort((a, b) => distancia(a) - distancia(b))
 export function gerarNpcs(rnd, central, ref, estoque, sucata, primeiro) {
   const nomes = [...NOMES], cidades = [...CIDADES]
-  const faixas = DIFICULDADES.map((_, i) => i / (DIFICULDADES.length - 1))
+  const n = DIFICULDADES.length
+  const faixas = DIFICULDADES.map((_, i) => i)
   for (let i = faixas.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [faixas[i], faixas[j]] = [faixas[j], faixas[i]] }
   return DIFICULDADES.map((dif, i) => {
-    const onde = lugar(rnd, i, DIFICULDADES.length, faixas[i] + (rnd() - 0.5) * 0.15)
+    const grupo = POR_DISTANCIA.slice(Math.floor((faixas[i] * POR_DISTANCIA.length) / n), Math.floor(((faixas[i] + 1) * POR_DISTANCIA.length) / n))
+    const onde = { ...grupo[Math.floor(rnd() * grupo.length)] }
     const mais = fatorDistancia(onde)
     return {
       id: primeiro + i,
-      nome: nomes.splice(Math.floor(rnd() * nomes.length), 1)[0] + (faixas[i] > 0.2 ? `, ${cidades.splice(Math.floor(rnd() * cidades.length), 1)[0]}` : ''),
+      nome: nomes.splice(Math.floor(rnd() * nomes.length), 1)[0] + (faixas[i] > 0 ? `, ${cidades.splice(Math.floor(rnd() * cidades.length), 1)[0]}` : ''),
       central: Math.max(1, central + Math.round((dif - 1) * 3)),
       forcas: defensores(ref, dif * (0.9 + rnd() * 0.2), i, rnd),
       estoque: Object.fromEntries(RECURSOS_SAQUE.map((k) => [k, Math.round((k === 'sucata' ? sucata : estoque) * dif * mais * (0.3 + rnd() * 0.4))])),
