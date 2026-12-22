@@ -11,18 +11,25 @@ export const ESCUDO = 8 * 3600 // quem foi saqueado fica protegido (jogadores; c
 export const LEVA_MAX = 0.2 // parte do estoque desprotegido que um saque leva
 export const NPCS = 5
 export const REGISTRO = 15
-// Expedição: a equipe anda até o alvo, luta e volta. O tempo sai da distância no mapa (0 a 100),
-// então um mapa maior só muda as distâncias. Quem desmaia na luta é carregado e deixa a volta mais lenta.
-export const SEG_POR_UNIDADE = 6
+// Expedição: a equipe anda até o alvo, luta e volta. O mapa é o estado, com o seu abrigo no centro:
+// a ida vai de 5 min (vizinho) a 1 h (outra ponta), pela distância no mapa (0 a 100), e quanto mais longe, mais saque.
+// Quem desmaia na luta é carregado e deixa a volta mais lenta.
 export const ATRASO_DESMAIO = 0.5 // cada desmaiado deixa a volta 50% mais longa
-export const IDA_MIN = 30
-export const distancia = (alvo) => Math.hypot(alvo.x - 50, alvo.y - 50)
-export const tempoIda = (alvo) => Math.max(IDA_MIN, Math.round(distancia(alvo) * SEG_POR_UNIDADE))
+export const PERTO = 10, LONGE = 46 // distância no mapa do alvo mais perto e do mais longe
+export const IDA_PERTO = 5 * 60, IDA_LONGE = 60 * 60
+export const BONUS_LONGE = 1.5 // o mais longe rende até +150%
+// O mapa é mais largo que alto: na vertical, 0,8 unidade vale 1 de caminho.
+export const distancia = (alvo) => Math.hypot(alvo.x - 50, (alvo.y - 50) / 0.8)
+const longe = (alvo) => Math.min(1, Math.max(0, (distancia(alvo) - PERTO) / (LONGE - PERTO)))
+export const tempoIda = (alvo) => Math.round(IDA_PERTO + (IDA_LONGE - IDA_PERTO) * longe(alvo))
+export const fatorDistancia = (alvo) => 1 + BONUS_LONGE * longe(alvo)
 export const tempoVolta = (alvo, desmaiados) => Math.round(tempoIda(alvo) * (1 + ATRASO_DESMAIO * desmaiados))
 // As peças da Fábrica ficam de fora: acampamentos dariam peças demais e saque não leva.
 export const RECURSOS_SAQUE = ['sucata', ...Object.keys(A.RECURSOS).filter((k) => k !== 'pecas')]
 
 const NOMES = ['Bando do Viaduto', 'Posto Abandonado', 'Gangue da Feira', 'Acampamento do Rio', 'Galpão dos Corvos', 'Seita do Farol', 'Clube de Tiro', 'Oficina dos Ratos', 'Escola Ocupada', 'Mercado Fortificado', 'Turma do Ferro', 'Igreja Murada', 'Garagem 13', 'Fazenda Cercada', 'Hotel Sem Luz']
+// Cidades do estado (inventadas): os alvos de fora da sua cidade levam o nome do lugar.
+const CIDADES = ['Vila Seca', 'Serra Alta', 'Pedra Branca', 'Rio Turvo', 'Campo Raso', 'Santa Cinza', 'Vale do Corvo', 'Ponte Quebrada', 'Morro Frio', 'Lagoa Escura']
 export const DIFICULDADES = [0.55, 0.75, 0.9, 1.05, 1.25] // de fácil a quase impossível
 
 export const saqueAberto = (a) => A.nivel(a, A.CENTRAL) >= SAQUE_CENTRAL
@@ -49,10 +56,10 @@ export function chance(ataque, defesa) {
   return Math.min(1, Math.max(0, (1.15 - r) / 0.3))
 }
 
-// Posição no mapa, de 0 a 100, em volta do seu abrigo (no centro).
-export function lugar(rnd, i, n) {
+// Posição no mapa, de 0 a 100, em volta do seu abrigo (no centro). faixa: de 0 (perto) a 1 (longe); sem ela, sorteia.
+export function lugar(rnd, i, n, faixa = rnd()) {
   const ang = ((i + rnd() * 0.6) / n) * 2 * Math.PI
-  const raio = 24 + rnd() * 18
+  const raio = PERTO + (LONGE - PERTO) * Math.min(1, Math.max(0, faixa))
   return { x: Math.round(50 + Math.cos(ang) * raio), y: Math.round(50 + Math.sin(ang) * raio * 0.8) }
 }
 
@@ -88,14 +95,21 @@ export function lutaDaExpedicao(a, d, semente) {
   return { d: fortes, ...batalhar(a, fortes, rnd) }
 }
 
+// Cada mapa tem alvos perto e longe: as faixas de distância são embaralhadas entre as dificuldades.
 export function gerarNpcs(rnd, central, ref, estoque, sucata, primeiro) {
-  const nomes = [...NOMES]
-  return DIFICULDADES.map((dif, i) => ({
-    id: primeiro + i,
-    nome: nomes.splice(Math.floor(rnd() * nomes.length), 1)[0],
-    central: Math.max(1, central + Math.round((dif - 1) * 3)),
-    forcas: defensores(ref, dif * (0.9 + rnd() * 0.2), i, rnd),
-    estoque: Object.fromEntries(RECURSOS_SAQUE.map((k) => [k, Math.round((k === 'sucata' ? sucata : estoque) * dif * (0.3 + rnd() * 0.4))])),
-    ...lugar(rnd, i, DIFICULDADES.length),
-  }))
+  const nomes = [...NOMES], cidades = [...CIDADES]
+  const faixas = DIFICULDADES.map((_, i) => i / (DIFICULDADES.length - 1))
+  for (let i = faixas.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [faixas[i], faixas[j]] = [faixas[j], faixas[i]] }
+  return DIFICULDADES.map((dif, i) => {
+    const onde = lugar(rnd, i, DIFICULDADES.length, faixas[i] + (rnd() - 0.5) * 0.15)
+    const mais = fatorDistancia(onde)
+    return {
+      id: primeiro + i,
+      nome: nomes.splice(Math.floor(rnd() * nomes.length), 1)[0] + (faixas[i] > 0.2 ? `, ${cidades.splice(Math.floor(rnd() * cidades.length), 1)[0]}` : ''),
+      central: Math.max(1, central + Math.round((dif - 1) * 3)),
+      forcas: defensores(ref, dif * (0.9 + rnd() * 0.2), i, rnd),
+      estoque: Object.fromEntries(RECURSOS_SAQUE.map((k) => [k, Math.round((k === 'sucata' ? sucata : estoque) * dif * mais * (0.3 + rnd() * 0.4))])),
+      ...onde,
+    }
+  })
 }

@@ -571,12 +571,24 @@ test('saque: a expedição vai, luta, volta com o saque e a equipe retoma a luta
   segundos(f, f.saque.exp.total + 1)
   assert.equal(f.saque.exp, null)
   assert.ok(f.sucata > antes && f.saque.registro[0].vitoria && f.saque.ultima.vitoria)
+  segundos(f, M.FERIDO + 2) // quem desmaiou se cura e a equipe volta a lutar
   assert.equal(f.local, 'luta')
   assert.ok(f.grupo.every((h) => !h.fora))
   assert.ok(M.carregar(M.salvar(f)))
   segundos(f, S.RECARGA + 1)
   assert.equal(f.saque.cargas, S.CARGAS)
   assert.equal(f.saque.alvos.length, S.NPCS) // o mapa renovou
+})
+
+test('saque: o mapa é o estado, com alvos de 5 min a 1 h e mais saque longe', () => {
+  assert.equal(S.tempoIda({ x: 50, y: 50 }), S.IDA_PERTO)
+  assert.equal(S.tempoIda({ x: 100, y: 50 }), S.IDA_LONGE)
+  assert.ok(S.fatorDistancia({ x: 96, y: 50 }) > 2 && S.fatorDistancia({ x: 55, y: 50 }) === 1)
+  const e = comSaque()
+  segundos(e, 2)
+  const idas = e.saque.alvos.map(S.tempoIda).sort((a, b) => a - b)
+  assert.ok(idas[0] < 15 * 60 && idas.at(-1) > 40 * 60, `idas ${idas}`)
+  assert.ok(e.saque.alvos.every((x) => x.x >= 0 && x.x <= 100 && x.y >= 0 && x.y <= 100 && x.nome.length < 40))
 })
 
 test('saque: na derrota todos desmaiam, a volta demora mais e a equipe volta ferida', () => {
