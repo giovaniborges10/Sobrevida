@@ -4,7 +4,7 @@ import { BAU_X, BAUS, abrigoAberto } from './motor.js'
 import { METAIS } from './icones.js'
 import { tela, pincel } from './pixel.js'
 import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
-import { desenharSprite, desenharSpriteAbrigo, desenharPet, desenharZumbiSprite, bocaDaArma, ANIM_ZUMBI } from './sprites.js'
+import { desenharSprite, desenharSpriteAbrigo, desenharAndante, nomesComSprite, desenharPet, desenharZumbiSprite, bocaDaArma, ANIM_ZUMBI } from './sprites.js'
 import { jeitoDoPet } from './petsSprites.js'
 import { quintal, LARG, ALT, CHAO } from './cenario.js'
 import { paisagem, LUZES } from './paisagem.js'
@@ -193,30 +193,53 @@ function chuva(dt) {
   b.globalAlpha = 1
 }
 
-// ---------- Abrigo pintado (public/abrigo/patio.webp, 1536 × 864) ----------
+// ---------- Abrigo pintado (public/abrigo/patio.webp, 1999 × 864) ----------
 // A cena mostra uma faixa da arte (2,5 : 1). Cada construção tem seu retângulo na arte; as que ainda não existem ficam
-// apagadas, e as que a arte não mostra (Laboratório, Destilaria, Armadilhas, Fábrica...) ficam só na aba Seu abrigo.
+// apagadas, e as que a arte não mostra (Destilaria, Armadilhas) ficam só na aba Seu abrigo. A arte é o panorama
+// original com um anexo de 463 px à esquerda, onde ficam a Fábrica e o Laboratório.
 const PATIO = typeof Image === 'function' ? Object.assign(new Image(), { src: '/abrigo/patio.webp' }) : null
-const RECORTE = { x: 0, y: 150, w: 1536, h: 614 }
-const NA_ARTE = {
+const RECORTE = { x: 30, y: 72, w: 1969, h: 788 }
+const ANEXO = 463 // os retângulos abaixo estão em pixels do panorama original (o anexo fica em x negativo)
+const NA_ARTE = Object.fromEntries(Object.entries({
   Enfermaria: [78, 330, 195, 135],
   'Ferro-velho': [290, 265, 235, 200],
   'Central de Comando': [555, 185, 445, 285],
   Depósito: [1020, 290, 300, 175],
   'Torre de Vigia': [1355, 185, 130, 290],
-  Horta: [20, 510, 380, 165],
+  Horta: [-403, 510, 783, 165], // os canteiros do anexo e os do original
   Cisterna: [415, 478, 140, 195],
   Gerador: [565, 550, 140, 120],
   Alojamento: [770, 485, 210, 195],
   'Canil e Gatil': [1018, 535, 185, 135],
   'Campo de Treino': [1215, 505, 310, 175],
   Muros: [560, 690, 420, 74],
-}
+  Fábrica: [-459, 265, 241, 195],
+  Laboratório: [-213, 333, 212, 132],
+}).map(([n, [x, y, w, h]]) => [n, [x + ANEXO, y, w, h]]))
 const NA_CENA = LARG / RECORTE.w
-const naCena = ([x, y, w, h]) => ({ x: x * NA_CENA, y: (y - RECORTE.y) * NA_CENA, w: w * NA_CENA, h: h * NA_CENA })
-// onde ficam a equipe (no caminho de pedra em frente à Central) e as macas (na frente da Enfermaria), em pixels da cena
-const FILA_PATIO = (i) => [160 + i * 17, 92 + (i % 2 ? 0 : 5)]
-const MACAS_PATIO = [[36, 88], [62, 88], [24, 97], [50, 97], [76, 97], [102, 97]]
+const naCena = ([x, y, w, h]) => ({ x: (x - RECORTE.x) * NA_CENA, y: (y - RECORTE.y) * NA_CENA, w: w * NA_CENA, h: h * NA_CENA })
+const ponto = (x, y) => { const q = naCena([x + ANEXO, y, 0, 0]); return [q.x, q.y] }
+// a equipe fica no caminho de pedra em frente à Central; as macas, na frente da Enfermaria (pixels do original)
+const FILA_PATIO = (i) => ponto(614 + i * 65, i % 2 ? 503 : 522)
+const MACAS_PATIO = [[138, 488], [238, 488], [92, 522], [192, 522], [292, 522], [392, 522]].map(([x, y]) => ponto(x, y))
+const TAM = PX * 1.8, TAM_ARTE = ESC * 0.55 // personagens na escala da arte
+// Os moradores (quem não está na equipe, nem ferido, nem fora) andam pelos dois caminhos de pedra, de um lado ao outro.
+const CAMINHOS = [{ y: 497, de: -420, ate: 1480 }, { y: 694, de: -430, ate: 1500 }]
+function moradores(e) {
+  const livres = e.grupo.filter((h) => !e.equipe.includes(h.id) && !h.ferido && !h.fora).slice(0, 6)
+  if (livres.length < 3) { // abrigo vazio demais: completa com sobreviventes que ainda não entraram no grupo
+    const tem = new Set(e.grupo.map((h) => h.nome))
+    for (const nome of nomesComSprite()) { if (livres.length >= 3) break; if (!tem.has(nome)) livres.push({ nome, id: 1000 + livres.length }) }
+  }
+  return livres
+}
+function andar(h, i, t) {
+  const cm = CAMINHOS[i % 2], [x0, y] = ponto(cm.de, cm.y), [x1] = ponto(cm.ate, cm.y)
+  const v = 7 + ((h.id * 7) % 5), vai = (x1 - x0) * 2, s = (t * v + h.id * 53 + i * 97) % vai
+  const ida = s < vai / 2
+  return { x: ida ? x0 + s : x0 + vai - s, y: y + (i % 3) * 1.5, vira: ida ? 1 : -1, f: Math.floor(t * v * 0.9) }
+}
+const FUMACA = ponto(-398, 270) // boca da chaminé da Fábrica
 function abrigoPintado(c, e, t, dt) {
   const a = e.abrigo
   b.clearRect(0, 0, LARG, ALT)
@@ -224,10 +247,21 @@ function abrigoPintado(c, e, t, dt) {
   feridos.slice(0, MACAS_PATIO.length).forEach((h, i) => {
     const [x, y] = MACAS_PATIO[i]
     r('#0a0d0c88', x - 11, y, 22, 2); r('#8a7a5a', x - 10, y - 2, 20, 2); r('#d8d0b8', x - 10, y - 3, 20, 1)
-    if (!desenharSprite(b, x, y + 7, h, 'caido', 0, PX * 1.4)) desenharHeroi(b, x, y + 7, h, 0, true, ESC * 0.7)
+    if (!desenharSprite(b, x, y + 7, h, 'caido', 0, TAM)) desenharHeroi(b, x, y + 7, h, 0, true, TAM_ARTE)
   })
-  const ficam = e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
-  ficam.map((h, i) => [h, ...FILA_PATIO(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 6, 1.8); b.globalAlpha = 1; if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), PX * 1.4)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC * 0.7) })
+  if (A.nivel(a, 'Fábrica')) for (let k = 0; k < 4; k++) { // fumaça subindo da chaminé
+    const s = (t * 0.35 + k / 4) % 1
+    b.globalAlpha = 0.45 * (1 - s); bola('#9a96a0', FUMACA[0] + s * 6 + Math.sin(t + k) * 1.5, FUMACA[1] - s * 22, 2 + s * 4); b.globalAlpha = 1
+  }
+  const gente = [
+    ...e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean).map((h, i) => { const [x, y] = FILA_PATIO(i); return { h, x, y } }),
+    ...moradores(e).map((h, i) => ({ h, anda: true, ...andar(h, i, t) })),
+  ]
+  gente.sort((p, q) => p.y - q.y).forEach(({ h, x, y, anda, vira, f }) => {
+    b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = 1
+    if (anda) { if (!desenharAndante(b, x, y, h, f, TAM, vira)) desenharHeroi(b, x, y, h, f % 2, false, TAM_ARTE) }
+    else if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), TAM)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, TAM_ARTE)
+  })
   chuva(dt)
 
   const W = CENA.largura, H = CENA.altura, k = W / LARG
@@ -253,14 +287,14 @@ function abrigoPintado(c, e, t, dt) {
   c.drawImage(baixo, 0, 0, W, H)
   c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#14041f'; c.lineWidth = 6
   c.font = `30px ${FONTE}`
-  const rotulo = (s, x, y, cor) => { c.strokeText(s, x * K, y * K); c.fillStyle = cor; c.fillText(s, x * K, y * K) }
+  const rotulo = (s, x, y, cor) => { const m = c.measureText(s).width / 2 + 8; x = Math.min(Math.max(x * K, m), W - m); c.strokeText(s, x, y * K); c.fillStyle = cor; c.fillText(s, x, y * K) }
   for (const ar of areasDoAbrigo) {
     const forte = ar.nome === focoAbrigo
     if (ar.nv) rotulo(forte ? `${ar.nome} ${ar.nv}` : String(ar.nv), ar.x + ar.w / 2, ar.y + 9, forte ? '#ffe2a0' : '#d9cfae')
     else if (forte) rotulo(`Construir ${ar.nome}`, ar.x + ar.w / 2, ar.y + ar.h / 2, '#c8d8a8')
   }
   feridos.slice(0, MACAS_PATIO.length).forEach((h, i) => rotulo(`${Math.ceil(h.ferido / 60)} min`, MACAS_PATIO[i][0], MACAS_PATIO[i][1] - 8, '#e8a090'))
-  if (feridos.length > MACAS_PATIO.length) rotulo(`+${feridos.length - MACAS_PATIO.length} feridos`, 70, 108, '#e8a090')
+  if (feridos.length > MACAS_PATIO.length) rotulo(`+${feridos.length - MACAS_PATIO.length} feridos`, MACAS_PATIO[4][0], MACAS_PATIO[4][1] + 10, '#e8a090')
 }
 
 function abrigo(c, e, t, dt) {

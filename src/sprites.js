@@ -161,6 +161,16 @@ export function bocaDaArma(h, anim, f) {
   return [(x + 4 - CEL / 2) * K, (y - PES) * K]
 }
 
+// Moradores andando pelo abrigo: sem arma na mão, virados para o lado em que andam (vira = -1 é para a esquerda).
+export function desenharAndante(c, x, chao, h, f, px, vira = 1) {
+  if (!pronto || !idDe(h)) return false
+  c.save(); c.translate(x, 0); c.scale(vira, 1)
+  quadro(c, montar(h, 'andar', true), f % ANIM.andar, CEL, PES, 0, chao, px, R)
+  c.restore()
+  return true
+}
+export const nomesComSprite = () => Object.keys(C.personagens)
+
 // anim: parado, andar, ataque_corpo_a_corpo, recuo, dano ou caido. Devolve false se os sprites não carregaram.
 export function desenharSprite(c, x, chao, h, anim, f, px) {
   if (!pronto || !idDe(h)) return false
