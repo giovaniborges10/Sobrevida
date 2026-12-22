@@ -37,7 +37,7 @@ const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOI
 const CHANCE_BAU = 0.0025 // por abate de zumbi comum
 const LOOT_BAU_MAX = 0.5 // o bônus de loot da equipe aumenta os baús em até +50%
 const CHEFE_REPETIDO = 0.2 // Blindado de fase já vencida solta baú só às vezes
-export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
+export const BUSCA = 20 // cada vitória em fase já vencida tem 1 chance em BUSCA de render um resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const GANHO_MELHORIA = 1.02
 export const GANHO_NIVEL = 0.03 // vida, ataque e defesa a mais por nível
@@ -1180,9 +1180,9 @@ function venceu(e) {
   e.luta.pausa = 1
   ferirCaidos(e)
   const inedita = e.fase === e.recorde
-  if (!inedita) e.busca++
-  if ((inedita && e.fase % 3 === 0) || e.busca >= BUSCA - (e.luta.pet.busca ?? 0)) {
-    if (!inedita) e.busca = 0
+  // fase nova: resgate garantido a cada 3; fase repetida: sorteio, 1 chance em 20 (16 com o Zumbido)
+  const sorte = !inedita && sorteador(e, 'luta')() < 1 / (BUSCA - (e.luta.pet.busca ?? 0))
+  if ((inedita && e.fase % 3 === 0) || sorte) {
     e.resgates++
     aviso(e, 'resgate', FRENTE_X)
   }

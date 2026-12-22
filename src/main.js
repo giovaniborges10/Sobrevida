@@ -269,7 +269,7 @@ const ABAS = {
       <label>Situação ${opcoes('situacao', [['', 'Todos'], ...Object.entries(SITUACOES).map(([k, [n]]) => [k, n])])}</label>
       <label>Ordenar por ${opcoes('ordem', Object.entries(ORDENS).map(([k, [n]]) => [k, n]))}</label>
       ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span></div>`
-    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 3 fases inéditas e a cada ${M.BUSCA} vitórias em fases já vencidas (${e.busca} de ${M.BUSCA}). Os baús também podem trazer alguém.</p></div>
+    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 3 fases inéditas e, por sorte, em cerca de 1 a cada ${M.BUSCA} vitórias em fases já vencidas. Os baús também podem trazer alguém.</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}</div>
       ${filtros}
       <div class="lista">${ordem.length ? '' : '<p class="mut">Ninguém com esses filtros.</p>'}${ordem.map((h) => {

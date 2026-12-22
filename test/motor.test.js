@@ -188,7 +188,7 @@ test('quem cai fica ferido, a equipe recua, se cura no abrigo e volta sozinha', 
   segundos(e, 3)
   assert.deepEqual([e.local, e.equipe, e.voltam, e.grupo[0].ferido], ['luta', [id], [], undefined])
   let vitorias = 0
-  for (let i = 0; i < 1e5 && e.fase === 1; i++) { const b = e.busca; M.passo(e); if (e.busca !== b) vitorias++ }
+  for (let i = 0; i < 1e5 && e.fase === 1; i++) { const b = e.treino; M.passo(e); if (e.treino !== b) vitorias++ }
   assert.equal(vitorias, M.TREINO)
 })
 
@@ -225,6 +225,7 @@ test('save volta igual e recusa lixo', () => {
   e.vip = 1
   M.abrirBaus(e)
   M.equiparMelhores(e)
+  if (!e.mochila.length) e.mochila.push(I.criarItem(e.prox++, 1, gerador(5))) // um item na mochila, para conferir que nível alto é recusado
   const { estado, fora } = M.carregar(M.salvar(e, 1000), 61000)
   assert.equal(fora, 60)
   assert.equal(M.salvar(estado, 0), M.salvar(e, 0))
