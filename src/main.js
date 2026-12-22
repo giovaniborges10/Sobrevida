@@ -15,6 +15,7 @@ import { carregarSprites, retratoSprite } from './sprites.js'
 import * as PS from './passe.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
+import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
 import { auth, pedir, criarEnvio } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
@@ -364,7 +365,7 @@ const ABAS = {
           const estado = e.fase === f ? 'aqui' : f < e.recorde ? 'feita' : f === e.recorde ? 'nova' : ''
           return botao('ir', k + 1, { f }, `class="${estado}${k === 9 ? ' chefe' : ''}" aria-label="Fase ${M.nomeFase(f)}${estado === 'aqui' ? ', equipe aqui' : ''}" aria-pressed="${e.parada === f}" ${f <= e.recorde ? '' : 'disabled'}`)
         }).join('')
-        return `<li class="${aberta ? '' : 'fechada'}" ${i === atual ? 'aria-current="true"' : ''}><canvas width="200" height="80" data-zona="${Math.min(4, i)}" aria-hidden="true"></canvas><div><h3>Setor ${i + 1}: ${M.zona(base + 1)}</h3><p class="mut">${!aberta ? `Abre ao vencer o setor ${M.nomeFase(base)}` : e.recorde > base + 10 ? 'Blindado vencido' : 'O Blindado espera na fase 10'}</p><div class="nos">${nos}</div></div></li>`
+        return `<li class="${aberta ? '' : 'fechada'}" ${i === atual ? 'aria-current="true"' : ''}><img src="${arquivoDoSetor(i % SETORES.length)}" width="200" height="80" alt="" loading="lazy"><div><h3>Setor ${i + 1}: ${nomeDoSetor(base + 1)}</h3><p class="mut">${!aberta ? `Abre ao vencer o setor ${M.nomeFase(base)}` : e.recorde > base + 10 ? 'Blindado vencido' : 'O Blindado espera na fase 10'}</p><div class="nos">${nos}</div></div></li>`
       }).join('')}</ol>`
   }],
 
@@ -675,7 +676,7 @@ function aoVivo() {
   document.querySelector('.cena').classList.toggle('pausada', pausado)
   texto('docatit', fora ? 'No abrigo' : `Setor ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
   if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`
-  texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${M.zona(e.fase)}`)
+  texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${nomeDoSetor(e.fase)}`)
   texto('resto', fora ? `Setor ${M.nomeFase(e.fase)}` : `${l.total - l.espera.length - l.zumbis.length} / ${l.total}`)
   texto('ordem', fora ? 'Sair para lutar' : 'Voltar ao abrigo')
   $('ordem').classList.toggle('forte', fora)

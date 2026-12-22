@@ -8,6 +8,7 @@ import { desenharSprite, desenharSpriteAbrigo, desenharPet, desenharZumbiSprite,
 import { jeitoDoPet } from './petsSprites.js'
 import { quintal, LARG, ALT, CHAO } from './cenario.js'
 import { paisagem, LUZES } from './paisagem.js'
+import { fundoDoSetor, setorDaFase } from './setores.js'
 import { desenharPatio, LUGARES } from './patio.js'
 
 const K = 3
@@ -237,7 +238,10 @@ export function desenhar(c, e, t, dt, fmt) {
   const tf = calmo.matches ? 0 : t
 
   b.imageSmoothingEnabled = true
-  b.drawImage(paisagem(zona), 0, 0, LARG, ALT)
+  // fundo pintado do setor, cobrindo a cena pela altura: a rua da imagem fica na linha dos pés
+  const fundo = fundoDoSetor(setorDaFase(e.fase))
+  if (fundo) { const w = ALT * fundo.naturalWidth / fundo.naturalHeight; b.drawImage(fundo, (LARG - w) / 2, 0, w, ALT) }
+  else b.drawImage(paisagem(zona), 0, 0, LARG, ALT)
   for (const m of manchas) { b.globalAlpha = 0.6; bola('#5a1b17', m.x, m.y + 1, m.l / 2, 1.6); bola('#421310', m.x + 2, m.y + 1.6, m.l / 3, 1); b.globalAlpha = 1 }
   tambor(TAMBOR, tf)
   const achados = e.baus.length
@@ -301,11 +305,12 @@ export function desenhar(c, e, t, dt, fmt) {
 
   // luz: o entardecer escurece um pouco, o fogo e os postes devolvem a cor
   const treme = 1 + 0.05 * Math.sin(tf * 11) + 0.04 * Math.sin(tf * 23)
-  l2.globalCompositeOperation = 'source-over'; l2.fillStyle = '#c4b8d4'; l2.fillRect(0, 0, LARG, ALT)
+  // os fundos pintados já trazem a própria luz: escurecem menos e os postes do cenário antigo não acendem
+  l2.globalCompositeOperation = 'source-over'; l2.fillStyle = fundo ? '#e2dce8' : '#c4b8d4'; l2.fillRect(0, 0, LARG, ALT)
   l2.globalCompositeOperation = 'lighter'
   brilho(TAMBOR + 14, CHAO - 22, 150 * treme, '#ff9a48', 0.62)
   const pisca = calmo.matches || Math.sin(t * 1.7) + Math.sin(t * 5.3) > -1.75 ? 0.5 : 0.2
-  for (const [lx, ly, raio, cor] of LUZES[zona]) brilho(lx, ly, raio, cor, pisca)
+  if (!fundo) for (const [lx, ly, raio, cor] of LUZES[zona]) brilho(lx, ly, raio, cor, pisca)
   for (const g of golpes.values()) if (g.alvo > 170) brilho(X(l.frente) + 10, CHAO - 26, 46, '#ffd08a', 0.3)
   b.globalCompositeOperation = 'multiply'; b.drawImage(escuro, 0, 0, LARG, ALT); b.globalCompositeOperation = 'source-over'
   // névoa no fim da rua e chuva
