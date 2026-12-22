@@ -317,10 +317,10 @@ const ABAS = {
         M.oficinaAberta(e) ? `${pct(b.pet)} de chance de pet` : 'Pets depois do primeiro Blindado',
         `${pct(b.gente)} de chance de um sobrevivente ${b.min > 1 ? `${I.RARIDADES.get(I.CHAVES[b.min]).name} ou melhor` : ''}`]
       return `<article class="cartao bau${n ? '' : ' sem'}" style="--c:${cor}"><canvas class="retrato" width="96" height="96" data-menu="bau-${r}" aria-hidden="true"></canvas><div><h3>${b.nome} <span class="conta">× ${n}</span></h3><ul class="efeitos">${dentro.map((t) => `<li>${t}</li>`).join('')}</ul></div>
-        ${botao('abrirBau', 'Abrir', { r }, `class="forte" ${n ? '' : 'disabled'}`)}</article>`
+        <div class="acoes">${botao('abrirBau', 'Abrir', { r }, `class="forte" ${n ? '' : 'disabled'}`)}${e.vip && n > 1 ? botao('abrirBaus', `Abrir todos (${n})`, { r }) : ''}</div></article>`
     }).join('')
     return `<div class="linha"><div><h2>Baús</h2><p class="mut">${e.baus.length} de ${M.BAUS_MAX}. Os zumbis soltam baús, e o Blindado sempre solta um melhor. Abra para ganhar itens, pets e, com sorte, sobreviventes. Com ${M.BAUS_MAX} guardados, os novos viram sucata.</p></div>
-      ${e.vip ? botao('abrirBaus', e.baus.length ? `Abrir todos (${e.baus.length})` : 'Nenhum baú', {}, `class="forte" ${e.baus.length ? '' : 'disabled'}`) : '<button type="button" disabled title="Abrir todos de uma vez é um benefício do VIP">Abrir todos: só VIP</button>'}</div>
+      ${e.vip ? '' : '<button type="button" disabled title="Abrir todos de uma vez é um benefício do VIP">Abrir todos: só VIP</button>'}</div>
       <div class="lista baus">${cartoes}</div>`
   }],
 
@@ -365,7 +365,7 @@ const ACOES = {
     const b = e.baus.filter((x) => x.r === r).sort((x, y) => y.nv - x.nv)[0] // primeiro o de fase mais alta
     if (b) mostrarBau(agir('abrirBau', b.id), 1)
   },
-  abrirBaus: () => { const n = e.baus.length; const res = agir('abrirBaus'); if (res) mostrarBau(res, n) },
+  abrirBaus: ({ r }) => { const n = e.baus.filter((b) => b.r === r).length; const res = agir('abrirBaus', r); if (res) mostrarBau(res, n) },
   entrar: ({ id }) => { if (!agir('escalar', Number(id))) abrirTroca(Number(id)) },
   trocar: ({ sai, entra }) => { agir('trocar', Number(sai), Number(entra)); escolhido = Number(entra); $('caixa').close() },
   tirar: ({ id }) => agir('tirar', Number(id)),
@@ -445,6 +445,7 @@ document.addEventListener('change', (ev) => {
 })
 
 function abrirCaixa(html) {
+  $('caixa').classList.remove('comproximo')
   $('caixac').innerHTML = html
   pintar($('caixac'))
   if (!$('caixa').open) $('caixa').showModal()
@@ -537,9 +538,13 @@ function mostrarBau(res, n) {
   const figura = (a) => a.tipo === 'item' ? desenho(iconeDoItem(a)) : a.tipo === 'pet' ? fotoPet(a.nome) : a.raridade === 'sucata' ? desenho('acessorio') : retrato(a)
   const tipo = { item: 'Item', pet: 'Pet', gente: 'Sobrevivente' }
   const lista = [...res.achados].sort((x, y) => r(y).i - r(x).i)
+  // o próximo é da mesma raridade; se acabou, o melhor que sobrou
+  const iguais = e.baus.filter((b) => b.r === res.r).length
+  const proximo = iguais ? res.r : Object.keys(M.BAUS).reverse().find((k) => e.baus.some((b) => b.r === k))
   abrirCaixa(`<div class="aberto"><canvas class="retrato" width="96" height="96" data-menu="bau-${res.r}" aria-hidden="true"></canvas><h2>${n > 1 ? `${n} baús abertos` : M.BAUS[res.r].nome}</h2>
     <ul class="saiu">${lista.map((a) => `<li style="--c:${r(a).color}">${figura(a)}<span><b>${a.nome}</b><small>${tipo[a.tipo]}${a.raridade === 'sucata' ? '' : ` · ${r(a).name}`}${a.sucata ? ' · virou sucata' : ''}</small></span></li>`).join('')}</ul>
-    ${e.baus.length && e.vip ? `<div class="acoes" style="justify-content:center">${botao('abrirBaus', `Abrir os outros (${e.baus.length})`, {}, 'class="forte"')}</div>` : ''}</div>`)
+    ${proximo ? `<div class="acoes" style="justify-content:center">${botao('abrirBau', `Abrir o próximo baú${proximo === res.r ? '' : ` (${M.BAUS[proximo].nome.replace('Baú ', '')})`}`, { r: proximo }, 'class="forte"')}${e.vip && iguais > 1 ? botao('abrirBaus', `Abrir todos (${iguais})`, { r: res.r }) : ''}</div>` : ''}</div>`)
+  $('caixa').classList.toggle('comproximo', !!proximo) // com um próximo baú, ele fica no lugar do Fechar
 }
 function mostrarAchado(h, titulo) {
   const q = I.faixa(h.qualidade)
