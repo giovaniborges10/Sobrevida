@@ -135,7 +135,7 @@ test('itens sorteados são válidos e a mochila não passa do limite', () => {
     if (i % 10 === 0) assert.ok(I.RARIDADES.get(it.raridade).i >= 2)
   }
   const e = M.novoJogo('Glênio', sementes(3))
-  M.avancar(e, 3 * 3600)
+  M.avancar(e, 8 * 3600)
   e.vip = 1
   M.abrirBaus(e)
   assert.ok(e.mochila.length <= M.MOCHILA_MAX && e.mochila.length > 15, e.mochila.length)
@@ -577,7 +577,7 @@ test('montar a melhor equipe põe os mais fortes, passa os itens e devolve o que
 
 test('zumbis soltam baús que ficam guardados; abrir dá itens, pets e às vezes sobreviventes', () => {
   const e = M.novoJogo('Chico Tatuado', sementes(4))
-  M.avancar(e, 1800)
+  M.avancar(e, 3 * 3600)
   assert.ok(e.baus.length > 3, e.baus.length)
   assert.ok(e.baus.every((b) => Object.hasOwn(M.BAUS, b.r)))
   assert.ok(M.carregar(M.salvar(e)), 'save com baús é válido')

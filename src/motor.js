@@ -34,7 +34,9 @@ const CRESCE = { vida: 1.16, atq: 1.12, xp: 1.14, sucata: 1.12 } // por fase
 const VIRADA = 30
 const DEPOIS = { vida: 1.07, atq: 1.05 }
 const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOIS[k], f - VIRADA)
-const CHANCE_BAU = 0.02 // por abate
+const CHANCE_BAU = 0.0025 // por abate de zumbi comum
+const LOOT_BAU_MAX = 0.5 // o bônus de loot da equipe aumenta os baús em até +50%
+const CHEFE_REPETIDO = 0.2 // Blindado de fase já vencida solta baú só às vezes
 export const BUSCA = 20 // vitórias em fases já vencidas que rendem 1 resgate
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const GANHO_MELHORIA = 1.02
@@ -718,11 +720,11 @@ function guardarPet(e, pet) {
 
 // Os zumbis soltam baús, que ficam guardados até o jogador abrir. min: raridade mínima de item, pet e sobrevivente (índice em RARIDADES).
 export const BAUS = {
-  comum: { nome: 'Baú Comum', chance: 60, itens: 1, item: 1, pet: 0.05, gente: 0.015, min: 1 },
-  incomum: { nome: 'Baú Incomum', chance: 26, itens: 2, item: 2, pet: 0.12, gente: 0.04, min: 1 },
-  raro: { nome: 'Baú Raro', chance: 10, itens: 2, item: 3, pet: 0.3, gente: 0.1, min: 2 },
-  epico: { nome: 'Baú Épico', chance: 3.4, itens: 3, item: 4, pet: 0.6, gente: 0.22, min: 3 },
-  lendario: { nome: 'Baú Lendário', chance: 0.6, itens: 3, item: 5, pet: 1, gente: 0.5, min: 4 },
+  comum: { nome: 'Baú Comum', chance: 60, itens: 1, item: 1, pet: 0.05, gente: 0.0075, min: 1 },
+  incomum: { nome: 'Baú Incomum', chance: 26, itens: 2, item: 2, pet: 0.12, gente: 0.02, min: 1 },
+  raro: { nome: 'Baú Raro', chance: 10, itens: 2, item: 3, pet: 0.3, gente: 0.05, min: 2 },
+  epico: { nome: 'Baú Épico', chance: 3.4, itens: 3, item: 4, pet: 0.6, gente: 0.11, min: 3 },
+  lendario: { nome: 'Baú Lendário', chance: 0.6, itens: 3, item: 5, pet: 1, gente: 0.25, min: 4 },
 }
 const ORDEM_BAUS = Object.keys(BAUS)
 export const BAUS_MAX = 100
@@ -979,8 +981,8 @@ function abater(e, m, z) {
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
   const inedito = e.fase === e.recorde
-  if (base.chefe) soltarBau(e, rnd, inedito ? 2 : 1, z.x, inedito && e.fase > OFICINA - 1) // todo Blindado inédito traz um pet
-  else if (rnd() < CHANCE_BAU * bonus * (1 + (l.pet.item ?? 0) / 100) * rende(e)) soltarBau(e, rnd, 0, z.x)
+  if (base.chefe) { if (inedito || rnd() < CHEFE_REPETIDO) soltarBau(e, rnd, inedito ? 2 : 1, z.x, inedito && e.fase > OFICINA - 1) } // todo Blindado inédito traz um pet
+  else if (rnd() < CHANCE_BAU * Math.min(bonus, 1 + LOOT_BAU_MAX) * (1 + (l.pet.item ?? 0) / 100) * rende(e)) soltarBau(e, rnd, 0, z.x)
   ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100) * rende(e))
 }
 
