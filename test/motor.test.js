@@ -247,7 +247,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [12, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [13, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -291,7 +291,12 @@ test('Oficina: fabrica na categoria pedida e refina com sucata até o +4', () =>
   assert.ok(Math.abs(I.forcaItem(velho) / I.forcaItem({ ...velho, rf: 0 }) - 1.2) < 1e-9) // +5% por nível
   assert.equal(M.poder(e, e.grupo[0]), antes) // o poder vem do nível do item; o refino mexe nos atributos
   assert.ok(I.bonusItem(velho).ATQ > I.bonusItem({ ...velho, rf: 0 }).ATQ)
-  assert.equal(M.refinar(e, 950), false) // o +5 precisa da Fábrica
+  assert.equal(M.refinar(e, 950), false) // o +5 precisa de peças, que só a Fábrica faz
+  e.abrigo.rec.pecas = 30
+  const sucataAntes = e.sucata
+  assert.equal(M.refinar(e, 950), true)
+  assert.deepEqual([velho.rf, e.abrigo.rec.pecas, sucataAntes - e.sucata], [5, 10, custos[0] * 16])
+  assert.equal(M.refinar(e, 950), false) // o +6 pede 40 peças
   e.prox = Math.max(e.prox, 951) // o item do teste usa um id fixo
   assert.ok(M.carregar(M.salvar(e, 1000), 1000))
 })
@@ -460,7 +465,7 @@ test('abrigo: Enfermaria cura mais rápido e remédios curam na hora; Alojamento
 
 test('abrigo: pesquisa custa recursos e vale na luta; save recusa abrigo estragado', () => {
   const e = comAbrigo()
-  e.abrigo.rec = { comida: 1e5, agua: 1e5, remedios: 1e5, combustivel: 1e5, energia: 1e5 }
+  e.abrigo.rec = { comida: 1e5, agua: 1e5, remedios: 1e5, combustivel: 1e5, energia: 1e5, pecas: 0 }
   assert.equal(M.pesquisar(e, 'armas'), false) // sem Laboratório
   e.abrigo.nv[A.CENTRAL] = 10
   e.abrigo.nv['Laboratório'] = 1

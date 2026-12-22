@@ -9,7 +9,8 @@ export const ESCUDO = 8 * 3600 // quem foi saqueado fica protegido (jogadores; c
 export const LEVA_MAX = 0.2 // parte do estoque desprotegido que um saque leva
 export const NPCS = 5
 export const REGISTRO = 15
-export const RECURSOS_SAQUE = ['sucata', ...Object.keys(A.RECURSOS)]
+// As peças da Fábrica ficam de fora: acampamentos dariam peças demais e saque não leva.
+export const RECURSOS_SAQUE = ['sucata', ...Object.keys(A.RECURSOS).filter((k) => k !== 'pecas')]
 
 const NOMES = ['Bando do Viaduto', 'Posto Abandonado', 'Gangue da Feira', 'Acampamento do Rio', 'Galpão dos Corvos', 'Seita do Farol', 'Clube de Tiro', 'Oficina dos Ratos', 'Escola Ocupada', 'Mercado Fortificado', 'Turma do Ferro', 'Igreja Murada', 'Garagem 13', 'Fazenda Cercada', 'Hotel Sem Luz']
 export const DIFICULDADES = [0.55, 0.75, 0.9, 1.05, 1.25] // de fácil a quase impossível

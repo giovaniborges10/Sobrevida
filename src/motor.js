@@ -7,7 +7,7 @@ import { PREMIOS } from './passe.js'
 import * as PV from './pvp.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
-  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, montarItem, podeUsar, pot, QUANTOS, REFINO_MAX, REFINO_SUCATA, sortear, sortearQualidade, valorSucata,
+  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, montarItem, pecasDoRefino, podeUsar, pot, QUANTOS, REFINO_MAX, sortear, sortearQualidade, valorSucata,
 } from './itens.js'
 
 export const PASSO = 0.05
@@ -109,7 +109,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 12, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 13, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -491,13 +491,16 @@ export function combinarTodos(e, raridade) {
   return feitos
 }
 
-// Custo do próximo refino em sucata: dobra a cada nível e acompanha a raridade e o nível do item.
+// Custo do próximo refino: a sucata dobra a cada nível e acompanha a raridade e o nível do item.
+// Do +5 em diante também gasta peças, que só a Fábrica do abrigo produz.
 export const custoRefino = (it) => 2 * valorSucata(it) * pot(2, it.rf ?? 0)
-// Refina um item, guardado ou equipado: +1 de refino. Do +5 em diante precisa da Fábrica (ainda não existe).
+export const custoRefinoTotal = (it) => ({ sucata: custoRefino(it), ...(pecasDoRefino(it.rf ?? 0) ? { pecas: pecasDoRefino(it.rf ?? 0) } : {}) })
+export const podeRefinar = (e, it) => oficinaAberta(e) && (it.rf ?? 0) < REFINO_MAX && Object.entries(custoRefinoTotal(it)).every(([k, v]) => (k === 'sucata' ? e.sucata : e.abrigo.rec[k]) >= v)
+// Refina um item, guardado ou equipado: +1 de refino.
 export function refinar(e, id) {
   const { it } = ondeEsta(e, id)
-  if (!oficinaAberta(e) || !it || (it.rf ?? 0) >= REFINO_SUCATA || e.sucata < custoRefino(it)) return false
-  e.sucata -= custoRefino(it)
+  if (!it || !podeRefinar(e, it)) return false
+  for (const [k, v] of Object.entries(custoRefinoTotal(it))) { if (k === 'sucata') e.sucata -= v; else e.abrigo.rec[k] -= v }
   it.rf = (it.rf ?? 0) + 1
   atualizar(e)
   return true
@@ -526,7 +529,7 @@ export function producaoDe(e, nome, n = A.nivel(e.abrigo, nome)) {
 // Produção e gasto por hora de cada recurso, do jeito que o abrigo está agora.
 export function balanco(e) {
   const a = e.abrigo
-  const b = { sucata: 0, comida: -A.CONSUMO * e.grupo.length, agua: -A.CONSUMO * e.grupo.length, remedios: 0, combustivel: 0, energia: 0 }
+  const b = { sucata: 0, ...Object.fromEntries(Object.keys(A.RECURSOS).map((k) => [k, 0])), comida: -A.CONSUMO * e.grupo.length, agua: -A.CONSUMO * e.grupo.length }
   for (const [nome, c] of A.CONSTRUCOES) {
     const n = A.nivel(a, nome)
     if (!c.res || !n) continue
@@ -1303,7 +1306,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 12 && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 13 && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1325,6 +1328,7 @@ export function restaurar(e) {
     if (e.v === 9) e = { baus: [], ...e, v: 10 }
     if (e.v === 10) e = { vip: 0, ausente: null, ...e, v: 11 }
     if (e.v === 11) e = { garantia: {}, ...e, v: 12 }
+    if (e.v === 12) e = { ...e, v: 13, abrigo: { ...e.abrigo, rec: { pecas: 0, ...e.abrigo.rec } } }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null

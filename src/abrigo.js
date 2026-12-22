@@ -6,15 +6,15 @@ import { pot } from './itens.js'
 export const ABRIGO = 5 // abre depois da fase 1-5
 export const CENTRAL = 'Central de Comando'
 export const CENTRAL_MAX = 20
-export const RECURSOS = { comida: 'Comida', agua: 'Água', remedios: 'Remédios', combustivel: 'Combustível', energia: 'Energia' }
-const CHAVE = { Comida: 'comida', Água: 'agua', Sucata: 'sucata', Remédios: 'remedios', Combustível: 'combustivel', Energia: 'energia' }
+export const RECURSOS = { comida: 'Comida', agua: 'Água', remedios: 'Remédios', combustivel: 'Combustível', energia: 'Energia', pecas: 'Peças' }
+const CHAVE = { Comida: 'comida', Água: 'agua', Sucata: 'sucata', Remédios: 'remedios', Combustível: 'combustivel', Energia: 'energia', Peças: 'pecas' }
 // Rádio e Ponto de Troca (social) e a Oficina (já aberta pela luta) ficam de fora por enquanto.
-const NESTA_VERSAO = [CENTRAL, 'Horta', 'Cisterna', 'Ferro-velho', 'Alojamento', 'Depósito', 'Muros', 'Enfermaria', 'Canil e Gatil', 'Torre de Vigia', 'Destilaria', 'Gerador', 'Campo de Treino', 'Armadilhas', 'Laboratório']
+const NESTA_VERSAO = [CENTRAL, 'Horta', 'Cisterna', 'Ferro-velho', 'Alojamento', 'Depósito', 'Muros', 'Enfermaria', 'Canil e Gatil', 'Torre de Vigia', 'Destilaria', 'Gerador', 'Campo de Treino', 'Armadilhas', 'Laboratório', 'Fábrica']
 export const CONSTRUCOES = new Map(jogo.construcoes.filter((c) => NESTA_VERSAO.includes(c.name)).map((c) => [c.name, {
   nome: c.name, cat: c.cat, abre: c.unlock, res: CHAVE[c.res] ?? '', prod: c.prod, minutos: c.time, funcao: c.worker,
   custo: Object.fromEntries(Object.entries(c.cost).map(([k, v]) => [CHAVE[k], v])),
 }]))
-export const GASTO = { Destilaria: ['comida', 10], Gerador: ['combustivel', 10] } // por nível, por hora
+export const GASTO = { Destilaria: ['comida', 10], Gerador: ['combustivel', 10], Fábrica: ['energia', 10] } // por nível, por hora
 export const TRABALHO = (c) => !!c.res || c.cat === 'Defesa' || c.nome === 'Campo de Treino' // onde um trabalhador faz diferença
 export const CONSUMO = 1 // de comida e de água, por sobrevivente, por hora
 export const CURATIVO = 10 // remédios gastos para um ferido voltar logo
@@ -40,7 +40,7 @@ export const protegido = (a) => Math.min(0.5, 0.1 + 0.02 * nivel(a, 'Depósito')
 export const hordasAtivas = (a) => nivel(a, CENTRAL) >= HORDA_CENTRAL
 
 export const FILA = 3 // obras pagas esperando a vez
-export const novoAbrigo = () => ({ nv: { [CENTRAL]: 1 }, rec: { comida: 150, agua: 150, remedios: 0, combustivel: 0, energia: 0 }, obras: [], trab: {}, pesq: {}, relogio: 0, horda: HORDA, ultima: null })
+export const novoAbrigo = () => ({ nv: { [CENTRAL]: 1 }, rec: { comida: 150, agua: 150, remedios: 0, combustivel: 0, energia: 0, pecas: 0 }, obras: [], trab: {}, pesq: {}, relogio: 0, horda: HORDA, ultima: null })
 export const nivel = (a, nome) => a.nv[nome] ?? 0
 // Nível depois das obras já na fila.
 export const nivelFuturo = (a, nome) => nivel(a, nome) + a.obras.filter((o) => o.nome === nome).length

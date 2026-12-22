@@ -66,5 +66,5 @@ test('ações sem sentido são recusadas ou não fazem nada', () => {
 test('regras mudaram? suba VERSAO em src/partida.js e atualize este valor', () => {
   const p = P.criarPartida(abrir(inicio()))
   jogar(p, 60)
-  assert.deepEqual([P.VERSAO, P.resumo(M.serializar(p.e))], [25, '1a8251a5cfd77c95'])
+  assert.deepEqual([P.VERSAO, P.resumo(M.serializar(p.e))], [26, 'db6f2c765948e342'])
 })

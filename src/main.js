@@ -66,7 +66,7 @@ function bonus(it) {
   return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
 }
 const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}${it.rf ? ` <span class="refino">+${it.rf}</span>` : ''}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
-const ICONE_OBRA = { 'Central de Comando': 'central-comando', Horta: 'horta', Cisterna: 'cisterna', 'Ferro-velho': 'ferro-velho', Alojamento: 'alojamento', Depósito: 'deposito', Enfermaria: 'enfermaria', 'Canil e Gatil': 'canil-gatil', Destilaria: 'destilaria', Gerador: 'gerador', 'Campo de Treino': 'campo-treino', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre-vigia', Armadilhas: 'armadilhas' }
+const ICONE_OBRA = { 'Central de Comando': 'central-comando', Horta: 'horta', Cisterna: 'cisterna', 'Ferro-velho': 'ferro-velho', Alojamento: 'alojamento', Depósito: 'deposito', Enfermaria: 'enfermaria', 'Canil e Gatil': 'canil-gatil', Destilaria: 'destilaria', Gerador: 'gerador', 'Campo de Treino': 'campo-treino', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre-vigia', Armadilhas: 'armadilhas', Fábrica: 'fabrica' }
 const NOME_REC = { sucata: 'sucata', ...Object.fromEntries(Object.entries(A.RECURSOS).map(([k, v]) => [k, v.toLowerCase()])) }
 const trabalhoDo = (h) => Object.keys(e.abrigo.trab).find((k) => e.abrigo.trab[k] === h.id)
 const custos = (custo) => Object.entries(custo).map(([k, v]) => `<span class="${(k === 'sucata' ? e.sucata : e.abrigo.rec[k]) >= v ? '' : 'falta'}">${desenho(k)}${fmt(v)}</span>`).join('')
@@ -93,6 +93,7 @@ function efeitoObra(nome, n) {
     'Campo de Treino': `Quem fica fora da equipe ganha ${fmt(A.xpReservas({ nv: { 'Campo de Treino': n } }) * 100 * (1 + M.trabalhoDe(e, nome)))}% do XP da luta`,
     Destilaria: `${prod}, gastando ${A.GASTO.Destilaria[1] * n} de comida`,
     Gerador: `${prod}, gastando ${A.GASTO.Gerador[1] * n} de combustível`,
+    Fábrica: `${prod}, gastando ${A.GASTO.Fábrica[1] * n} de energia. As peças refinam itens do +${I.REFINO_SUCATA + 1} ao +${I.REFINO_MAX}`,
     Laboratório: `Pesquisas até o nível ${5 * n}`,
     Muros: `${fmt(M.defesaDe(e, nome, n))} de defesa contra hordas`,
     'Torre de Vigia': `${fmt(M.defesaDe(e, nome, n))} de defesa: atira nas hordas que chegam`,
@@ -171,7 +172,7 @@ function forjaCombinar() {
 function forjaRefinar() {
   const equipados = e.grupo.flatMap((h) => Object.values(h.equip).map((it) => [it, h]))
   const lista = [...equipados, ...e.mochila.map((it) => [it, null])].sort((a, b) => !!b[1] - !!a[1] || I.forcaItem(b[0]) - I.forcaItem(a[0]))
-  return `<p class="mut">Cada refino dá +${fmt(I.REFINO_GANHO * 100)}% nos atributos base do item (os afixos não mudam). Do +1 ao +${I.REFINO_SUCATA} usa sucata, e o custo dobra a cada nível. Do +${I.REFINO_SUCATA + 1} ao +${I.REFINO_MAX} vai precisar de material da Fábrica, uma construção do abrigo que ainda vai chegar.</p>
+  return `<p class="mut">Cada refino dá +${fmt(I.REFINO_GANHO * 100)}% nos atributos base do item (os afixos não mudam). Do +1 ao +${I.REFINO_SUCATA} usa sucata, e o custo dobra a cada nível. Do +${I.REFINO_SUCATA + 1} ao +${I.REFINO_MAX} também gasta peças, que só a Fábrica do abrigo produz (${fmt(I.pecasDoRefino(I.REFINO_SUCATA))} no +${I.REFINO_SUCATA + 1}, dobrando a cada nível). Você tem ${fmt(e.abrigo.rec.pecas)} peças.</p>
     <div class="lista">${lista.map(([it, h]) => item(it, `${h ? `<span class="mut">Com ${h.nome}</span><br>` : ''}${refino(it)}`)).join('')}</div>`
 }
 // Mostra o resultado de uma ou mais combinações.
@@ -267,7 +268,13 @@ function cartaoPet(pet, lado) {
     <ul class="efeitos"><li>${Pt.textoPet(pet)}.</li><li class="afixo">${Pt.textoSecundario(pet)}.</li></ul><div class="acoes">${lado}</div></div></article>`
 }
 const treino = (p) => (p.nv < Pt.NIVEL_MAX ? botao('treinarPet', `Treinar<br><span class="mut">${fmt(Pt.custoTreino(p, e.recorde))}</span>`, { id: p.id }, `class="forte" data-preco="${Pt.custoTreino(p, e.recorde)}"`) : '<span class="mut">Nível máximo</span>')
-const refino = (it) => !M.oficinaAberta(e) ? '' : (it.rf ?? 0) >= I.REFINO_MAX ? '<span class="mut">Refino máximo</span>' : (it.rf ?? 0) >= I.REFINO_SUCATA ? `<span class="mut">+${(it.rf ?? 0) + 1} precisa da Fábrica</span>` : botao('refinar', `Refinar +${(it.rf ?? 0) + 1}<br><span class="mut">${fmt(M.custoRefino(it))} de sucata</span>`, { id: it.id }, `data-preco="${M.custoRefino(it)}"`)
+function refino(it) {
+  const rf = it.rf ?? 0
+  if (!M.oficinaAberta(e)) return ''
+  if (rf >= I.REFINO_MAX) return '<span class="mut">Refino máximo</span>'
+  if (rf >= I.REFINO_SUCATA && !A.nivel(e.abrigo, 'Fábrica')) return `<span class="mut">+${rf + 1} precisa de peças: construa a Fábrica no abrigo</span>`
+  return botao('refinar', `Refinar +${rf + 1}<span class="custo">${custos(M.custoRefinoTotal(it))}</span>`, { id: it.id }, M.podeRefinar(e, it) ? '' : 'disabled')
+}
 const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' : `<span class="${n > 0 ? 'mais' : 'menos'}">${n > 0 ? '+' : '−'}${fmt(Math.abs(n))} de força</span>`)
 
 // ---------- Abas ----------
