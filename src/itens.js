@@ -76,7 +76,11 @@ export const faixa = (q) => jogo.faixas_qualidade.find((f) => q >= f.min && q <=
 
 const nota = (q) => 0.7 + (0.6 * q) / 100
 export const GANHO_NV_ITEM = 0.016 // por nível do item
-export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + GANHO_NV_ITEM * (it.nv - 1))
+// Refino: cada +1 dá 5% nos atributos base do item (não nos afixos). Até o +4 com sucata; depois, com material da Fábrica.
+export const REFINO_GANHO = 0.05
+export const REFINO_MAX = 10
+export const REFINO_SUCATA = 4
+export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + GANHO_NV_ITEM * (it.nv - 1)) * (1 + REFINO_GANHO * (it.rf ?? 0))
 export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * pot(1.1, it.nv - 1))
 
 // min: raridade mínima (índice em RARIDADES). categoria: só a Oficina escolhe; no sorteio normal fica de fora e não muda a sequência dos sorteios.
@@ -87,6 +91,11 @@ export function criarItem(id, fase, rnd, min = 0, escolhida = null) {
   const todos = [...CATALOGO.values()].filter((i) => i.raridade === raridade)
   const daCategoria = todos.filter((i) => i.categoria === categoria)
   const base = sortear(rnd, daCategoria.length ? daCategoria : todos, () => 1)
+  return montarItem(id, fase, rnd, raridade, base)
+}
+
+// Item novo de uma base do catálogo: sorteia a Qualidade e os afixos.
+export function montarItem(id, fase, rnd, raridade, base) {
   const q = sortearQualidade(rnd, raridade)
   const letra = base.categoria === 'arma' ? 'a' : 'o'
   const livres = Object.keys(AFIXOS).filter((k) => AFIXOS[k].em.includes(letra))
