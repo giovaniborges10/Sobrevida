@@ -37,7 +37,8 @@ const forcaZumbi = (k, f) => pot(CRESCE[k], Math.min(f, VIRADA) - 1) * pot(DEPOI
 const CHANCE_BAU = 0.0025 // por abate de zumbi comum
 const LOOT_BAU_MAX = 0.5 // o bônus de loot da equipe aumenta os baús em até +50%
 const CHEFE_REPETIDO = 0.2 // Blindado de fase já vencida solta baú só às vezes
-export const BUSCA = 20 // cada vitória em fase já vencida tem 1 chance em BUSCA de render um resgate
+export const EQUIPE_INICIAL = 4 // sobreviventes com que a partida começa
+export const RESGATE_CHEFE = 0.25 // chefão de setor (fase 10) já vencido: chance de resgate; o primeiro é garantido
 export const TREINO = 3 // vitórias antes de tentar de novo a fase em que a equipe caiu
 export const GANHO_MELHORIA = 1.02
 export const GANHO_NIVEL = 0.03 // vida, ataque e defesa a mais por nível
@@ -115,6 +116,14 @@ export function novoJogo(nome, sementes = novasSementes()) {
   e.grupo.push(h)
   e.equipe.push(h.id)
   return preparar(e)
+}
+// Partida nova de verdade: os resgates só vêm dos chefões, então ela já começa com a equipe montada,
+// o escolhido e mais 3, de funções diferentes.
+export function novaPartida(nome, sementes) {
+  const e = novoJogo(nome, sementes)
+  e.resgates = EQUIPE_INICIAL - 1
+  while (e.resgates > 0 && resgatar(e));
+  return e
 }
 
 function preparar(e) {
@@ -1180,9 +1189,9 @@ function venceu(e) {
   e.luta.pausa = 1
   ferirCaidos(e)
   const inedita = e.fase === e.recorde
-  // fase nova: resgate garantido a cada 3; fase repetida: sorteio, 1 chance em 20 (16 com o Zumbido)
-  const sorte = !inedita && sorteador(e, 'luta')() < 1 / (BUSCA - (e.luta.pet.busca ?? 0))
-  if ((inedita && e.fase % 3 === 0) || sorte) {
+  // resgates só no chefão do setor: garantido na primeira vitória, 25% (30% com o Zumbido) nas repetições
+  const chefe = e.fase % 10 === 0
+  if (chefe && (inedita || sorteador(e, 'luta')() < RESGATE_CHEFE + (e.luta.pet.busca ?? 0) / 100)) {
     e.resgates++
     aviso(e, 'resgate', FRENTE_X)
   }
@@ -1233,7 +1242,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 11 && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, BUSCA - 1) && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 11 && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&

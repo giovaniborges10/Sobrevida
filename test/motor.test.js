@@ -150,10 +150,10 @@ test('itens sorteados são válidos e a mochila não passa do limite', () => {
 test('toda função passa do começo sozinha', () => {
   for (const s of M.INICIAIS) {
     // Um sorteio só depende da sorte; a mediana de 15 mostra se a função está fraca demais.
-    const jogos = Array.from({ length: 15 }, (_, i) => M.novoJogo(s.name, sementes((i + 1) * 7919)))
+    const jogos = Array.from({ length: 15 }, (_, i) => M.novaPartida(s.name, sementes((i + 1) * 7919)))
     for (const e of jogos) M.avancar(e, 600)
     const meio = jogos.sort((x, y) => x.recorde - y.recorde)[7]
-    assert.ok(meio.recorde >= 4 && meio.grupo[0].nivel > 3 && meio.resgates >= 1, `${s.name} parou em ${meio.recorde}`)
+    assert.ok(meio.recorde >= 4 && meio.grupo[0].nivel > 3 && meio.grupo.length === M.EQUIPE_INICIAL, `${s.name} parou em ${meio.recorde}`)
   }
 })
 
@@ -166,7 +166,6 @@ test('escolher a fase: fica nela, não passa do recorde e volta a avançar', () 
   assert.equal(M.irPara(e, 2), true)
   M.avancar(e, 1200)
   assert.deepEqual([e.fase, e.recorde], [2, 6])
-  assert.ok(e.resgates >= 1 && e.busca < M.BUSCA) // repetir fases também rende resgate
   M.irPara(e, 0)
   assert.equal(e.fase, 6)
   M.avancar(e, 120)
@@ -660,4 +659,14 @@ test('tirar o pet com o canil cheio não deixa passar do limite', () => {
   assert.equal(M.tirarPet(e, h.id), false)
   assert.equal(e.pets.length, max)
   assert.ok(h.pet)
+})
+
+test('resgates só no chefão: garantido na primeira vitória, nunca em fase comum', () => {
+  const e = M.novaPartida('Selene', sementes(11))
+  assert.equal(e.grupo.length, M.EQUIPE_INICIAL)
+  assert.equal(new Set(e.grupo.map(M.funcao)).size, M.EQUIPE_INICIAL) // funções diferentes
+  e.melhorias = { ATQ: 200, VID: 200, DEF: 200 }
+  M.avancar(e, 600)
+  assert.ok(e.recorde > 10, e.recorde)
+  assert.equal(e.resgates, Math.floor((e.recorde - 1) / 10)) // um por chefão vencido
 })

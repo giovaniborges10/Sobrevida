@@ -49,7 +49,7 @@ export function atender(p, linha, agora, vip = false) {
 
   if (p.op === 'novo' || p.op === 'importar') {
     if (linha && p.substituir !== true) return erro(409, 'existe')
-    if (p.op === 'novo') return M.INICIAIS.some((s) => s.name === p.inicial) ? nova(M.novoJogo(p.inicial), linha, agora, false) : erro(400, 'inicial')
+    if (p.op === 'novo') return M.INICIAIS.some((s) => s.name === p.inicial) ? nova(M.novaPartida(p.inicial), linha, agora, false) : erro(400, 'inicial')
     const e = M.restaurar(p.estado)
     if (!e) return erro(400, 'save')
     e.sementes = M.novasSementes()
