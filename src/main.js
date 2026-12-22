@@ -449,6 +449,10 @@ function abrirCaixa(html) {
   pintar($('caixac'))
   if (!$('caixa').open) $('caixa').showModal()
 }
+// O resultado de um baú fecha com um toque em qualquer lugar (dentro ou fora da janela), menos nos botões.
+$('caixa').addEventListener('click', (ev) => {
+  if ($('caixac').querySelector('.aberto') && !ev.target.closest('button, a, input, select')) $('caixa').close()
+})
 let slotAberto = null
 function abrirSlot(s) {
   slotAberto = s
