@@ -240,3 +240,6 @@ header #abrirranking[hidden]+#abrirconta{margin-left:0}
 dialog a{color:var(--agua)}.miudo{font-size:13px;margin-top:8px;color:var(--mut)}
 .dicas{margin:6px 0 0;padding-left:20px;display:grid;gap:8px;color:var(--mut)}.dicas b{color:var(--osso)}
 .rodape{max-width:1280px;margin:0 auto;padding:8px 24px 28px;font:700 13px var(--n)}.rodape a{color:var(--mut)}
+/* Arte pintada: ícones do menu e do abrigo em PNG, ampliados sem borrar */
+img.icone.arte{image-rendering:pixelated;object-fit:contain}
+#abas img.icone{width:24px;height:24px}
