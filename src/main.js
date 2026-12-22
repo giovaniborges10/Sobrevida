@@ -462,7 +462,7 @@ const ABAS = {
       const dentro = [`${b.itens} ${b.itens > 1 ? 'itens' : 'item'} ${I.RARIDADES.get(I.CHAVES[b.item]).name} ou melhor`,
         M.oficinaAberta(e) ? `${pct(b.pet)} de chance de pet` : 'Pets depois do primeiro Blindado',
         `${pct(b.gente)} de chance de um sobrevivente ${b.min > 1 ? `${I.RARIDADES.get(I.CHAVES[b.min]).name} ou melhor` : ''}`]
-      return `<article class="cartao bau${n ? '' : ' sem'}" style="--c:${cor}"><canvas class="retrato" width="96" height="96" data-menu="bau-${r}" aria-hidden="true"></canvas><div><h3>${b.nome} <span class="conta">× ${n}</span></h3><ul class="efeitos">${dentro.map((t) => `<li>${t}</li>`).join('')}</ul></div>
+      return `<article class="cartao bau${n ? '' : ' sem'}" style="--c:${cor}">${arteBau(r)}<div><h3>${b.nome} <span class="conta">× ${n}</span></h3><ul class="efeitos">${dentro.map((t) => `<li>${t}</li>`).join('')}</ul></div>
         <div class="acoes">${botao('abrirBau', 'Abrir', { r }, `class="forte" ${n ? '' : 'disabled'}`)}${e.vip && n > 1 ? botao('abrirBaus', `Abrir todos (${n})`, { r }) : ''}</div></article>`
     }).join('')
     return `<div class="linha"><div><h2>Baús</h2><p class="mut">${e.baus.length} de ${M.BAUS_MAX}. Os zumbis soltam baús, e o Blindado sempre solta um melhor. Abra para ganhar itens, pets e, com sorte, sobreviventes. Com ${M.BAUS_MAX} guardados, os novos viram sucata.</p></div>
@@ -719,6 +719,8 @@ function abrirPets(id) {
 const abrirTroca = (entra) => abrirCaixa(`<h2>Quem sai da equipe?</h2><p>${M.doGrupo(e, entra).nome} entra no lugar. Cada um mantém os próprios itens.</p>
   <div class="lista">${M.membros(e).map((h) => `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · poder ${fmt(M.poder(e, h))}</p></div>${botao('trocar', 'Trocar', { sai: h.id, entra })}</article>`).join('')}</div>`)
 // O que saiu dos baús abertos, do mais raro para o mais comum.
+// Baú desenhado (public/baus): a folha tem 4 quadros; ao abrir, a animação passa por eles e fica no último.
+const arteBau = (r, abre = false) => `<span class="bau-arte${abre ? ' abre' : ''}" style="--bau:url(/baus/${r}.png)" aria-hidden="true"></span>`
 function mostrarBau(res, n) {
   if (!res) return
   const r = (a) => I.RARIDADES.get(a.raridade)
@@ -728,7 +730,7 @@ function mostrarBau(res, n) {
   // o próximo é da mesma raridade; se acabou, o melhor que sobrou
   const iguais = e.baus.filter((b) => b.r === res.r).length
   const proximo = iguais ? res.r : Object.keys(M.BAUS).reverse().find((k) => e.baus.some((b) => b.r === k))
-  abrirCaixa(`<div class="aberto"><canvas class="retrato" width="96" height="96" data-menu="bau-${res.r}" aria-hidden="true"></canvas><h2>${n > 1 ? `${n} baús abertos` : M.BAUS[res.r].nome}</h2>
+  abrirCaixa(`<div class="aberto">${arteBau(res.r, true)}<h2>${n > 1 ? `${n} baús abertos` : M.BAUS[res.r].nome}</h2>
     <ul class="saiu">${lista.map((a) => `<li style="--c:${r(a).color}">${figura(a)}<span><b>${a.nome}</b><small>${tipo[a.tipo]}${a.raridade === 'sucata' ? '' : ` · ${r(a).name}`}${a.sucata ? ' · virou sucata' : ''}</small></span></li>`).join('')}</ul>
     ${proximo ? `<div class="acoes" style="justify-content:center">${botao('abrirBau', `Abrir o próximo baú${proximo === res.r ? '' : ` (${M.BAUS[proximo].nome.replace('Baú ', '')})`}`, { r: proximo }, 'class="forte"')}${e.vip && iguais > 1 ? botao('abrirBaus', `Abrir todos (${iguais})`, { r: res.r }) : ''}</div>` : ''}</div>`)
   $('caixa').classList.toggle('comproximo', !!proximo) // com um próximo baú, ele fica no lugar do Fechar
@@ -1314,7 +1316,7 @@ async function abrirPasse() {
     const p = PS.PREMIOS[d][trilha], pego = PS.pegou(r.pegos[trilha], d)
     const estado = pego ? 'pego' : d < r.dia ? 'perdido' : d === r.dia ? 'hoje' : 'futuro'
     const pode = estado === 'hoje' && (trilha === 'gratis' || r.vip_ate)
-    const figura = p.bau ? `<canvas class="icone i32" width="96" height="96" data-menu="bau-${p.bau}" aria-hidden="true"></canvas>` : desenho(PS.iconePremio(p))
+    const figura = p.bau ? arteBau(p.bau).replace('bau-arte', 'bau-arte mini') : desenho(PS.iconePremio(p))
     return `<li class="${estado}" title="Dia ${d + 1}: ${PS.textoPremio(p)}"><b>${d + 1}</b>${figura}<small>${PS.textoPremio(p)}</small>${pego ? '<i>Pego</i>' : ''}${pode ? botao('premio', 'Pegar', { trilha }, 'class="forte"') : ''}</li>`
   }
   const trilha = (k, nome, nota) => `<h3>${nome} <small class="mut">${nota}</small></h3><ol class="passe">${PS.PREMIOS.map((_, d) => celula(d, k)).join('')}</ol>`

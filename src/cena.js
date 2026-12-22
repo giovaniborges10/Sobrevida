@@ -1,6 +1,6 @@
 // Batalha: cenário, personagens e luz em 400x160 pixels, ampliados 3x. Textos e barras entram por cima, nítidos.
 import { RARIDADES } from './itens.js'
-import { BAU_X, BAUS } from './motor.js'
+import { BAU_X, BAUS, abrigoAberto } from './motor.js'
 import { METAIS } from './icones.js'
 import { tela, pincel } from './pixel.js'
 import { desenharHeroi, desenharZumbi, corDoZumbi } from './arte.js'
@@ -10,6 +10,7 @@ import { quintal, LARG, ALT, CHAO } from './cenario.js'
 import { paisagem, LUZES } from './paisagem.js'
 import { fundoDoSetor, setorDaFase } from './setores.js'
 import { desenharPatio, LUGARES } from './patio.js'
+import * as A from './abrigo.js'
 
 const K = 3
 export const CENA = { largura: LARG * K, altura: ALT * K }
@@ -139,7 +140,9 @@ const TAMBOR = 12
 let bauNovo = 0
 export let areaDoBau = null
 const ORDEM_BAUS = Object.keys(BAUS)
-function bau(x, aberto, t, metal = ['#e8a83a', '#e8a83a']) {
+// Folhas dos baús (public/baus): 4 quadros de 64 × 64 (fechado, abrindo, meio aberto, aberto).
+const FOLHA_BAU = typeof Image === 'function' ? Object.fromEntries(ORDEM_BAUS.map((r) => [r, Object.assign(new Image(), { src: `/baus/${r}.png` })])) : {}
+function bau(x, aberto, t, metal = ['#e8a83a', '#e8a83a'], r) {
   sombra(x, 9)
   const brilha = aberto > 0
   if (brilha) { // luz saindo do baú
@@ -151,6 +154,15 @@ function bau(x, aberto, t, metal = ['#e8a83a', '#e8a83a']) {
     b.globalAlpha = 1
   }
   const pula = Math.max(0, Math.sin(t * 3)) * 0.6
+  const img = FOLHA_BAU[r]
+  if (img?.complete && img.naturalWidth) { // arte do baú: tampa entreaberta quando chega um novo
+    const q = aberto > 0.6 ? 1 : 0
+    const liso = b.imageSmoothingEnabled
+    b.imageSmoothingEnabled = false
+    b.drawImage(img, q * 64, 0, 64, 64, x - 11, CHAO - 21 - Math.round(pula), 22, 22)
+    b.imageSmoothingEnabled = liso
+    return
+  }
   b.strokeStyle = '#14041f'; b.lineWidth = 0.8
   // corpo
   b.fillStyle = '#7a4524'; b.beginPath(); b.roundRect(x - 8, CHAO - 8, 16, 8, 1); b.fill(); b.stroke()
@@ -181,7 +193,78 @@ function chuva(dt) {
   b.globalAlpha = 1
 }
 
+// ---------- Abrigo pintado (public/abrigo/patio.webp, 1536 × 864) ----------
+// A cena mostra uma faixa da arte (2,5 : 1). Cada construção tem seu retângulo na arte; as que ainda não existem ficam
+// apagadas, e as que a arte não mostra (Laboratório, Destilaria, Armadilhas, Fábrica...) ficam só na aba Seu abrigo.
+const PATIO = typeof Image === 'function' ? Object.assign(new Image(), { src: '/abrigo/patio.webp' }) : null
+const RECORTE = { x: 0, y: 150, w: 1536, h: 614 }
+const NA_ARTE = {
+  Enfermaria: [78, 330, 195, 135],
+  'Ferro-velho': [290, 265, 235, 200],
+  'Central de Comando': [555, 185, 445, 285],
+  Depósito: [1020, 290, 300, 175],
+  'Torre de Vigia': [1355, 185, 130, 290],
+  Horta: [20, 510, 380, 165],
+  Cisterna: [415, 478, 140, 195],
+  Gerador: [565, 550, 140, 120],
+  Alojamento: [770, 485, 210, 195],
+  'Canil e Gatil': [1018, 535, 185, 135],
+  'Campo de Treino': [1215, 505, 310, 175],
+  Muros: [560, 690, 420, 74],
+}
+const NA_CENA = LARG / RECORTE.w
+const naCena = ([x, y, w, h]) => ({ x: x * NA_CENA, y: (y - RECORTE.y) * NA_CENA, w: w * NA_CENA, h: h * NA_CENA })
+// onde ficam a equipe (no caminho de pedra em frente à Central) e as macas (na frente da Enfermaria), em pixels da cena
+const FILA_PATIO = (i) => [160 + i * 17, 92 + (i % 2 ? 0 : 5)]
+const MACAS_PATIO = [[36, 88], [62, 88], [24, 97], [50, 97], [76, 97], [102, 97]]
+function abrigoPintado(c, e, t, dt) {
+  const a = e.abrigo
+  b.clearRect(0, 0, LARG, ALT)
+  const feridos = e.grupo.filter((h) => h.ferido)
+  feridos.slice(0, MACAS_PATIO.length).forEach((h, i) => {
+    const [x, y] = MACAS_PATIO[i]
+    r('#0a0d0c88', x - 11, y, 22, 2); r('#8a7a5a', x - 10, y - 2, 20, 2); r('#d8d0b8', x - 10, y - 3, 20, 1)
+    if (!desenharSprite(b, x, y + 7, h, 'caido', 0, PX * 1.4)) desenharHeroi(b, x, y + 7, h, 0, true, ESC * 0.7)
+  })
+  const ficam = e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
+  ficam.map((h, i) => [h, ...FILA_PATIO(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 6, 1.8); b.globalAlpha = 1; if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), PX * 1.4)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC * 0.7) })
+  chuva(dt)
+
+  const W = CENA.largura, H = CENA.altura, k = W / LARG
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'
+  c.drawImage(PATIO, RECORTE.x, RECORTE.y, RECORTE.w, RECORTE.h, 0, 0, W, H)
+  areasDoAbrigo = []
+  for (const [nome, ret] of Object.entries(NA_ARTE)) {
+    if (!A.CONSTRUCOES.has(nome)) continue
+    const nv = A.nivel(a, nome)
+    const livre = A.nivelFuturo(a, A.CENTRAL) >= A.CONSTRUCOES.get(nome).abre
+    const q = naCena(ret)
+    if (!nv) { // ainda não construída: a parte da arte fica sem cor e escura
+      c.save(); c.beginPath(); c.roundRect(q.x * k, q.y * k, q.w * k, q.h * k, 18); c.clip()
+      c.globalCompositeOperation = 'saturation'; c.fillStyle = '#808080'; c.fillRect(q.x * k, q.y * k, q.w * k, q.h * k)
+      c.globalCompositeOperation = 'multiply'; c.fillStyle = livre ? '#8a8496' : '#55505e'; c.fillRect(q.x * k, q.y * k, q.w * k, q.h * k)
+      c.restore()
+    }
+    if (nv || livre) areasDoAbrigo.push({ nome, nv, ...q })
+  }
+  const foco = areasDoAbrigo.find((x) => x.nome === focoAbrigo)
+  if (foco) { c.save(); c.strokeStyle = '#ffe2a0'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(foco.x * k, foco.y * k, foco.w * k, foco.h * k, 18); c.stroke(); c.restore() }
+  c.imageSmoothingEnabled = false
+  c.drawImage(baixo, 0, 0, W, H)
+  c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#14041f'; c.lineWidth = 6
+  c.font = `30px ${FONTE}`
+  const rotulo = (s, x, y, cor) => { c.strokeText(s, x * K, y * K); c.fillStyle = cor; c.fillText(s, x * K, y * K) }
+  for (const ar of areasDoAbrigo) {
+    const forte = ar.nome === focoAbrigo
+    if (ar.nv) rotulo(forte ? `${ar.nome} ${ar.nv}` : String(ar.nv), ar.x + ar.w / 2, ar.y + 9, forte ? '#ffe2a0' : '#d9cfae')
+    else if (forte) rotulo(`Construir ${ar.nome}`, ar.x + ar.w / 2, ar.y + ar.h / 2, '#c8d8a8')
+  }
+  feridos.slice(0, MACAS_PATIO.length).forEach((h, i) => rotulo(`${Math.ceil(h.ferido / 60)} min`, MACAS_PATIO[i][0], MACAS_PATIO[i][1] - 8, '#e8a090'))
+  if (feridos.length > MACAS_PATIO.length) rotulo(`+${feridos.length - MACAS_PATIO.length} feridos`, 70, 108, '#e8a090')
+}
+
 function abrigo(c, e, t, dt) {
+  if (abrigoAberto(e) && PATIO?.complete && PATIO.naturalWidth) return abrigoPintado(c, e, t, dt)
   const tf = calmo.matches ? 0 : t
   const a = e.abrigo
   b.imageSmoothingEnabled = false // o pátio ainda é pixel art
@@ -252,8 +335,8 @@ export function desenhar(c, e, t, dt, fmt) {
   areaDoBau = achados ? { x: X(BAU_X) - 12, y: CHAO - 26, w: 24, h: 30 } : null
   if (achados) {
     const melhor = e.baus.reduce((m, x) => Math.max(m, ORDEM_BAUS.indexOf(x.r)), 0)
-    if (achados > 1) bau(X(BAU_X) - 5, 0, 0, METAIS.comum) // mais de um: outro baú atrás
-    bau(X(BAU_X), bauNovo, tf, METAIS[ORDEM_BAUS[melhor]])
+    if (achados > 1) bau(X(BAU_X) - 5, 0, 0, METAIS.comum, 'comum') // mais de um: outro baú atrás
+    bau(X(BAU_X), bauNovo, tf, METAIS[ORDEM_BAUS[melhor]], ORDEM_BAUS[melhor])
   }
   // zumbis abatidos: tocam a animação de morte e somem aos poucos
   for (const k of corpos) {
