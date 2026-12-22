@@ -807,9 +807,12 @@ export function premiar(e, p) {
 }
 
 // Abre todos, do melhor para o pior.
-export function abrirBaus(e) {
-  if (!e.vip || !e.baus.length) return null // abrir todos de uma vez é do VIP
-  const ordem = [...e.baus].sort((a, b) => ORDEM_BAUS.indexOf(b.r) - ORDEM_BAUS.indexOf(a.r))
+// r: só os dessa raridade (sem r, todos; partidas antigas mandam assim).
+export function abrirBaus(e, r) {
+  if (r !== undefined && !Object.hasOwn(BAUS, r)) return null
+  const deles = e.baus.filter((b) => r === undefined || b.r === r)
+  if (!e.vip || !deles.length) return null // abrir todos de uma vez é do VIP
+  const ordem = [...deles].sort((a, b) => ORDEM_BAUS.indexOf(b.r) - ORDEM_BAUS.indexOf(a.r))
   const achados = []
   for (const b of ordem) achados.push(...abrirBau(e, b.id).achados)
   return { r: ordem[0].r, achados, baus: ordem.length }

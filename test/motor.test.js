@@ -622,3 +622,16 @@ test('com o jogo fechado a equipe rende menos, e o corte acaba depois do tempo m
   assert.equal(depois, null)
   assert.equal(M.ausentar(M.novoJogo('Xande', sementes(3)), 0, 0.5), false)
 })
+
+test('VIP abre todos os baús de uma raridade só', () => {
+  const e = M.novoJogo('Chico Tatuado', sementes(7))
+  e.baus = [['comum', 1], ['raro', 1], ['comum', 1], ['incomum', 1]].map(([r, nv]) => ({ id: e.prox++, r, nv }))
+  assert.equal(M.abrirBaus(e, 'comum'), null, 'sem VIP, não')
+  e.vip = 1
+  assert.equal(M.abrirBaus(e, 'lendario'), null, 'nenhum dessa raridade')
+  assert.equal(M.abrirBaus(e, 'qualquer'), null)
+  const r = M.abrirBaus(e, 'comum')
+  assert.equal(r.baus, 2)
+  assert.deepEqual(e.baus.map((b) => b.r).sort(), ['incomum', 'raro'])
+  assert.equal(M.abrirBaus(e).baus, 2, 'sem raridade, abre o resto')
+})
