@@ -269,7 +269,7 @@ const ABAS = {
       <label>Situação ${opcoes('situacao', [['', 'Todos'], ...Object.entries(SITUACOES).map(([k, [n]]) => [k, n])])}</label>
       <label>Ordenar por ${opcoes('ordem', Object.entries(ORDENS).map(([k, [n]]) => [k, n]))}</label>
       ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span></div>`
-    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 3 fases inéditas e, por sorte, em cerca de 1 a cada ${M.BUSCA} vitórias em fases já vencidas. Os baús também podem trazer alguém.</p></div>
+    return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo é resgatado ao vencer o chefão de um setor pela primeira vez, e em ${M.RESGATE_CHEFE * 100}% das vitórias quando você repete a fase do chefão. Os baús também podem trazer alguém.</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}${e.resgates > 1 && !cheio ? botao('resgatarTodos', 'Resgatar todos') : ''}</div>
       ${filtros}
       <div class="lista">${ordem.length ? '' : '<p class="mut">Ninguém com esses filtros.</p>'}${ordem.map((h) => {
@@ -752,7 +752,7 @@ function mostrarEscolha(substituir = false) {
   $('lista').querySelectorAll('button').forEach((b, i) => {
     const s = M.INICIAIS[i]
     b.onclick = async () => {
-      if (!conta) { comecar(P.criarPartida(M.novoJogo(s.name))); return guardar() }
+      if (!conta) { comecar(P.criarPartida(M.novaPartida(s.name))); return guardar() }
       telas('carregando')
       receber(await insistir({ op: 'novo', inicial: s.name, substituir }))
     }
