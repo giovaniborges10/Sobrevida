@@ -28,7 +28,7 @@ const fmtGolpe = (n) => (n < 10 ? Math.max(0.1, Math.round(n * 10) / 10).toLocal
 const pct = (n) => n.toFixed(1).replace('.', ',').replace(',0', '') + '%'
 const texto = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s }
 const relogio = (s) => { const n = Math.max(0, Math.ceil(s)); const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), x = String(n % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}` }
-const tempo = (s) => { if (s < 60) return `${Math.max(1, Math.ceil(s))} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
+const tempo = (s) => { if (s < 60) return `${Math.max(1, Math.ceil(s))} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h` }
 const ROTULOS = { VID: 'Vida', ATQ: 'Ataque', DEF: 'Defesa', VEL: 'Velocidade', CRT: 'Crítico', RES: 'Resistência' }
 const FORMAS = { muralha: 'escudo', medico: 'pistola', atirador: 'pistola', retalhador: 'taco', engenheiro: 'pistola', batedor: 'faca' } // armas iniciais
 const CATEGORIAS = { arma: 'Armas', cabeca: 'Cabeça', peito: 'Peito', botas: 'Botas', acessorio: 'Acessórios' }
@@ -141,7 +141,7 @@ function cartaoAlvo(x) {
   return `<article class="cartao alvo ${x.sel ? 'sel' : ''}" id="alvo-${x.chave}" style="--c:${x.tipo === 'npc' ? '#c4541f' : '#437a9c'}">${desenho(x.tipo === 'npc' ? 'saquear' : 'grupo')}<div>
     <h3>${esc(x.nome)} <small class="mut">${x.tipo === 'npc' ? 'acampamento' : 'jogador'}, Central ${x.central}</small></h3>
     <p>Defendem: <b>${forcasTexto(x.forcas)}</b>. Contra sua equipe: <span class="${cls}">${rotulo}</span></p>
-    <p class="mut">Caminho: ${tempo(ida)} para ir e ${tempo(ida)} para voltar (mais, se alguém desmaiar)</p>${rende}
+    <p class="mut">Caminho: ${tempo(ida)} para ir e ${tempo(ida)} para voltar (mais, se alguém desmaiar)${S.fatorDistancia(x) > 1.05 ? `. Longe: rende ${fmt((S.fatorDistancia(x) - 1) * 100)}% a mais` : ''}</p>${rende}
     <div class="acoes">${botao('expedicao', `Saquear <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { id: x.id }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
 }
 // Aba PVP: atacar outros jogadores, pelo apelido ou pelos abrigos ao alcance. Gasta os mesmos saques guardados.
@@ -278,8 +278,8 @@ function abaSaque() {
   const alvos = alvosDoMapa()
   const aviso = 'Abrigos de outros jogadores ficam na aba PVP.'
   const ordem = [...alvos].sort((a, b) => b.sel - a.sel)
-  return `${cabeca}<div class="mapasaque"><canvas id="mapasaque" width="${MAPA.largura}" height="${MAPA.altura}" data-mapa role="img" aria-label="Mapa com seu abrigo no centro e os alvos em volta"></canvas>
-    <p class="mut legenda"><span class="m npc"></span>Acampamento. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
+  return `${cabeca}<div class="mapasaque"><canvas id="mapasaque" width="${MAPA.largura}" height="${MAPA.altura}" data-mapa role="img" aria-label="Mapa do estado com seu abrigo no centro e os alvos em volta"></canvas>
+    <p class="mut legenda"><span class="m npc"></span>Acampamento. Os acampamentos ficam nas vilas do estado: quanto mais longe do seu abrigo, mais demora a viagem (de ${tempo(S.IDA_PERTO)} a ${tempo(S.IDA_LONGE)} para ir) e mais ele rende. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
     ${aviso ? `<p class="mut">${aviso}</p>` : ''}<div class="lista">${ordem.map(cartaoAlvo).join('')}</div>`
 }
 let apelidoAlvo = ''

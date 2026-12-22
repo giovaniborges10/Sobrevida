@@ -243,7 +243,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [14, e.recorde, 0, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [15, e.recorde, 0, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -571,12 +571,26 @@ test('saque: a expedição vai, luta, volta com o saque e a equipe retoma a luta
   segundos(f, f.saque.exp.total + 1)
   assert.equal(f.saque.exp, null)
   assert.ok(f.sucata > antes && f.saque.registro[0].vitoria && f.saque.ultima.vitoria)
+  segundos(f, M.FERIDO + 2) // quem desmaiou se cura e a equipe volta a lutar
   assert.equal(f.local, 'luta')
   assert.ok(f.grupo.every((h) => !h.fora))
   assert.ok(M.carregar(M.salvar(f)))
   segundos(f, S.RECARGA + 1)
   assert.equal(f.saque.cargas, S.CARGAS)
   assert.equal(f.saque.alvos.length, S.NPCS) // o mapa renovou
+})
+
+test('saque: o mapa é o estado, com alvos de 5 min a 1 h e mais saque longe', () => {
+  assert.equal(S.tempoIda(S.BASE), S.IDA_PERTO)
+  const longe = S.LUGARES.reduce((a, b) => (S.distancia(b) > S.distancia(a) ? b : a))
+  assert.equal(S.tempoIda(longe), S.IDA_LONGE)
+  assert.ok(S.fatorDistancia(longe) === 1 + S.BONUS_LONGE && S.fatorDistancia(S.BASE) === 1)
+  const e = comSaque()
+  segundos(e, 2)
+  const idas = e.saque.alvos.map(S.tempoIda).sort((a, b) => a - b)
+  assert.ok(idas[0] < 15 * 60 && idas.at(-1) > 40 * 60, `idas ${idas}`)
+  assert.ok(e.saque.alvos.every((x) => S.LUGARES.some((l) => l.x === x.x && l.y === x.y) && x.nome.length < 40)) // só nas vilas da arte
+  assert.equal(new Set(e.saque.alvos.map((x) => `${x.x},${x.y}`)).size, S.NPCS)
 })
 
 test('saque: na derrota todos desmaiam, a volta demora mais e a equipe volta ferida', () => {
