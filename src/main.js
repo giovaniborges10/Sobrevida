@@ -270,7 +270,7 @@ const ABAS = {
       <label>Ordenar por ${opcoes('ordem', Object.entries(ORDENS).map(([k, [n]]) => [k, n]))}</label>
       ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span></div>`
     return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo aparece a cada 3 fases inéditas e, por sorte, em cerca de 1 a cada ${M.BUSCA} vitórias em fases já vencidas. Os baús também podem trazer alguém.</p></div>
-      ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}</div>
+      ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}${e.resgates > 1 && !cheio ? botao('resgatarTodos', 'Resgatar todos') : ''}</div>
       ${filtros}
       <div class="lista">${ordem.length ? '' : '<p class="mut">Ninguém com esses filtros.</p>'}${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
@@ -391,6 +391,12 @@ const ACOES = {
   },
   melhores: () => { const n = agir('equiparMelhores'); recado(n ? `${n} ${n > 1 ? 'itens equipados' : 'item equipado'}` : 'A equipe já usa os melhores itens') },
   resgatar: () => { const h = agir('resgatar'); if (h) mostrarAchado(h, 'Sobrevivente resgatado') },
+  resgatarTodos: () => {
+    const novos = []
+    while (e.resgates > 0 && e.grupo.length < M.grupoMax(e)) { const h = agir('resgatar'); if (!h) break; novos.push(h) }
+    if (novos.length === 1) return mostrarAchado(novos[0], 'Sobrevivente resgatado')
+    if (novos.length) mostrarResgatados(novos)
+  },
   abrirBau: ({ r }) => {
     const b = e.baus.filter((x) => x.r === r).sort((x, y) => y.nv - x.nv)[0] // primeiro o de fase mais alta
     if (b) mostrarBau(agir('abrirBau', b.id), 1)
@@ -581,7 +587,14 @@ function mostrarAchado(h, titulo) {
   const q = I.faixa(h.qualidade)
   abrirCaixa(`<div class="achado" style="--c:${rar(h).color}"><p>${titulo}</p>${retrato(h)}<h2>${h.nome}</h2><p><b class="r">${rar(h).name}</b>, ${rar(h).title}<br>${M.FUNCOES[M.funcao(h)]}</p><div class="nota" style="color:${q.color}">${h.qualidade}</div><p>Qualidade: ${q.name}</p>
     <p style="margin-top:12px">${M.ficha(h).story}</p><p style="margin-top:8px">${e.equipe.includes(h.id) ? 'Está na equipe.' : 'Está no grupo, esperando uma vaga.'}</p>
-    ${titulo !== 'Ascensão' && e.resgates && e.grupo.length < M.grupoMax(e) ? `<div class="acoes" style="justify-content:center">${botao('resgatar', `Resgatar outro (${e.resgates})`, {}, 'class="forte"')}</div>` : ''}</div>`)
+    ${titulo !== 'Ascensão' && e.resgates && e.grupo.length < M.grupoMax(e) ? `<div class="acoes" style="justify-content:center">${botao('resgatar', `Resgatar outro (${e.resgates})`, {}, 'class="forte"')}${e.resgates > 1 ? botao('resgatarTodos', `Resgatar todos (${Math.min(e.resgates, M.grupoMax(e) - e.grupo.length)})`) : ''}</div>` : ''}</div>`)
+}
+// Vários resgates de uma vez: a lista de quem chegou, da raridade mais alta para a mais baixa.
+function mostrarResgatados(novos) {
+  const lista = [...novos].sort((a, b) => rar(b).i - rar(a).i || b.qualidade - a.qualidade)
+  const sobra = e.resgates && e.grupo.length >= M.grupoMax(e) ? `<p class="mut">Grupo cheio: ${e.resgates} ${e.resgates > 1 ? 'resgates continuam guardados' : 'resgate continua guardado'}.</p>` : ''
+  abrirCaixa(`<div class="aberto"><h2>${novos.length} sobreviventes resgatados</h2>
+    <ul class="saiu">${lista.map((h) => `<li style="--c:${rar(h).color}">${retrato(h)}<span><b>${h.nome}</b><small>${rar(h).name} · ${M.FUNCOES[M.funcao(h)]} · Qualidade ${h.qualidade}</small></span></li>`).join('')}</ul>${sobra}</div>`)
 }
 function perguntar(titulo, detalhe, sim, nao = 'Cancelar') {
   texto('perguntat', titulo)
@@ -828,7 +841,8 @@ function mostrarVip(ate) {
   if ($('conta').open && !$('logado').hidden) mostrarInfoConta()
 }
 function mostrarInfoConta() {
-  const dias = perfil.vip_ate ? Math.max(1, Math.ceil((Date.parse(perfil.vip_ate) - Date.now()) / 864e5)) : 0
+  const fim = perfil.vip_ate ? new Date(perfil.vip_ate).getTime() : 0 // o servidor manda a data em milissegundos
+  const dias = fim > Date.now() ? Math.max(1, Math.ceil((fim - Date.now()) / 864e5)) : 0
   const linhas = [
     ['E-mail', esc(conta?.email ?? '')],
     ['Apelido', perfil.apelido ? esc(perfil.apelido) : '<span class="mut">nenhum ainda (escolha no Ranking)</span>'],
@@ -1145,6 +1159,10 @@ async function pegarPremio(trilha, b) {
   avisar('Prêmio do dia', p.sucata ? `Você ganhou ${fmt(p.sucata)} de sucata.` : p.bau ? `Você ganhou um ${M.BAUS[p.bau].nome}. Ele está na aba Baús.` : `${p.gente} entrou para o grupo.`, 'Entendi')
 }
 $('abrirpasse').onclick = () => abrirPasse()
+$('zerar').onclick = async () => {
+  $('conta').close()
+  if (e) await ACOES.recomecar()
+}
 $('sair').onclick = async () => {
   $('sair').disabled = true
   await sincronizar()
