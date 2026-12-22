@@ -100,6 +100,28 @@ function bau(c, metal, brilho) {
 export const METAIS = {
   comum: ['#ffe08a', '#c08a20'], incomum: ['#b8f090', '#3a9a2a'], raro: ['#a8d4ff', '#2a70c0'], epico: ['#e0b0ff', '#8a3ad0'], lendario: ['#ffd090', '#e06a10'],
 }
+// Duas espadas cruzadas (PVP).
+DESENHOS.pvp = (c) => {
+  for (const lado of [1, -1]) {
+    c.save(); c.translate(48, 48); c.scale(lado, 1); c.translate(-48, -48)
+    forma(c, (k) => { k.moveTo(20, 14); k.lineTo(28, 12); k.lineTo(70, 62); k.lineTo(64, 68); k.closePath() }, tom(c, 12, 68, '#f4f4ff', '#9aa0c0'))
+    forma(c, (k) => { k.moveTo(56, 66); k.lineTo(74, 52); k.lineTo(78, 57); k.lineTo(61, 71); k.closePath() }, '#e8a83a', 5)
+    forma(c, (k) => { k.moveTo(68, 66); k.lineTo(80, 80); k.lineTo(75, 84); k.lineTo(63, 70); k.closePath() }, '#7a4a2a', 5)
+    forma(c, elipse(80, 83, 5, 5), '#ffd36a', 4)
+    reflexo(c, [[25, 17], [44, 39]], 3)
+    c.restore()
+  }
+}
+// Barraca de feira com toldo listrado (Mercado).
+DESENHOS.mercado = (c) => {
+  forma(c, caixa(18, 44, 60, 38, 4), tom(c, 44, 82, '#c8865a', '#7a4a2a'))
+  forma(c, caixa(30, 58, 36, 24, 2), '#3a2216', 4)
+  forma(c, (k) => { k.moveTo(12, 44); k.lineTo(22, 18); k.lineTo(74, 18); k.lineTo(84, 44); k.closePath() }, '#f4ecd8')
+  c.fillStyle = '#e0302a'
+  for (const x of [0, 2, 4]) { c.beginPath(); const a = 12 + x * 14.4, b = 22 + x * 10.4; c.moveTo(a, 44); c.lineTo(b, 18); c.lineTo(b + 10.4, 18); c.lineTo(a + 14.4, 44); c.fill() }
+  c.lineWidth = 5; c.strokeStyle = TINTA; c.lineJoin = 'round'; c.beginPath(); c.moveTo(12, 44); c.lineTo(22, 18); c.lineTo(74, 18); c.lineTo(84, 44); c.closePath(); c.stroke()
+  forma(c, elipse(40, 70, 6, 6), '#ffd36a', 3); forma(c, elipse(56, 70, 6, 6), '#7cc85a', 3)
+}
 DESENHOS.baus = (c) => bau(c, METAIS.comum)
 for (const [r, m] of Object.entries(METAIS)) DESENHOS[`bau-${r}`] = (c) => bau(c, m, r === 'comum' ? null : m[0] + '66')
 
