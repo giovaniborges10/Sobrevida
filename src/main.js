@@ -53,7 +53,9 @@ const c = $('tela').getContext('2d')
 
 const rar = (x) => I.RARIDADES.get(x.raridade)
 const retrato = (h) => `<canvas class="retrato" width="${ROSTO}" height="${ROSTO}" data-retrato="${h.nome}" aria-hidden="true"></canvas>`
-const desenho = (nome) => { const n = ladoIcone(nome); return `<canvas class="icone${n > 24 ? ' i32' : ''}" width="${n}" height="${n}" data-icone="${nome}" aria-hidden="true"></canvas>` }
+// Arte pintada do abrigo (public/abrigo): recursos, construções e o laboratório. O resto ainda é desenhado em pixels.
+const ARTE_ABRIGO = new Set(['sucata', 'comida', 'agua', 'remedios', 'combustivel', 'energia', 'saquear', 'central-comando', 'horta', 'cisterna', 'ferro-velho', 'alojamento', 'deposito', 'enfermaria', 'canil-gatil', 'destilaria', 'gerador', 'campo-treino', 'laboratorio', 'muros', 'torre-vigia', 'armadilhas'])
+const desenho = (nome) => { if (ARTE_ABRIGO.has(nome)) return `<img class="icone arte" src="/abrigo/${nome}.png" alt="" aria-hidden="true" draggable="false">`; const n = ladoIcone(nome); return `<canvas class="icone${n > 24 ? ' i32' : ''}" width="${n}" height="${n}" data-icone="${nome}" aria-hidden="true"></canvas>` }
 const botao = (acao, rotulo, dados = {}, extra = '') => `<button type="button" data-a="${acao}" data-k="${acao}${Object.values(dados).join('-')}" ${Object.entries(dados).map(([k, v]) => `data-${k}="${v}"`).join(' ')} ${extra}>${rotulo}</button>`
 const tipoItem = (it) => { const b = I.CATALOGO.get(it.nome); return b.categoria === 'arma' ? b.tipo : b.categoria === 'acessorio' ? 'Acessório' : `${CATEGORIAS[b.categoria]}, ${b.tipo.toLowerCase()}` }
 
@@ -63,7 +65,7 @@ function bonus(it) {
   return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
 }
 const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
-const ICONE_OBRA = { 'Central de Comando': 'abrigo', Horta: 'comida', Cisterna: 'agua', 'Ferro-velho': 'sucata', Alojamento: 'grupo', Depósito: 'mochila', Enfermaria: 'remedios', 'Canil e Gatil': 'pets', Destilaria: 'combustivel', Gerador: 'energia', 'Campo de Treino': 'equipe', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre', Armadilhas: 'armadilhas' }
+const ICONE_OBRA = { 'Central de Comando': 'central-comando', Horta: 'horta', Cisterna: 'cisterna', 'Ferro-velho': 'ferro-velho', Alojamento: 'alojamento', Depósito: 'deposito', Enfermaria: 'enfermaria', 'Canil e Gatil': 'canil-gatil', Destilaria: 'destilaria', Gerador: 'gerador', 'Campo de Treino': 'campo-treino', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre-vigia', Armadilhas: 'armadilhas' }
 const NOME_REC = { sucata: 'sucata', ...Object.fromEntries(Object.entries(A.RECURSOS).map(([k, v]) => [k, v.toLowerCase()])) }
 const trabalhoDo = (h) => Object.keys(e.abrigo.trab).find((k) => e.abrigo.trab[k] === h.id)
 const custos = (custo) => Object.entries(custo).map(([k, v]) => `<span class="${(k === 'sucata' ? e.sucata : e.abrigo.rec[k]) >= v ? '' : 'falta'}">${desenho(k)}${fmt(v)}</span>`).join('')
@@ -624,6 +626,9 @@ function recado(s) {
 }
 
 // o menu em seções, cada uma com sua cor
+// Ícone de cada aba do menu (public/menu)
+const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', melhorias: 'melhorias', abrigo: 'seu-abrigo', mercado: 'mercado' }
+const iconeAba = (k) => `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`
 const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'baus', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
 
 // ---------- Redesenho do painel ----------
@@ -660,8 +665,8 @@ function painel(ja) {
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
     const aBotao = (k) => {
       const [n, conta, , breve] = ABAS[k]
-      if (breve) return `<button type="button" class="embreve" disabled><canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}<small>Em breve</small></span></button>`
-      return botao('aba', `<canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${n.length > 10 ? ' class="longo"' : ''}`)
+      if (breve) return `<button type="button" class="embreve" disabled>${iconeAba(k)}<span>${n}<small>Em breve</small></span></button>`
+      return botao('aba', `${iconeAba(k)}<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${n.length > 10 ? ' class="longo"' : ''}`)
     }
     $('abas').innerHTML = SECOES.map(([titulo, cor, ks]) => `<div class="secao" style="--g:${cor}"><small>${titulo}</small><div>${ks.map(aBotao).join('')}</div></div>`).join('')
     $('painel').innerHTML = ABAS[aba][2]()
