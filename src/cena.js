@@ -14,6 +14,7 @@ import { desenharPatio, LUGARES } from './patio.js'
 const K = 3
 export const CENA = { largura: LARG * K, altura: ALT * K }
 const X = (x) => Math.round((x + 50) / 2) // posição do motor -> pixel do cenário
+const PASSOS = 1 / 11 // quadros de caminhada por unidade de chão do motor (Errante, a 95 por segundo: ~8,6 quadros/s)
 const FONTE = '"Nunito", "Segoe UI", sans-serif'
 const TITULO = FONTE
 const ESC = 0.85 // tamanho dos personagens: a câmera fica um pouco mais longe
@@ -270,11 +271,17 @@ export function desenhar(c, e, t, dt, fmt) {
     j.vida = z.vida; j.luz -= dt
     const x = X(z.x)
     sombra(x, z.tipo === 'blindado' || z.tipo === 'inchado' ? 14 : 8)
-    // parado na fila: ataca no ritmo do golpe; andando: passos
-    const andando = Math.abs(z.x - (j.x ?? z.x)) > 0.01
+    // parado na fila: ataca no ritmo do golpe; andando: passos.
+    // O motor anda em passos de 0,05 s e a tela desenha mais vezes que isso: o zumbi conta como andando
+    // por um instante depois de se mexer, senão a animação pisca entre passo e pose parada e ele parece deslizar.
+    const moveu = Math.abs(z.x - (j.x ?? z.x))
+    if (moveu > 0.01) j.anda = t + 0.2
     j.x = z.x
-    const [anim, f] = j.luz > 0 ? ['dano', 0] : z.atordoado > 0 ? ['andar', 1] : andando ? ['andar', Math.floor(t * (z.vel / 24) + j.f)] : ['ataque', z.golpe < 0.36 ? Math.min(2, Math.floor((0.36 - z.golpe) / 0.12)) : 0]
-    const alt = desenharZumbiSprite(b, x, CHAO, z.tipo, anim, f, PX, j.luz > 0) || desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(t * (z.vel / 24) + j.f) % 4, j.luz > 0, ESC)
+    const andando = (j.anda ?? 0) > t
+    // o passo avança pelo chão percorrido, para os pés não escorregarem (vale também com o jogo acelerado)
+    j.passo = (j.passo ?? j.f) + moveu * PASSOS
+    const [anim, f] = j.luz > 0 ? ['dano', 0] : z.atordoado > 0 ? ['andar', 1] : andando ? ['andar', Math.floor(j.passo)] : ['ataque', z.golpe < 0.36 ? Math.min(2, Math.floor((0.36 - z.golpe) / 0.12)) : 0]
+    const alt = desenharZumbiSprite(b, x, CHAO, z.tipo, anim, f, PX, j.luz > 0) || desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(j.passo) % 4, j.luz > 0, ESC)
     if (z.atordoado > 0) for (let k = 0; k < 3; k++) bola('#ffd34a', x - 2 + 6 * Math.sin(t * 5 + k * 2.1), CHAO - alt - 3 + 2 * Math.cos(t * 5 + k * 2.1), 1.2)
     if (z.vida < z.max) barras.push([x - 4, CHAO - alt - 7, z.tipo === 'blindado' ? 30 : 16, z.vida / z.max, '#b8392f'])
   }
