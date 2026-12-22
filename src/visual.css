@@ -224,3 +224,15 @@ body.doca.docamin .cena .pausado{display:none}
 .marca img{display:block;height:44px;width:auto}
 .titulo small{margin-top:6px}
 @media (max-width:640px){.marca img{height:26px}}
+
+/* medidor de quem está com o jogo aberto agora */
+.online{display:inline-flex;align-items:center;gap:7px;font:700 13px var(--n);color:var(--mut);white-space:nowrap}
+.online::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--agua);box-shadow:0 0 0 3px #4fd1a533}
+.online[hidden]{display:none}
+@media (max-width:640px){.online{order:9;font-size:12px}}
+.titulo{margin-right:0}
+#situacao{margin-left:auto}
+.online{margin-left:auto}
+.online:not([hidden])+#situacao{margin-left:0}
+@media (max-width:640px){.online{order:10;margin-left:0}#situacao{order:11;flex-basis:auto;margin-left:12px}.online[hidden]+#situacao{margin-left:0}}
+header #abrirranking[hidden]+#abrirconta{margin-left:0}

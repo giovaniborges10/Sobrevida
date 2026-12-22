@@ -4,9 +4,20 @@ import { VERSAO, PASSOS_MAX } from './partida.js'
 
 const URL_BASE = import.meta.env.VITE_SUPABASE_URL ?? 'https://aezjinrckimxhsljztzl.supabase.co'
 const CHAVE = import.meta.env.VITE_SUPABASE_KEY ?? 'sb_publishable_0wBjtptQcs4IqthBFjqzqQ_sq_p1HCS'
-export const { auth } = createClient(URL_BASE, CHAVE)
+const cliente = createClient(URL_BASE, CHAVE)
+export const { auth } = cliente
 
 let token = null
+
+// Medidor de online: cada navegador com o jogo aberto marca presença num canal em tempo real.
+// As abas do mesmo navegador usam a mesma marca, então contam uma vez só.
+export function contarOnline(mostrar) {
+  let marca = localStorage.getItem('sobrevida-presenca')
+  if (!marca) { marca = crypto.randomUUID(); localStorage.setItem('sobrevida-presenca', marca) }
+  const canal = cliente.channel('online', { config: { presence: { key: marca } } })
+  canal.on('presence', { event: 'sync' }, () => mostrar(Object.keys(canal.presenceState()).length))
+  canal.subscribe((estado) => { if (estado === 'SUBSCRIBED') canal.track({ desde: Date.now() }) })
+}
 auth.onAuthStateChange((_, sessao) => { token = sessao?.access_token ?? null })
 
 // status 0: sem conexão.
