@@ -379,6 +379,7 @@ const ABAS = {
 const ACOES = {
   minimizar: () => { const m = document.body.classList.toggle('docamin'); texto('minimizar', m ? 'Abrir' : 'Minimizar'); localStorage['sobrevida-docamin'] = m ? '1' : '' },
   pip: () => alternarPip(),
+  pausa: () => { pausado = !pausado },
   aba: ({ v }) => { aba = v; if (v === 'saquear' || v === 'pvp') buscarJogadores(); if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
@@ -662,9 +663,13 @@ function aoVivo() {
   const feridos = e.grupo.filter((h) => h.ferido)
   texto('fase', fora ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
   const curando = e.local === 'curando' ? tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e)) : ''
-  texto('estado', fora ? (curando ? `Feridos: saem em ${curando}` : 'No abrigo') : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
+  texto('estado', fora ? (curando ? `Feridos: saem em ${curando}` : 'No abrigo') : pausado ? 'Pausado' : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
   if ($('estado').dataset.v !== String(fora)) { $('estado').dataset.v = String(fora); $('estado').className = `estado ${fora ? 'fora' : 'luta'}` }
   texto('ondat', fora ? 'Próxima luta' : 'Zumbis')
+  $('pausa').hidden = e.local !== 'luta'
+  texto('pausa', pausado ? '▶ Continuar' : '❚❚ Pausar')
+  $('pausa').classList.toggle('forte', pausado)
+  document.querySelector('.cena').classList.toggle('pausada', pausado)
   texto('docatit', fora ? 'No abrigo' : `Setor ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
   if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`
   texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${M.zona(e.fase)}`)
@@ -781,6 +786,8 @@ async function alternarPip() {
 }
 if (localStorage['sobrevida-docamin']) { document.body.classList.add('docamin'); texto('minimizar', 'Abrir') }
 
+// Pausa: a luta para na tela. O tempo parado não volta como luta: o servidor conta como tempo fora na próxima vez que o jogo abrir.
+let pausado = false
 let quadroAntes = 0
 let painelEm = 0
 function quadro(t) {
@@ -792,6 +799,8 @@ function passo(t) {
   quadroAntes = t
   if (!e) return
   const agora = Date.now()
+  if (pausado && e.local !== 'luta') pausado = false
+  if (pausado) { ultimo = agora; if (t - painelEm > 200) { painelEm = t; painel() } return }
   const real = Math.max(0, (agora - ultimo) / 1000)
   ultimo = agora
   if (real > 5) recuperar(real) // aba escondida ou computador suspenso
