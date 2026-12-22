@@ -243,3 +243,22 @@ dialog a{color:var(--agua)}.miudo{font-size:13px;margin-top:8px;color:var(--mut)
 /* Arte pintada: ícones do menu e do abrigo em PNG, ampliados sem borrar */
 img.icone.arte{image-rendering:pixelated;object-fit:contain}
 #abas img.icone{width:24px;height:24px}
+/* Forja: combinar e refinar */
+.refino{color:var(--ouro3);font-weight:900}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips .chip{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:118px;padding:8px 12px;border:1px solid var(--borda2);border-top:3px solid var(--c);background:var(--cartao)}
+.chips .chip b{color:var(--c);font-weight:900}.chips .chip small{color:var(--mut);font-size:12px}
+.chips .chip[aria-pressed=true]{background:var(--cartao2);border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset}
+.combinar{display:grid;grid-template-columns:auto auto 1fr;gap:16px;align-items:center;margin:8px 0 14px;padding:16px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--painel)}
+.vagas{display:grid;grid-template-columns:repeat(4,76px);gap:8px}
+.vaga{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:76px;height:76px;padding:4px;border:1px dashed var(--borda2);border-radius:var(--raio);color:var(--mut);font:900 20px var(--n);background:#0f191d}
+.vaga.cheia{border:1px solid var(--c);cursor:pointer}.vaga .icone{width:36px;height:36px}.vaga small{font:700 11px/1.1 var(--n);color:var(--osso);text-align:center;overflow:hidden;max-height:24px}
+.resultado{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:150px;padding:10px 14px;border:1px solid var(--c);border-radius:var(--raio);background:var(--cartao)}
+.resultado b{font:900 34px/1 var(--n);color:var(--c)}.resultado span{font-weight:900;color:var(--c)}.resultado small{color:var(--mut);font-size:12px;margin-top:4px;text-align:center}
+.garantia{padding:10px 14px;border:1px solid var(--borda2);border-radius:var(--raio);background:var(--cartao)}
+.garantia .linha{display:flex;justify-content:space-between;align-items:center}.garantia .linha b{color:var(--ouro3)}
+.garantia .segmentos{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:8px 0 6px}
+.garantia .segmentos i{height:8px;border-radius:2px;background:#0f191d;border:1px solid var(--borda2)}.garantia .segmentos i.cheio{background:var(--ouro);border-color:var(--ouro)}
+.garantia p{margin:0;font-size:13px}
+@media (max-width:900px){.combinar{grid-template-columns:1fr}.vagas{grid-template-columns:repeat(4,1fr)}.vaga{width:auto}.chips .chip{min-width:0;flex:1 1 30%}}
+.combinar~.acoes+p.mut{margin-top:10px}

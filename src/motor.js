@@ -7,7 +7,7 @@ import { PREMIOS } from './passe.js'
 import * as PV from './pvp.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
-  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, podeUsar, pot, QUANTOS, sortear, sortearQualidade, valorSucata,
+  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, montarItem, podeUsar, pot, QUANTOS, REFINO_MAX, REFINO_SUCATA, sortear, sortearQualidade, valorSucata,
 } from './itens.js'
 
 export const PASSO = 0.05
@@ -109,7 +109,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 11, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 12, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -431,13 +431,74 @@ const ondeEsta = (e, id) => {
   for (const h of e.grupo) for (const s in h.equip) if (h.equip[s].id === id) return { it: h.equip[s], h }
   return {}
 }
-export const custoReforco = (e, it) => Math.max(1, 2 * valorSucata({ ...it, nv: e.recorde }) - valorSucata(it))
-// Sobe o nível de um item, guardado ou equipado, até o recorde.
-export function reforcar(e, id) {
+// ---------- Forja: combinar e refinar ----------
+
+// Chance de 4 itens de uma raridade virarem 1 da raridade de cima. Relíquia é o topo e não combina.
+export const COMBINA = { comum: 0.4, incomum: 0.3, raro: 0.2, epico: 0.1, lendario: 0.08 }
+export const GARANTIA = 5 // erros seguidos na mesma raridade; o próximo sobe com certeza
+export const acimaDe = (r) => CHAVES_RAR[RARIDADES.get(r).i + 1]
+const CHAVES_RAR = [...RARIDADES.keys()]
+// Entram só itens da mochila, sem refino.
+export const podeCombinar = (it) => Object.hasOwn(COMBINA, it.raridade) && !it.rf
+
+// Base do catálogo para o resultado: o mesmo tipo de arma, senão a mesma categoria, senão qualquer item da raridade.
+function baseDoResultado(rnd, raridade, molde) {
+  const todos = [...CATALOGO.values()].filter((i) => i.raridade === raridade)
+  const daCategoria = todos.filter((i) => i.categoria === molde.categoria)
+  const doTipo = daCategoria.filter((i) => i.tipo === molde.tipo)
+  return sortear(rnd, doTipo.length ? doTipo : daCategoria.length ? daCategoria : todos, () => 1)
+}
+
+// 4 itens da mesma raridade viram 1. Sobe de raridade com a chance da tabela (ou certo pela garantia);
+// se não subir, volta 1 da mesma raridade. 4 do mesmo item: o resultado é desse item (ou do mesmo tipo, se subiu);
+// misturados: do tipo de um dos 4, sorteado. Devolve { subiu, item } ou null.
+export function combinar(e, ids) {
+  if (!oficinaAberta(e) || !Array.isArray(ids) || ids.length !== 4 || new Set(ids).size !== 4) return null
+  const itens = ids.map((id) => e.mochila.find((it) => it.id === id))
+  if (itens.some((it) => !it || !podeCombinar(it)) || new Set(itens.map((it) => it.raridade)).size !== 1) return null
+  const r = itens[0].raridade
+  const rnd = sorteador(e, 'item')
+  const erros = e.garantia[r] ?? 0
+  const subiu = erros >= GARANTIA || rnd() < COMBINA[r]
+  const molde = CATALOGO.get(itens[Math.floor(rnd() * 4)].nome)
+  const raridade = subiu ? acimaDe(r) : r
+  const base = subiu ? baseDoResultado(rnd, raridade, molde) : molde
+  const nv = Math.max(...itens.map((it) => it.nv))
+  e.mochila = e.mochila.filter((it) => !itens.includes(it))
+  const novo = montarItem(e.prox++, nv, rnd, raridade, base)
+  e.mochila.push(novo)
+  if (subiu) delete e.garantia[r]
+  else e.garantia[r] = erros + 1
+  e.rev++
+  return { subiu, item: novo }
+}
+
+// Os 4 mais fracos que podem combinar, de uma raridade (ou de um mesmo item, se nome vier). null se não houver 4.
+export function quatroMaisFracos(e, raridade, nome = null) {
+  const lista = e.mochila.filter((it) => it.raridade === raridade && podeCombinar(it) && (!nome || it.nome === nome)).sort((a, b) => forcaItem(a) - forcaItem(b) || a.id - b.id)
+  return lista.length >= 4 ? lista.slice(0, 4).map((it) => it.id) : null
+}
+// Item da raridade com 4 cópias ou mais na mochila, o mais fraco primeiro.
+export function itemComQuatro(e, raridade) {
+  const conta = new Map()
+  for (const it of e.mochila) if (it.raridade === raridade && podeCombinar(it)) conta.set(it.nome, (conta.get(it.nome) ?? 0) + 1)
+  return [...conta].filter(([, n]) => n >= 4).map(([nome]) => nome).sort()[0] ?? null
+}
+// Combina de 4 em 4, os mais fracos primeiro, até sobrarem menos de 4 da raridade. Devolve a lista de resultados.
+export function combinarTodos(e, raridade) {
+  const feitos = []
+  for (let ids = quatroMaisFracos(e, raridade); ids && feitos.length < 100; ids = quatroMaisFracos(e, raridade)) feitos.push(combinar(e, ids))
+  return feitos
+}
+
+// Custo do próximo refino em sucata: dobra a cada nível e acompanha a raridade e o nível do item.
+export const custoRefino = (it) => 2 * valorSucata(it) * pot(2, it.rf ?? 0)
+// Refina um item, guardado ou equipado: +1 de refino. Do +5 em diante precisa da Fábrica (ainda não existe).
+export function refinar(e, id) {
   const { it } = ondeEsta(e, id)
-  if (!oficinaAberta(e) || !it || it.nv >= e.recorde || e.sucata < custoReforco(e, it)) return false
-  e.sucata -= custoReforco(e, it)
-  it.nv = e.recorde
+  if (!oficinaAberta(e) || !it || (it.rf ?? 0) >= REFINO_SUCATA || e.sucata < custoRefino(it)) return false
+  e.sucata -= custoRefino(it)
+  it.rf = (it.rf ?? 0) + 1
   atualizar(e)
   return true
 }
@@ -1233,7 +1294,7 @@ function converterV1({ heroi, qualidade, notas, nivel, xp, ...resto }) {
 
 const entre = (v, a, b) => Number.isFinite(v) && v >= a && v <= b
 const conta = (v, max = 1e9) => Number.isInteger(v) && entre(v, 0, max)
-const itemValido = (e, it) => CATALOGO.get(it.nome)?.raridade === it.raridade && conta(it.id) && conta(it.q, 100) && conta(it.nv, e.recorde) && it.nv >= 1 &&
+const itemValido = (e, it) => CATALOGO.get(it.nome)?.raridade === it.raridade && conta(it.id) && conta(it.q, 100) && conta(it.nv, e.recorde) && it.nv >= 1 && (it.rf === undefined || (conta(it.rf, REFINO_MAX) && it.rf >= 1)) &&
   it.afixos.length <= QUANTOS[it.raridade] && it.afixos.every(([k, v]) => Object.hasOwn(AFIXOS, k) && entre(v, 1, AFIXOS[k].v * 1.7))
 const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.lvl > 0 && RARIDADES.get(h.raridade).i >= RARIDADES.get(ficha(h).rarity).i &&
   conta(h.id) && conta(h.qualidade, 100) && h.notas.length === 6 && h.notas.every((n) => conta(n, 100)) && conta(h.nivel, nivelMaximo(h)) && h.nivel >= 1 && entre(h.xp, 0, 1e15) &&
@@ -1242,7 +1303,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 11 && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 12 && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1263,6 +1324,7 @@ export function restaurar(e) {
     if (e.v === 8) e = { saque: S.novoSaque(), ...e, v: 9 }
     if (e.v === 9) e = { baus: [], ...e, v: 10 }
     if (e.v === 10) e = { vip: 0, ausente: null, ...e, v: 11 }
+    if (e.v === 11) e = { garantia: {}, ...e, v: 12 }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null

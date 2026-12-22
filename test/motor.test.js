@@ -247,7 +247,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [11, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [12, e.recorde, e.sucata, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -270,7 +270,7 @@ test('todo pet tem efeito, e o primeiro Blindado vencido traz um e abre a Oficin
   assert.ok(Pt.petValido(e.pets[0]))
 })
 
-test('Oficina: fabrica na categoria pedida e reforça até o recorde', () => {
+test('Oficina: fabrica na categoria pedida e refina com sucata até o +4', () => {
   const e = M.novoJogo('Chico Tatuado', sementes(4))
   e.recorde = e.fase = 25
   assert.equal(M.fabricar(e, 'botas'), null)
@@ -281,11 +281,55 @@ test('Oficina: fabrica na categoria pedida e reforça até o recorde', () => {
   const velho = item('Porta de Fusca', { id: 950, nv: 3 })
   e.grupo[0].equip.arma = velho
   const antes = M.poder(e, e.grupo[0])
+  e.sucata = 0
+  assert.equal(M.refinar(e, 950), false) // sem sucata
   e.sucata = 1e9
-  assert.equal(M.reforcar(e, 950), true)
-  assert.equal(velho.nv, 25)
-  assert.ok(M.poder(e, e.grupo[0]) > antes)
-  assert.equal(M.reforcar(e, 950), false)
+  const custos = []
+  for (let i = 0; i < 4; i++) { custos.push(M.custoRefino(velho)); assert.equal(M.refinar(e, 950), true) }
+  assert.equal(velho.rf, 4)
+  assert.deepEqual(custos.map((c) => c / custos[0]), [1, 2, 4, 8]) // dobra a cada nível
+  assert.ok(Math.abs(I.forcaItem(velho) / I.forcaItem({ ...velho, rf: 0 }) - 1.2) < 1e-9) // +5% por nível
+  assert.equal(M.poder(e, e.grupo[0]), antes) // o poder vem do nível do item; o refino mexe nos atributos
+  assert.ok(I.bonusItem(velho).ATQ > I.bonusItem({ ...velho, rf: 0 }).ATQ)
+  assert.equal(M.refinar(e, 950), false) // o +5 precisa da Fábrica
+  e.prox = Math.max(e.prox, 951) // o item do teste usa um id fixo
+  assert.ok(M.carregar(M.salvar(e, 1000), 1000))
+})
+
+test('forja: 4 da mesma raridade viram 1, sobe com a chance ou pela garantia', () => {
+  const e = M.novoJogo('Xande', sementes(3))
+  e.recorde = e.fase = 25
+  const quatro = (nome, extra = {}) => { const ids = []; for (let i = 0; i < 4; i++) { const it = item(nome, { id: e.prox++, nv: 5 + i, ...extra }); e.mochila.push(it); ids.push(it.id) } return ids }
+  const comum = [...I.CATALOGO.values()].find((i) => i.raridade === 'comum' && i.categoria === 'arma').nome
+  // misturar raridades, repetir item, ou usar refinado não vale
+  const ids = quatro(comum)
+  assert.equal(M.combinar(e, [ids[0], ids[0], ids[1], ids[2]]), null)
+  e.mochila.find((it) => it.id === ids[3]).rf = 1
+  assert.equal(M.combinar(e, ids), null)
+  delete e.mochila.find((it) => it.id === ids[3]).rf
+  let subiu = 0, erros = 0, maxErros = 0
+  for (let n = 0; n < 200; n++) {
+    const lista = n ? quatro(comum) : ids
+    const r = M.combinar(e, lista)
+    assert.equal(r.item.nv, 8) // fica com o maior nível dos 4
+    if (r.subiu) { subiu++; erros = 0; assert.equal(r.item.raridade, 'incomum'); assert.equal(I.CATALOGO.get(r.item.nome).categoria, 'arma') }
+    else { erros++; assert.equal(r.item.nome, comum) } // 4 iguais: volta o mesmo item
+    maxErros = Math.max(maxErros, erros)
+    e.mochila = e.mochila.filter((it) => it.id !== r.item.id)
+  }
+  assert.ok(maxErros <= M.GARANTIA) // depois de 5 erros seguidos, o próximo sobe
+  assert.ok(subiu > 200 * 0.4 && subiu < 200 * 0.65, `subiu ${subiu}`) // 40% mais o que a garantia empurra
+  assert.ok(M.carregar(M.salvar(e, 1000), 1000))
+  // combinar todos: de 4 em 4 até sobrar menos de 4
+  e.mochila = []
+  for (let i = 0; i < 10; i++) e.mochila.push(item(comum, { id: e.prox++ }))
+  const feitos = M.combinarTodos(e, 'comum')
+  assert.ok(feitos.length >= 2 && feitos.every((r) => r && r.item))
+  assert.ok(e.mochila.filter((it) => it.raridade === 'comum').length < 4)
+  // relíquia não combina
+  const rel = [...I.CATALOGO.values()].find((i) => i.raridade === 'reliquia').nome
+  e.mochila = []
+  assert.equal(M.combinar(e, quatro(rel)), null)
 })
 
 test('pets: dono ganha o secundário, a equipe o bônus, e cópias não somam', () => {

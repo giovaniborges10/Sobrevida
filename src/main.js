@@ -39,6 +39,7 @@ const agir = (nome, ...args) => P.agir(partida, nome, ...args)
 let aba = 'equipe'
 let escolhido = null // sobrevivente aberto na aba Equipe
 let filtro = ''
+const forja = { modo: 'combinar', rar: 'comum', sel: [] } // aba Forja: parte aberta, raridade e os itens escolhidos
 let filtroGente = { funcao: '', raridade: '', situacao: '', ordem: 'poder' } // filtros da aba Sobreviventes
 let velocidade = 1
 let ultimo = Date.now()
@@ -64,7 +65,7 @@ function bonus(it) {
   const partes = Object.keys(ROTULOS).filter((k) => b[k]).map((k) => `+${Math.round(b[k])}${k === 'RES' ? '' : '%'} ${ROTULOS[k].toLowerCase()}`)
   return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
 }
-const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
+const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}${it.rf ? ` <span class="refino">+${it.rf}</span>` : ''}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
 const ICONE_OBRA = { 'Central de Comando': 'central-comando', Horta: 'horta', Cisterna: 'cisterna', 'Ferro-velho': 'ferro-velho', Alojamento: 'alojamento', Depósito: 'deposito', Enfermaria: 'enfermaria', 'Canil e Gatil': 'canil-gatil', Destilaria: 'destilaria', Gerador: 'gerador', 'Campo de Treino': 'campo-treino', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre-vigia', Armadilhas: 'armadilhas' }
 const NOME_REC = { sucata: 'sucata', ...Object.fromEntries(Object.entries(A.RECURSOS).map(([k, v]) => [k, v.toLowerCase()])) }
 const trabalhoDo = (h) => Object.keys(e.abrigo.trab).find((k) => e.abrigo.trab[k] === h.id)
@@ -130,6 +131,59 @@ function cartaoJogador(j, meu) {
     <p>Poder da equipe <b>${fmt(j.poder)}</b> contra o seu <b>${fmt(meu)}</b>: <span class="${cls}">${rotulo}</span></p>
     <div class="acoes">${botao('saquear', `Atacar <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: 'jogador', id: j.apelido }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
 }
+// ---------- Forja ----------
+function abaForja() {
+  if (!M.oficinaAberta(e)) return `<h2>Forja</h2><p class="mut">Abre depois da fase ${M.nomeFase(M.OFICINA)}, junto com a Oficina. Na Forja você junta 4 itens para tentar subir de raridade e refina itens para deixá-los mais fortes.</p>`
+  const modos = `<div class="filtros">${botao('forjaModo', 'Combinar', { v: 'combinar' }, `aria-pressed="${forja.modo === 'combinar'}"`)}${botao('forjaModo', 'Refinar', { v: 'refinar' }, `aria-pressed="${forja.modo === 'refinar'}"`)}</div>`
+  return `<h2>Forja</h2>${modos}${forja.modo === 'refinar' ? forjaRefinar() : forjaCombinar()}`
+}
+function forjaCombinar() {
+  const r = forja.rar
+  const x = I.RARIDADES.get(r), cima = I.RARIDADES.get(M.acimaDe(r))
+  const livres = e.mochila.filter((it) => it.raridade === r && M.podeCombinar(it)).sort((a, b) => I.forcaItem(a) - I.forcaItem(b) || a.id - b.id)
+  forja.sel = forja.sel.filter((id) => livres.some((it) => it.id === id))
+  const escolhidos = forja.sel.map((id) => livres.find((it) => it.id === id))
+  const chips = Object.keys(M.COMBINA).map((k) => {
+    const c = I.RARIDADES.get(k)
+    return botao('forjaRar', `<b>${c.name}</b><small>${pct(M.COMBINA[k] * 100)} → ${I.RARIDADES.get(M.acimaDe(k)).name}</small>`, { v: k }, `class="chip" style="--c:${c.color}" aria-pressed="${k === r}"`)
+  }).join('')
+  const vagas = [0, 1, 2, 3].map((i) => {
+    const it = escolhidos[i]
+    return it ? botao('forjaItem', `${desenho(iconeDoItem(it))}<small>${it.nome}</small>`, { id: it.id }, `class="vaga cheia" style="--c:${x.color}" aria-label="Tirar ${it.nome}"`) : '<span class="vaga" aria-hidden="true">+</span>'
+  }).join('')
+  const erros = e.garantia[r] ?? 0
+  const certo = erros >= M.GARANTIA
+  const chance = certo ? 100 : M.COMBINA[r] * 100
+  const barra = Array.from({ length: M.GARANTIA }, (_, i) => `<i class="${i < erros ? 'cheio' : ''}"></i>`).join('')
+  const iguais = M.itemComQuatro(e, r)
+  return `<div class="chips">${chips}</div>
+    <div class="combinar">
+      <div class="vagas">${vagas}</div>
+      <div class="resultado" style="--c:${cima.color}"><b>${pct(chance)}</b><span>${cima.name}</span><small>${certo ? 'garantido pela garantia' : `${pct(100 - chance)}: volta 1 ${x.name}`}</small></div>
+      <div class="garantia"><div class="linha"><b>Garantia</b><span>${erros}/${M.GARANTIA}</span></div><div class="segmentos">${barra}</div>
+        <p class="mut">${certo ? `A próxima combinação de ${x.name} sobe com certeza.` : `Mais ${M.GARANTIA - erros} ${M.GARANTIA - erros > 1 ? 'erros' : 'erro'} seguidos e vem ${cima.name} garantido.`}</p></div>
+    </div>
+    <div class="acoes">${botao('forjaFracos', 'Escolher os 4 mais fracos', {}, livres.length >= 4 ? '' : 'disabled')}${botao('forjaCombinar', 'Combinar', {}, `class="forte" ${escolhidos.length === 4 ? '' : 'disabled'}`)}${botao('forjaIguais', 'Combinar 4 iguais', {}, iguais ? `title="${iguais}"` : 'disabled')}${botao('forjaTodos', 'Combinar todos', {}, livres.length >= 4 ? '' : 'disabled')}</div>
+    <p class="mut">Os 4 somem e viram 1 item, com o maior nível entre eles. Com 4 do mesmo item, o resultado é desse item (ou do mesmo tipo, se subir); misturados, é do tipo de um dos 4. Não entram itens equipados nem refinados. Relíquia é a raridade mais alta e não combina.</p>
+    <h3>${x.name} na mochila <small class="mut">${livres.length} ${livres.length === 1 ? 'item' : 'itens'}</small></h3>
+    ${livres.length ? `<div class="lista">${livres.map((it) => item(it, botao('forjaItem', forja.sel.includes(it.id) ? 'Tirar' : 'Escolher', { id: it.id }, forja.sel.includes(it.id) ? 'class="forte"' : forja.sel.length >= 4 ? 'disabled' : ''))).join('')}</div>` : `<p class="mut">Nenhum item ${x.name} na mochila pode combinar agora.</p>`}`
+}
+function forjaRefinar() {
+  const equipados = e.grupo.flatMap((h) => Object.values(h.equip).map((it) => [it, h]))
+  const lista = [...equipados, ...e.mochila.map((it) => [it, null])].sort((a, b) => !!b[1] - !!a[1] || I.forcaItem(b[0]) - I.forcaItem(a[0]))
+  return `<p class="mut">Cada refino dá +${fmt(I.REFINO_GANHO * 100)}% nos atributos base do item (os afixos não mudam). Do +1 ao +${I.REFINO_SUCATA} usa sucata, e o custo dobra a cada nível. Do +${I.REFINO_SUCATA + 1} ao +${I.REFINO_MAX} vai precisar de material da Fábrica, uma construção do abrigo que ainda vai chegar.</p>
+    <div class="lista">${lista.map(([it, h]) => item(it, `${h ? `<span class="mut">Com ${h.nome}</span><br>` : ''}${refino(it)}`)).join('')}</div>`
+}
+// Mostra o resultado de uma ou mais combinações.
+function mostrarCombinacao(resultados) {
+  const feitos = (resultados ?? []).filter(Boolean)
+  if (!feitos.length) return
+  if (feitos.length === 1) { const { subiu, item: it } = feitos[0]; return recado(subiu ? `Subiu! Saiu ${it.nome} (${rar(it).name})` : `Não subiu. Voltou ${it.nome} (${rar(it).name})`) }
+  const subiram = feitos.filter((r) => r.subiu).length
+  abrirCaixa(`<h2>${feitos.length} combinações</h2><p>${subiram ? `${subiram} ${subiram > 1 ? 'subiram' : 'subiu'} de raridade.` : 'Nenhuma subiu de raridade desta vez.'}</p>
+    <div class="lista">${feitos.map((r) => item(r.item, r.subiu ? '<span class="mais">Subiu</span>' : '<span class="mut">Não subiu</span>')).join('')}</div>`)
+}
+
 function abaPvp() {
   if (!M.saqueAberto(e)) return `<h2>PVP</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode atacar abrigos de outros jogadores. Eles também podem atacar o seu.</p>`
   const s = e.saque
@@ -213,7 +267,7 @@ function cartaoPet(pet, lado) {
     <ul class="efeitos"><li>${Pt.textoPet(pet)}.</li><li class="afixo">${Pt.textoSecundario(pet)}.</li></ul><div class="acoes">${lado}</div></div></article>`
 }
 const treino = (p) => (p.nv < Pt.NIVEL_MAX ? botao('treinarPet', `Treinar<br><span class="mut">${fmt(Pt.custoTreino(p, e.recorde))}</span>`, { id: p.id }, `class="forte" data-preco="${Pt.custoTreino(p, e.recorde)}"`) : '<span class="mut">Nível máximo</span>')
-const reforco = (it) => (M.oficinaAberta(e) && it.nv < e.recorde ? botao('reforcar', `Reforçar (nível ${e.recorde})<br><span class="mut">${fmt(M.custoReforco(e, it))} de sucata</span>`, { id: it.id }, `data-preco="${M.custoReforco(e, it)}"`) : '')
+const refino = (it) => !M.oficinaAberta(e) ? '' : (it.rf ?? 0) >= I.REFINO_MAX ? '<span class="mut">Refino máximo</span>' : (it.rf ?? 0) >= I.REFINO_SUCATA ? `<span class="mut">+${(it.rf ?? 0) + 1} precisa da Fábrica</span>` : botao('refinar', `Refinar +${(it.rf ?? 0) + 1}<br><span class="mut">${fmt(M.custoRefino(it))} de sucata</span>`, { id: it.id }, `data-preco="${M.custoRefino(it)}"`)
 const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' : `<span class="${n > 0 ? 'mais' : 'menos'}">${n > 0 ? '+' : '−'}${fmt(Math.abs(n))} de força</span>`)
 
 // ---------- Abas ----------
@@ -288,13 +342,13 @@ const ABAS = {
     const lista = e.mochila.filter((it) => !filtro || I.CATALOGO.get(it.nome).categoria === filtro).sort((a, b) => rar(b).i - rar(a).i || I.forcaItem(b) - I.forcaItem(a))
     const opcoes = ['', 'sucata', 'comum', 'incomum', 'raro'].map((r) => `<option value="${r}" ${r === e.descartar ? 'selected' : ''}>${r ? `até ${I.RARIDADES.get(r).name}` : 'nada'}</option>`).join('')
     const fracos = lista.filter((it) => rar(it).i <= 1)
-    const oficina = M.oficinaAberta(e) ? `<section class="oficina"><div class="linha"><div><h2>Oficina</h2><p class="mut">Fabrica um item Incomum ou melhor, no nível do seu recorde (${e.recorde}). Também reforça itens antigos até esse nível.</p></div></div>
+    const oficina = M.oficinaAberta(e) ? `<section class="oficina"><div class="linha"><div><h2>Oficina</h2><p class="mut">Fabrica um item Incomum ou melhor, no nível do seu recorde (${e.recorde}). Para combinar e refinar itens, use a Forja.</p></div></div>
       <div class="acoes">${Object.entries(CATEGORIAS).map(([k, n]) => botao('fabricar', `${n}<br><span class="mut">${fmt(M.custoFabricar(e))}</span>`, { c: k }, `data-preco="${M.custoFabricar(e)}"`)).join('')}</div></section>` : ''
     return `${oficina}<div class="linha"><div><h2>Mochila</h2><p class="mut">${e.mochila.length} de ${M.MOCHILA_MAX} itens. Quando enche, o mais fraco vira sucata.</p></div>
       <label class="mut">Desmontar ao achar: <select data-descartar data-k="descartar">${opcoes}</select></label></div>
       <div class="filtros">${botao('filtro', 'Tudo', { v: '' }, `aria-pressed="${!filtro}"`)}${Object.entries(CATEGORIAS).map(([k, n]) => botao('filtro', n, { v: k }, `aria-pressed="${filtro === k}"`)).join('')}</div>
       ${fracos.length ? `<div class="acoes">${botao('limpar', `Desmontar ${fracos.length} de Sucata e Comum`)}</div>` : ''}
-      ${lista.length ? `<div class="lista">${lista.map((it) => item(it, botao('desmontar', `Desmontar<br><span class="mut">+${fmt(I.valorSucata(it))}</span>`, { id: it.id }) + reforco(it))).join('')}</div>` : '<p class="mut" style="margin-top:20px">Nada por aqui. Os zumbis às vezes deixam itens, e os Blindados sempre deixam um.</p>'}`
+      ${lista.length ? `<div class="lista">${lista.map((it) => item(it, botao('desmontar', `Desmontar<br><span class="mut">+${fmt(I.valorSucata(it))}</span>`, { id: it.id }))).join('')}</div>` : '<p class="mut" style="margin-top:20px">Nada por aqui. Os zumbis às vezes deixam itens, e os Blindados sempre deixam um.</p>'}`
   }],
 
   pets: ['Pets', () => (M.oficinaAberta(e) ? Math.min(M.membros(e).filter((h) => !h.pet).length, e.pets.length) : 0), () => {
@@ -372,6 +426,7 @@ const ABAS = {
       }).join('')}</ol>`
   }],
 
+  forja: ['Forja', () => 0, abaForja],
   melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira. Cada nível dá mais ${fmt((M.GANHO_MELHORIA - 1) * 100)}% sobre o anterior.</p>
       <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>Nível ${e.melhorias[k]}: +${fmt((I.pot(M.GANHO_MELHORIA, e.melhorias[k]) - 1) * 100)}% de ${ROTULOS[k].toLowerCase()}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
       <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
@@ -429,7 +484,19 @@ const ACOES = {
   limpar: () => recado(`+${fmt(agir('desmontar', e.mochila.filter((it) => rar(it).i <= 1 && (!filtro || I.CATALOGO.get(it.nome).categoria === filtro)).map((it) => it.id)))} de sucata`),
   ir: ({ f }) => { agir('irPara', Number(f)) },
   fabricar: ({ c }) => { const it = agir('fabricar', c); if (it) recado(`Fabricado: ${it.nome} (${rar(it).name})`) },
-  reforcar: ({ id }) => { if (agir('reforcar', Number(id))) { recado('Item reforçado'); if ($('caixa').open && slotAberto) abrirSlot(slotAberto) } },
+  refinar: ({ id }) => { if (agir('refinar', Number(id))) { recado('Item refinado'); if ($('caixa').open && slotAberto) abrirSlot(slotAberto) } },
+  forjaModo: ({ v }) => { forja.modo = v },
+  forjaRar: ({ v }) => { forja.rar = v; forja.sel = [] },
+  forjaItem: ({ id }) => { const n = Number(id); forja.sel = forja.sel.includes(n) ? forja.sel.filter((x) => x !== n) : forja.sel.length < 4 ? [...forja.sel, n] : forja.sel },
+  forjaFracos: () => { forja.sel = M.quatroMaisFracos(e, forja.rar) ?? [] },
+  forjaCombinar: () => { if (forja.sel.length === 4) mostrarCombinacao([agir('combinar', forja.sel)]); forja.sel = [] },
+  forjaIguais: () => { const nome = M.itemComQuatro(e, forja.rar); if (nome) mostrarCombinacao([agir('combinar', M.quatroMaisFracos(e, forja.rar, nome))]); forja.sel = [] },
+  forjaTodos: async () => {
+    const n = e.mochila.filter((it) => it.raridade === forja.rar && M.podeCombinar(it)).length
+    if (!(await perguntar(`Combinar todos os ${I.RARIDADES.get(forja.rar).name}?`, `${n} itens da mochila entram, de 4 em 4, os mais fracos primeiro, até sobrarem menos de 4. Equipados e refinados ficam de fora.`, 'Combinar todos'))) return
+    forja.sel = []
+    mostrarCombinacao(agir('combinarTodos', forja.rar))
+  },
   escolherPet: () => abrirPets(escolhido),
   ordem: () => { if (e.local === 'luta') agir('voltar'); else if (!agir('sair')) recado('Ninguém em condição de lutar. Ponha alguém saudável na equipe.') },
   opcaoSaque: ({ v }) => { opcaoSaque = v; if (v === 'defesa') buscarJogadores(true) },
@@ -501,7 +568,7 @@ function abrirSlot(s) {
   const h = M.doGrupo(e, escolhido)
   const atual = h.equip[s]
   const lista = M.servem(e, h, s).map((it) => [it, M.ganhoDeForca(e, h, s, it)]).sort((a, b) => b[1] - a[1])
-  abrirCaixa(`<h2>${I.SLOTS[s]} de ${h.nome}</h2>${atual ? item(atual, botao('desequipar', 'Tirar', { s }) + reforco(atual)) : '<p>Nada equipado.</p>'}
+  abrirCaixa(`<h2>${I.SLOTS[s]} de ${h.nome}</h2>${atual ? item(atual, botao('desequipar', 'Tirar', { s }) + refino(atual)) : '<p>Nada equipado.</p>'}
     <div class="lista">${lista.map(([it, g]) => item(it, `${diferenca(g)}<br>${botao('equipar', 'Equipar', { s, id: it.id }, g > 0 ? 'class="forte"' : '')}`)).join('') || `<p>Nenhum item da mochila serve para ${M.FUNCOES[M.funcao(h)]} aqui.</p>`}</div>`)
 }
 function cartaoObra(c) {
@@ -628,8 +695,8 @@ function recado(s) {
 // o menu em seções, cada uma com sua cor
 // Ícone de cada aba do menu (public/menu)
 const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', melhorias: 'melhorias', abrigo: 'seu-abrigo', mercado: 'mercado' }
-const iconeAba = (k) => `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'baus', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
+const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
 
 // ---------- Redesenho do painel ----------
 
