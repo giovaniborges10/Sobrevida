@@ -241,7 +241,7 @@ export function dispensar(e, id) {
   if (!h || e.equipe.includes(id)) return 0
   const ganho = valorDispensa(e, h)
   e.mochila.push(...Object.values(h.equip))
-  if (h.pet) e.pets.push(h.pet)
+  if (h.pet) guardarPet(e, h.pet) // canil cheio: o pet vira sucata
   e.grupo = e.grupo.filter((x) => x !== h)
   limparTrabalho(e)
   e.sucata += ganho
@@ -270,7 +270,7 @@ export function ascender(e, id) {
   const qualidade = limita(melhor.qualidade + 5, RARIDADES.get(raridade).qmin, 100)
   const notas = melhor.notas.map((n) => limita(n + qualidade - melhor.qualidade, 0, 100))
   Object.assign(h, { raridade, qualidade, notas, nivel: forte.nivel, xp: forte.xp })
-  for (const g of gastos) { e.mochila.push(...Object.values(g.equip)); if (g.pet) e.pets.push(g.pet) }
+  for (const g of gastos) { e.mochila.push(...Object.values(g.equip)); if (g.pet) guardarPet(e, g.pet) }
   e.grupo = e.grupo.filter((x) => !gastos.includes(x))
   e.equipe = e.equipe.filter((x) => doGrupo(e, x))
   if (!e.equipe.length && !h.ferido) e.equipe.push(h.id)
@@ -684,7 +684,7 @@ export function darPet(e, heroi, petId) {
 }
 export function tirarPet(e, heroi) {
   const h = doGrupo(e, heroi)
-  if (!h?.pet) return false
+  if (!h?.pet || e.pets.length >= canilMax(e)) return false // canil cheio: o pet fica com o herói
   e.pets.push(h.pet)
   delete h.pet
   atualizar(e)
@@ -1253,10 +1253,20 @@ export function restaurar(e) {
     if (e.v === 9) e = { baus: [], ...e, v: 10 }
     if (e.v === 10) e = { vip: 0, ausente: null, ...e, v: 11 }
     const { t, ...limpo } = e
+    consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null
   } catch {
     return null
   }
+}
+
+// Saves de antes da correção podiam ter mais pets que o canil (tirar o pet de um herói, dispensar ou evoluir com o canil cheio).
+// Os que sobram, do fim da lista, viram sucata como qualquer pet que não cabe.
+function consertarCanil(e) {
+  if (!Array.isArray(e.pets) || !e.abrigo) return
+  const max = canilMax(e)
+  if (e.pets.length <= max) return
+  for (const pet of e.pets.splice(max)) e.sucata += valorPet(pet, e.recorde)
 }
 
 // Save do navegador: { estado, fora } ou null se não existir ou estiver estragado.
