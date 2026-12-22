@@ -27,6 +27,7 @@ const fmtAtributo = (n) => (n < 100 ? (Math.floor(n * 10) / 10).toLocaleString('
 const fmtGolpe = (n) => (n < 10 ? Math.max(0.1, Math.round(n * 10) / 10).toLocaleString('pt-BR') : fmt(n)) // dano e cura na cena: 2,4
 const pct = (n) => n.toFixed(1).replace('.', ',').replace(',0', '') + '%'
 const texto = (id, s) => { const el = $(id); if (el.textContent !== s) el.textContent = s }
+const relogio = (s) => { const n = Math.max(0, Math.ceil(s)); const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), x = String(n % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}` }
 const tempo = (s) => { if (s < 60) return `${Math.max(1, Math.ceil(s))} s`; const m = Math.floor(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
 const ROTULOS = { VID: 'Vida', ATQ: 'Ataque', DEF: 'Defesa', VEL: 'Velocidade', CRT: 'Crítico', RES: 'Resistência' }
 const FORMAS = { muralha: 'escudo', medico: 'pistola', atirador: 'pistola', retalhador: 'taco', engenheiro: 'pistola', batedor: 'faca' } // armas iniciais
@@ -110,18 +111,38 @@ const valores = (v) => Object.entries(v).filter(([, n]) => n > 0).map(([k, n]) =
 function alvosDoMapa() {
   const meu = M.poderDaEquipe(e)
   const npcs = e.saque.alvos.map((n) => ({ ...n, tipo: 'npc', chave: `n${n.id}`, poder: meu }))
-  return npcs.map((x) => ({ ...x, sel: x.chave === alvoSel })) // os abrigos de jogadores ficam na aba PVP
+  const lista = npcs.map((x) => ({ ...x, sel: x.chave === alvoSel })) // os abrigos de jogadores ficam na aba PVP
+  const x = e.saque.exp
+  // a expedição andando no mapa: p vai de 0 (abrigo) a 1 (alvo) e volta, lido a cada quadro
+  if (x) lista.push({ tipo: 'rota', chave: 'rota', id: x.alvo.id, x: x.alvo.x, y: x.alvo.y, get p() { const ex = e.saque.exp; if (!ex) return 0; const f = 1 - ex.resta / ex.total; return ex.fase === 'ida' ? f : 1 - f } })
+  return lista
 }
-const CHANCES = [[0.9, 'Fácil', 'mais'], [0.5, 'Equilibrado', ''], [0.1, 'Difícil', 'menos'], [-1, 'Quase impossível', 'menos']]
+// Defensores de um acampamento em palavras: "3 saqueadores, portão e torre".
+const NOME_FORCA = { bandido: ['saqueador', 'saqueadores'], portao: ['portão', 'portões'], torre: ['torre', 'torres'] }
+function forcasTexto(fs) {
+  const n = {}
+  for (const l of fs) n[l.raridade] = (n[l.raridade] ?? 0) + 1
+  const partes = Object.entries(n).map(([k, q]) => (q > 1 ? `${q} ${NOME_FORCA[k]?.[1] ?? k}` : NOME_FORCA[k]?.[0] ?? k))
+  return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes[0] ?? 'ninguém'
+}
+const CHANCE_SAQUE = [[0.85, 'Fácil', 'mais'], [0.5, 'Equilibrado', ''], [0.15, 'Difícil', 'menos'], [-1, 'Quase impossível', 'menos']]
+const rotuloChance = (c) => CHANCE_SAQUE.find(([min]) => c > min)
+const livresParaSaque = () => e.grupo.filter((h) => M.saudavel(h) && !e.equipe.includes(h.id)).sort((a, b) => M.poder(e, b) - M.poder(e, a))
+const podeExpedicao = () => e.saque.cargas >= 1 && !e.saque.exp && (M.membros(e).length > 0 || livresParaSaque().length > 0)
+// A luta de uma expedição é refeita da semente: o save guarda só os lutadores.
+const lutaDe = (u) => { const b = S.lutaDaExpedicao(u.a, u.d, u.semente); return { expedicao: true, nome: u.nome ?? u.alvo.nome, vitoria: u.vitoria, luta: { a: u.a, d: b.d, golpes: b.golpes } } }
 function cartaoAlvo(x) {
-  const ataque = M.ataqueSaque(e, x.poder)
-  const [, rotulo, cls] = CHANCES.find(([min]) => S.chance(ataque, x.defesa) > min)
-  const pode = e.saque.cargas >= 1 && M.membros(e).length >= 1
+  if (x.tipo === 'rota') return ''
+  const minha = M.lutadoresDe(e, M.membros(e))
+  const [, rotulo, cls] = minha.length ? rotuloChance(M.chanceContra(minha, x.forcas)) : [0, 'sem equipe de luta agora', 'mut']
+  const pode = podeExpedicao()
+  const ida = S.tempoIda(x)
   const rende = x.tipo === 'npc' ? `<p class="mut">Pode render até</p><p class="custo">${valores(Object.fromEntries(Object.entries(x.estoque).map(([k, v]) => [k, Math.floor(v * S.LEVA_MAX)])))}</p>` : `<p class="mut">Leva até ${S.LEVA_MAX * 100}% do estoque que o Depósito dele não protege.</p>`
   return `<article class="cartao alvo ${x.sel ? 'sel' : ''}" id="alvo-${x.chave}" style="--c:${x.tipo === 'npc' ? '#c4541f' : '#437a9c'}">${desenho(x.tipo === 'npc' ? 'saquear' : 'grupo')}<div>
     <h3>${esc(x.nome)} <small class="mut">${x.tipo === 'npc' ? 'acampamento' : 'jogador'}, Central ${x.central}</small></h3>
-    <p>Defesa <b>${fmt(x.defesa)}</b> contra seu ataque <b>${fmt(ataque)}</b>: <span class="${cls}">${rotulo}</span></p>${rende}
-    <div class="acoes">${botao('saquear', `Saquear <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: x.tipo, id: x.tipo === 'npc' ? x.id : x.nome }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
+    <p>Defendem: <b>${forcasTexto(x.forcas)}</b>. Contra sua equipe: <span class="${cls}">${rotulo}</span></p>
+    <p class="mut">Caminho: ${tempo(ida)} para ir e ${tempo(ida)} para voltar (mais, se alguém desmaiar)</p>${rende}
+    <div class="acoes">${botao('expedicao', `Saquear <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { id: x.id }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
 }
 // Aba PVP: atacar outros jogadores, pelo apelido ou pelos abrigos ao alcance. Gasta os mesmos saques guardados.
 const FORCAS = [[1.3, 'Fácil', 'mais'], [1, 'Equilibrado', ''], [0.75, 'Difícil', 'menos'], [0, 'Quase impossível', 'menos']]
@@ -202,11 +223,44 @@ function abaPvp() {
     <h3>Abrigos ao seu alcance</h3>${jogadores.lista.length ? `<div class="lista">${jogadores.lista.map((j) => cartaoJogador(j, meu)).join('')}</div>` : '<p class="mut">Nenhum abrigo de jogador com a Central parecida está sem proteção agora.</p>'}
     ${lutas ? `<h3>Últimas lutas</h3><ul class="registro">${lutas}</ul>` : ''}`
 }
+// A expedição em andamento (ou a última), no alto da aba Saquear.
+function painelExpedicao() {
+  const x = e.saque.exp, u = e.saque.ultima
+  if (!x) return u ? `<p class="mut expedicao-fim">Última expedição: ${esc(u.nome)}, ${u.vitoria ? 'vitória' : 'derrota'}. ${botao('verLuta', 'Ver a luta', { q: 'ultima' })}</p>` : ''
+  const quem = x.ids.map((id) => M.doGrupo(e, id)).filter(Boolean)
+  const frase = x.fase === 'ida' ? `A caminho de <b>${esc(x.alvo.nome)}</b>`
+    : `Voltando de <b>${esc(x.alvo.nome)}</b>: ${x.vitoria ? '<span class="mais">venceu a luta</span>' : '<span class="menos">foi repelida</span>'}${x.caidos.length ? `. ${x.caidos.length === 1 ? 'Um desmaiado atrasa' : `${x.caidos.length} desmaiados atrasam`} a volta` : ''}`
+  return `<section class="expedicao"><div class="fotos">${quem.map((h) => `<span class="foto${x.caidos?.includes(h.id) ? ' caiu' : ''}" title="${esc(h.nome)}">${retrato(h)}</span>`).join('')}</div>
+    <div><p>${frase}</p><span class="barra"><i data-exp-barra style="width:${(100 * (1 - x.resta / x.total)).toFixed(1)}%"></i></span>
+    <p class="mut">${x.fase === 'ida' ? 'Chega' : 'Volta'} em <b data-exp-resta>${relogio(x.resta)}</b>${x.equipe ? '. A equipe de luta saiu da luta até voltar.' : '. A equipe de luta continua lutando.'}</p></div>
+    ${x.fase === 'volta' ? botao('verLuta', 'Ver a luta', { q: 'exp' }) : ''}</section>`
+}
+// Janela para escolher quem vai saquear um acampamento.
+let escolhaSaque = null // { id, modo: 'equipe' | 'outro', ids }
+function abrirExpedicao() {
+  const x = e.saque.alvos.find((a) => a.id === escolhaSaque?.id)
+  if (!x) { if ($('caixa').open) $('caixa').close(); return }
+  const livres = livresParaSaque()
+  const equipe = M.membros(e)
+  escolhaSaque.ids = escolhaSaque.ids.filter((id) => livres.some((h) => h.id === id))
+  const hs = escolhaSaque.modo === 'equipe' ? equipe : escolhaSaque.ids.map((id) => M.doGrupo(e, id))
+  const [, rotulo, cls] = hs.length ? rotuloChance(M.chanceContra(M.lutadoresDe(e, hs), x.forcas)) : [0, 'escolha quem vai', 'mut']
+  const ida = S.tempoIda(x)
+  const cartao = (h, sel, extra) => `<article class="cartao${sel ? ' sel' : ''}" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · Poder ${fmt(M.poder(e, h))}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)} (deixa o posto)` : ''}</p></div>${extra}</article>`
+  const corpo = escolhaSaque.modo === 'equipe'
+    ? `<p class="mut">A equipe de luta sai da luta até voltar. A fase de zumbis fica parada.</p><div class="lista">${equipe.map((h) => cartao(h, true, '')).join('')}</div>`
+    : `<p class="mut">Escolha até ${M.EQUIPE_MAX} de quem está fora da equipe. A equipe de luta continua lutando.</p><div class="lista">${livres.map((h) => { const sel = escolhaSaque.ids.includes(h.id); return cartao(h, sel, botao('quemSaque', sel ? 'Vai' : 'Escolher', { id: h.id }, `aria-pressed="${sel}"${sel ? ' class="forte"' : ''}${!sel && escolhaSaque.ids.length >= M.EQUIPE_MAX ? ' disabled' : ''}`)) }).join('') || '<p class="mut">Ninguém saudável fora da equipe.</p>'}</div>`
+  abrirCaixa(`<div class="expedir"><h2>Expedição a ${esc(x.nome)}</h2>
+    <p>Defendem: <b>${forcasTexto(x.forcas)}</b>. Caminho: ${tempo(ida)} para ir e ${tempo(ida)} para voltar, mais ${S.ATRASO_DESMAIO * 100}% para cada um que desmaiar.</p>
+    <div class="filtros">${botao('modoSaque', 'Equipe de luta', { v: 'equipe' }, `aria-pressed="${escolhaSaque.modo === 'equipe'}"${equipe.length ? '' : ' disabled'}`)}${botao('modoSaque', 'Outro time', { v: 'outro' }, `aria-pressed="${escolhaSaque.modo === 'outro'}"${livres.length ? '' : ' disabled'}`)}</div>
+    ${corpo}<p>Chance: <span class="${cls}">${rotulo}</span></p>
+    <div class="acoes">${botao('enviarSaque', 'Enviar expedição', {}, `class="forte"${hs.length ? '' : ' disabled'}`)}</div></div>`)
+}
 function abaSaque() {
   if (!M.saqueAberto(e)) return `<h2>Saquear</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode saquear acampamentos e abrigos de outros jogadores. Eles também podem saquear o seu.</p>`
   const s = e.saque
   const opcoes = `<div class="filtros">${[['mapa', 'Mapa'], ['defesa', 'Sua defesa'], ['registro', 'Registro']].map(([k, n]) => botao('opcaoSaque', n, { v: k }, `aria-pressed="${opcaoSaque === k}"`)).join('')}</div>`
-  const cabeca = `<div class="linha"><div><h2>Saquear</h2><p class="mut">${s.cargas} de ${S.CARGAS} saques guardados${s.cargas < S.CARGAS ? `, mais um em <span data-recarga>${tempo(s.recarga)}</span>` : ''}. Se a equipe perder, volta ferida.</p></div></div>${opcoes}`
+  const cabeca = `<div class="linha"><div><h2>Saquear</h2><p class="mut">${s.cargas} de ${S.CARGAS} saques guardados${s.cargas < S.CARGAS ? `, mais um em <span data-recarga>${tempo(s.recarga)}</span>` : ''}. A expedição anda até o alvo, luta contra os saqueadores e as estruturas e volta com o saque. Quem desmaia é carregado e deixa a volta mais lenta.</p></div></div>${painelExpedicao()}${opcoes}`
   if (opcaoSaque === 'defesa') {
     const esc_ = jogadores.escudo && jogadores.escudo > Date.now() ? `<p class="mais">Seu abrigo está protegido de saques por mais ${tempo((jogadores.escudo - Date.now()) / 1000)}.</p>` : ''
     return `${cabeca}<section class="defesa"><h3>Seu abrigo contra saques</h3><p>Defesa <b>${fmt(M.defesaSaque(e))}</b>: Muros, Torre de Vigia, Armadilhas e quem trabalha neles, mais o básico da Central.</p>
@@ -283,8 +337,9 @@ const diferenca = (n) => (Math.abs(n) < 0.5 ? '<span class="mut">igual</span>' :
 const ROTULO_FILTRO = { raridade: 'Raridade', situacao: 'Situação', ordem: 'Ordenar por' }
 const SITUACOES = {
   equipe: ['Na equipe', (h) => e.equipe.includes(h.id)],
-  livres: ['Fora da equipe', (h) => !e.equipe.includes(h.id) && !h.ferido],
+  livres: ['Fora da equipe', (h) => !e.equipe.includes(h.id) && M.saudavel(h)],
   feridos: ['Feridos', (h) => !!h.ferido],
+  saque: ['Em saque', (h) => !!h.fora],
   trabalhando: ['Trabalhando', (h) => !!trabalhoDo(h)],
   ascender: ['Podem ascender', (h) => M.podeSubir(h) && M.copias(e, h).length >= M.copiasPara(h)],
 }
@@ -339,8 +394,8 @@ const ABAS = {
       <div class="lista">${ordem.length ? '' : '<p class="mut">Ninguém com esses filtros.</p>'}${ordem.map((h) => {
         const dentro = e.equipe.includes(h.id)
         const iguais = M.copias(e, h).length
-        const entrar = h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
-        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Poder ${fmt(M.poder(e, h))} · nível ${h.nivel} · Qualidade ${h.qualidade}${M.podeSubir(h) && iguais > 1 ? `<br>${Math.min(iguais, M.copiasPara(h))} de ${M.copiasPara(h)} cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
+        const entrar = h.fora ? '<span class="mut">Em saque</span>' : h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
+        return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Poder ${fmt(M.poder(e, h))} · nível ${h.nivel} · Qualidade ${h.qualidade}${M.podeSubir(h) && iguais > 1 ? `<br>${Math.min(iguais, M.copiasPara(h))} de ${M.copiasPara(h)} cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.fora ? `<br><span class="mut">Numa expedição de saque</span>` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
           <div class="acoes">${entrar}${M.podeSubir(h) && iguais >= M.copiasPara(h) ? botao('ascender', 'Ascender', { id: h.id }, 'class="forte"') : ''}${dentro ? '' : botao('dispensar', 'Dispensar', { id: h.id })}</div></div></article>`
       }).join('')}</div>`
   }],
@@ -395,7 +450,7 @@ const ABAS = {
       ${porCategoria}${lab}`
   }],
 
-  saquear: ['Saquear', () => (M.saqueAberto(e) && M.membros(e).length ? e.saque.cargas : 0), abaSaque],
+  saquear: ['Saquear', () => (M.saqueAberto(e) && podeExpedicao() ? e.saque.cargas : 0), abaSaque],
   pvp: ['PVP', () => 0, abaPvp],
   mercado: ['Mercado', () => 0, () => '<h2>Mercado</h2><p class="mut">Em breve.</p>', true],
 
@@ -503,8 +558,29 @@ const ACOES = {
   escolherPet: () => abrirPets(escolhido),
   ordem: () => { if (e.local === 'luta') agir('voltar'); else if (!agir('sair')) recado('Ninguém em condição de lutar. Ponha alguém saudável na equipe.') },
   opcaoSaque: ({ v }) => { opcaoSaque = v; if (v === 'defesa') buscarJogadores(true) },
+  expedicao: ({ id }) => { escolhaSaque = { id: Number(id), modo: M.membros(e).length ? 'equipe' : 'outro', ids: [] }; abrirExpedicao() },
+  modoSaque: ({ v }) => { if (escolhaSaque) { escolhaSaque.modo = v; abrirExpedicao() } },
+  quemSaque: ({ id }) => {
+    if (!escolhaSaque) return
+    const n = Number(id), ids = escolhaSaque.ids
+    escolhaSaque.ids = ids.includes(n) ? ids.filter((x) => x !== n) : ids.length < M.EQUIPE_MAX ? [...ids, n] : ids
+    abrirExpedicao()
+  },
+  enviarSaque: () => {
+    if (!escolhaSaque) return
+    const r = agir('saquearNpc', escolhaSaque.id, escolhaSaque.modo === 'equipe' ? 'equipe' : [...escolhaSaque.ids])
+    escolhaSaque = null
+    if ($('caixa').open) $('caixa').close()
+    if (!r) return recado('Não deu para mandar a expedição.')
+    aba = 'saquear'
+    recado(`A expedição saiu para ${r.alvo.nome}. Chega em ${tempo(r.resta)}.`)
+  },
+  verLuta: ({ q }) => {
+    const u = q === 'exp' ? e.saque.exp : e.saque.ultima
+    if (u && (q !== 'exp' || u.fase === 'volta')) mostrarLuta(lutaDe(u))
+  },
   saquear: async ({ t, id }) => {
-    if (t === 'npc') return contarSaque(agir('saquearNpc', Number(id)))
+    if (t === 'npc') return ACOES.expedicao({ id })
     if (await perguntar(`Atacar ${id}?`, 'Gasta 1 dos seus saques. Sua equipe luta contra a equipe dele e o portão do abrigo. Se perder, volta ferida.', 'Atacar')) await saquearJogador(id)
   },
   atacarNome: async () => {
@@ -612,7 +688,7 @@ $('tela').addEventListener('pointermove', (ev) => { const n = obraNoPonto(ev); f
 $('tela').addEventListener('pointerleave', () => focarAbrigo(null))
 document.addEventListener('click', (ev) => {
   if (ev.target.id !== 'mapasaque' || !e) return
-  const al = alvoNoPonto(ev.target, ev, alvosDoMapa())
+  const al = alvoNoPonto(ev.target, ev, alvosDoMapa().filter((a) => a.tipo !== 'rota'))
   alvoSel = al?.chave ?? null
   painel(true)
   if (al) document.getElementById(`alvo-${al.chave}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -627,7 +703,7 @@ $('recuo').innerHTML = Object.entries(M.RECUAR).map(([k, v]) => `<option value="
 function abrirTrabalho(nome) {
   obraAberta = null
   const c = A.CONSTRUCOES.get(nome)
-  const livres = e.grupo.filter((h) => !e.equipe.includes(h.id) && !h.ferido).map((h) => [h, A.bonusTrabalho(h.qualidade, M.funcao(h), c)]).sort((x, y) => y[1] - x[1])
+  const livres = e.grupo.filter((h) => !e.equipe.includes(h.id) && M.saudavel(h)).map((h) => [h, A.bonusTrabalho(h.qualidade, M.funcao(h), c)]).sort((x, y) => y[1] - x[1])
   const atual = M.doGrupo(e, e.abrigo.trab[nome])
   abrirCaixa(`<h2>Quem trabalha em ${nome}?</h2><p>Rende mais com Qualidade alta. ${M.FUNCOES[c.funcao]} rende o dobro aqui. Quem está na equipe não pode trabalhar.</p>
     ${atual ? `<div class="acoes">${botao('trabalhar', `Liberar ${atual.nome}`, { n: nome, id: 0 })}</div>` : ''}
@@ -753,8 +829,10 @@ function aoVivo() {
   const fora = e.local !== 'luta'
   const feridos = e.grupo.filter((h) => h.ferido)
   texto('fase', fora ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
-  const curando = e.local === 'curando' ? tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e)) : ''
-  texto('estado', fora ? (curando ? `Feridos: saem em ${curando}` : 'No abrigo') : pausado ? 'Pausado' : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
+  const xs = e.saque?.exp
+  const emSaque = e.local === 'curando' && xs?.equipe && !M.membros(e).length && !e.voltam.length
+  const curando = e.local === 'curando' && !emSaque ? tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e)) : ''
+  texto('estado', fora ? (emSaque ? `Em saque: ${xs.fase === 'ida' ? 'chega' : 'volta'} em ${relogio(xs.resta)}` : curando ? `Feridos: saem em ${curando}` : 'No abrigo') : pausado ? 'Pausado' : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
   if ($('estado').dataset.v !== String(fora)) { $('estado').dataset.v = String(fora); $('estado').className = `estado ${fora ? 'fora' : 'luta'}` }
   texto('ondat', fora ? 'Próxima luta' : 'Zumbis')
   $('pausa').hidden = $('pausa2').hidden = e.local !== 'luta'
@@ -773,6 +851,9 @@ function aoVivo() {
   $('tela').setAttribute('aria-label', fora ? 'O abrigo e suas construções' : 'Batalha automática entre sua equipe e os zumbis')
   document.querySelector('.cena').classList.toggle('no-abrigo', fora)
   if ($('recuo').value !== e.recuar && document.activeElement !== $('recuo')) $('recuo').value = e.recuar
+  vigiarExpedicao()
+  const xv = e.saque?.exp
+  if (xv) { for (const t of document.querySelectorAll('[data-exp-resta]')) t.textContent = relogio(xv.resta); for (const b of document.querySelectorAll('[data-exp-barra]')) b.style.width = `${(100 * (1 - xv.resta / xv.total)).toFixed(1)}%` }
   for (const f of document.querySelectorAll('[data-ferido]')) { const h = M.doGrupo(e, Number(f.dataset.ferido)); if (h?.ferido) f.textContent = tempo(h.ferido / M.ritmoCura(e)) }
   texto('recorde', 'Recorde ' + M.nomeFase(e.recorde))
   texto('sucata', fmt(e.sucata))
@@ -1162,14 +1243,29 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.targ
 // ---------- Batalha entre jogadores ----------
 
 // Mostra a luta golpe a golpe. r: o resultado do saque, com luta { a, d, golpes }. Termina quando a janela fecha.
+const ARTE_LUTA = { portao: '/abrigo/muros.png', torre: '/abrigo/torre-vigia.png', bandido: '/menu/pvp.png' }
+const COR_LUTA = { portao: '#9a8a70', torre: '#9a8a70', bandido: '#c4541f' }
+// Mostra a luta quando a expedição chega e o resultado quando ela volta, se a página estiver à vista e sem outra janela aberta.
+let vistoExp = null, vigiaDe = null
+function vigiarExpedicao() {
+  if (vigiaDe !== e) { vigiaDe = e; vistoExp = null }
+  const x = e.saque?.exp
+  const k = x ? `${x.semente}:${x.fase}` : `fim:${e.saque?.ultima?.semente ?? ''}`
+  if (k === vistoExp) return
+  const antes = vistoExp
+  vistoExp = k
+  if (antes === null || document.hidden || document.querySelector('dialog[open]')) return
+  if (x?.fase === 'volta' && antes === `${x.semente}:ida`) mostrarLuta(lutaDe(x))
+  else if (!x && e.saque.ultima && antes.startsWith(`${e.saque.ultima.semente}:`)) contarSaque(e.saque.registro[0])
+}
 function mostrarLuta(r) {
   const { a, d, golpes } = r.luta
   const janela = $('batalha')
-  const cartao = (l, k, i) => `<li data-l="${k}-${i}" style="--c:${l.raridade === 'portao' ? '#9a8a70' : I.RARIDADES.get(l.raridade)?.color ?? '#888'}">
-    ${l.raridade === 'portao' ? '<canvas class="retrato" width="96" height="96" data-menu="abrigo" aria-hidden="true"></canvas>' : `<canvas class="retrato" width="${ROSTO}" height="${ROSTO}" data-retrato="${esc(l.nome)}" aria-hidden="true"></canvas>`}
+  const cartao = (l, k, i) => `<li data-l="${k}-${i}" style="--c:${COR_LUTA[l.raridade] ?? I.RARIDADES.get(l.raridade)?.color ?? '#888'}">
+    ${ARTE_LUTA[l.raridade] ? `<img class="retrato" src="${ARTE_LUTA[l.raridade]}" alt="" aria-hidden="true" draggable="false">` : `<canvas class="retrato" width="${ROSTO}" height="${ROSTO}" data-retrato="${esc(l.nome)}" aria-hidden="true"></canvas>`}
     <b>${esc(l.nome)}</b><span class="barra vida"><i style="width:100%"></i></span><small>${fmt(l.vid)}</small></li>`
   $('batalhat').textContent = `Ataque a ${r.nome}`
-  $('batalhac').innerHTML = `<div class="lados"><section><h3>Sua equipe</h3><ol>${a.map((l, i) => cartao(l, 0, i)).join('')}</ol></section>
+  $('batalhac').innerHTML = `<div class="lados"><section><h3>${r.expedicao ? 'Sua expedição' : 'Sua equipe'}</h3><ol>${a.map((l, i) => cartao(l, 0, i)).join('')}</ol></section>
     <span class="contra" aria-hidden="true">×</span><section><h3>${esc(r.nome)}</h3><ol>${d.map((l, i) => cartao(l, 1, i)).join('')}</ol></section></div>
     <p id="batalhaf" class="mut" role="status">A luta começou.</p>`
   pintar($('batalhac'))

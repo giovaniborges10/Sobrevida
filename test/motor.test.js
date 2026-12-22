@@ -233,7 +233,7 @@ test('save da Fase 1 é convertido sem perder progresso', () => {
   const v1 = { v: 1, heroi: 'Nina Gambiarra', qualidade: 78, notas: [80, 70, 78, 90, 60, 75], nivel: 14, xp: 50, sucata: 321, abates: 400, quedas: 3, fase: 11, recorde: 12, melhorias: { ATQ: 4, VID: 3, DEF: 2 }, t: 1000 }
   const { estado: e } = M.carregar(JSON.stringify(v1), 2000)
   const h = e.grupo[0]
-  assert.deepEqual([h.nome, h.nivel, h.qualidade, e.sucata, e.recorde, e.melhorias.ATQ, e.resgates], ['Nina Gambiarra', 14, 78, 321, 12, 4, 5])
+  assert.deepEqual([h.nome, h.nivel, h.qualidade, e.sucata, e.recorde, e.melhorias.ATQ, e.resgates], ['Nina Gambiarra', 14, 78, 0, 12, 4, 5]) // a sucata zerou na v14
   assert.ok(M.carregar(M.salvar(e)))
 })
 
@@ -243,7 +243,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [13, e.recorde, e.sucata, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [14, e.recorde, 0, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -547,41 +547,81 @@ test('voltar ao abrigo para a luta até mandar sair; quem caiu na luta que termi
 })
 
 const comSaque = () => { const e = comAbrigo(['Selene', 'Elis']); M.escalar(e, 2); M.escalar(e, 3); e.abrigo.nv[A.CENTRAL] = S.SAQUE_CENTRAL; return e }
-test('saque: abre com a Central 3, gera acampamentos, gasta carga e recarrega', () => {
+test('saque: a expedição vai, luta, volta com o saque e a equipe retoma a luta', () => {
   const e = comAbrigo()
   segundos(e, 2)
   assert.equal(e.saque.alvos.length, 0)
   const f = comSaque()
   segundos(f, 2)
   assert.equal(f.saque.alvos.length, S.NPCS)
+  assert.ok(f.saque.alvos.every((x) => x.forcas.some((l) => l.raridade === 'portao') && x.forcas.some((l) => l.raridade === 'bandido')))
   const facil = f.saque.alvos[0]
+  const ids = [...f.equipe]
   const antes = f.sucata
-  const r = M.saquearNpc(f, facil.id)
-  assert.ok(r.vitoria, 'o mais fácil cai')
-  assert.ok(f.sucata > antes && r.valores.sucata === f.sucata - antes)
-  assert.deepEqual([f.saque.cargas, f.saque.alvos.length, f.saque.registro.length], [S.CARGAS - 1, S.NPCS - 1, 1])
-  assert.equal(M.saquearNpc(f, facil.id), null)
+  const x = M.saquearNpc(f, facil.id, 'equipe')
+  assert.deepEqual([x.fase, x.resta, f.equipe, f.local, f.saque.cargas], ['ida', S.tempoIda(facil), [], 'curando', S.CARGAS - 1])
+  assert.ok(ids.every((id) => M.doGrupo(f, id).fora === 1 && !M.escalar(f, id)))
+  assert.equal(M.saquearNpc(f, f.saque.alvos[0].id, 'equipe'), null) // uma expedição por vez
+  assert.ok(M.carregar(M.salvar(f)))
+  segundos(f, x.total + 1)
+  assert.equal(f.saque.exp.fase, 'volta')
+  assert.ok(f.saque.exp.vitoria, 'o mais fácil cai')
+  assert.equal(f.sucata, antes) // o saque só chega com a equipe
+  assert.ok(M.carregar(M.salvar(f)))
+  segundos(f, f.saque.exp.total + 1)
+  assert.equal(f.saque.exp, null)
+  assert.ok(f.sucata > antes && f.saque.registro[0].vitoria && f.saque.ultima.vitoria)
+  assert.equal(f.local, 'luta')
+  assert.ok(f.grupo.every((h) => !h.fora))
   assert.ok(M.carregar(M.salvar(f)))
   segundos(f, S.RECARGA + 1)
   assert.equal(f.saque.cargas, S.CARGAS)
   assert.equal(f.saque.alvos.length, S.NPCS) // o mapa renovou
 })
 
-test('saque: derrota fere a equipe; sem carga não saqueia; jogador saqueado perde parte do exposto', () => {
+test('saque: na derrota todos desmaiam, a volta demora mais e a equipe volta ferida', () => {
   const e = comSaque()
   segundos(e, 2)
-  const dificil = e.saque.alvos.at(-1)
-  dificil.defesa = 1e15
+  const alvo = e.saque.alvos.at(-1)
+  for (const l of alvo.forcas) { l.vid = 1e12; l.atq = 1e12 }
   const ids = [...e.equipe]
-  const r = M.saquearNpc(e, dificil.id)
-  assert.equal(r.vitoria, false)
+  const x = M.saquearNpc(e, alvo.id, 'equipe')
+  segundos(e, x.total + 1)
+  assert.deepEqual([e.saque.exp.vitoria, e.saque.exp.caidos, e.saque.exp.total], [false, ids, S.tempoVolta(alvo, ids.length)])
+  assert.ok(S.tempoVolta(alvo, ids.length) > S.tempoIda(alvo))
+  segundos(e, e.saque.exp.total + 1)
   assert.deepEqual([e.equipe, e.voltam, e.local], [[], ids, 'curando'])
-  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id), null) // ninguém saudável
-  segundos(e, M.FERIDO + 2)
-  e.saque.cargas = 0
-  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id), null)
+  assert.ok(ids.every((id) => M.doGrupo(e, id).ferido))
   assert.ok(M.carregar(M.salvar(e)))
+  segundos(e, M.FERIDO + 2)
+  assert.equal(e.local, 'luta')
+  e.saque.cargas = 0
+  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id, 'equipe'), null)
+})
 
+test('saque: outro time vai e a equipe de luta continua lutando', () => {
+  const e = comAbrigo(['Selene', 'Elis'])
+  M.escalar(e, 2)
+  e.abrigo.nv[A.CENTRAL] = S.SAQUE_CENTRAL
+  segundos(e, 2)
+  const fora = e.grupo.find((h) => !e.equipe.includes(h.id))
+  const equipe = [...e.equipe]
+  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id, [equipe[0]]), null) // quem está na equipe vai com 'equipe'
+  assert.equal(M.saquearNpc(e, e.saque.alvos[0].id, [fora.id, fora.id]), null)
+  const x = M.saquearNpc(e, e.saque.alvos[0].id, [fora.id])
+  assert.ok(x)
+  assert.deepEqual([e.equipe, e.local, x.equipe], [equipe, 'luta', 0])
+  assert.equal(M.dispensar(e, fora.id), 0)
+  assert.equal(M.escalar(e, fora.id), false)
+  assert.ok(M.carregar(M.salvar(e)))
+  segundos(e, x.total + 2)
+  segundos(e, e.saque.exp.total + 2)
+  assert.equal(e.saque.exp, null)
+  assert.ok(!e.equipe.includes(fora.id)) // quem foi saquear não entra na equipe de luta sozinho
+  assert.ok(!fora.fora)
+})
+
+test('saque: jogador saqueado perde parte do exposto; contra jogador a luta é na hora', () => {
   const d = comSaque()
   d.sucata = 1000
   d.abrigo.rec.comida = 500

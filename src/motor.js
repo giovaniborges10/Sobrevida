@@ -29,7 +29,9 @@ export const ZUMBIS = {
   inchado: { nome: 'Inchado', vida: 190, atq: 26, def: 0, vel: 70, xp: 12, sucata: 6 },
   blindado: { nome: 'Blindado', vida: 900, atq: 60, def: 50, vel: 60, xp: 70, sucata: 40, chefe: true },
 }
-const CRESCE = { vida: 1.16, atq: 1.12, xp: 1.14, sucata: 1.12 } // por fase
+const CRESCE = { vida: 1.16, atq: 1.12, xp: 1.14 } // por fase
+// A sucata cresce devagar e em linha reta (+10% do valor da fase 1 a cada fase), para os números ficarem de jogo de sobrevivência.
+export const escalaSucata = (f) => 1 + (Math.max(1, f) - 1) / 10
 // Até a fase 30 os níveis e a equipe nova acompanham os zumbis. Depois quem sustenta são as melhorias, então eles crescem mais devagar.
 const VIRADA = 30
 const DEPOIS = { vida: 1.07, atq: 1.05 }
@@ -79,7 +81,9 @@ export const doGrupo = (e, id) => e.grupo.find((h) => h.id === id)
 export const membros = (e) => e.equipe.map((id) => doGrupo(e, id))
 export const grupoMax = (e) => GRUPO_MAX + A.vagasExtras(e.abrigo)
 export const canilMax = (e) => CANIL_MAX + A.canilExtra(e.abrigo)
-export const saudavel = (h) => !h.ferido
+// Ferido ou fora numa expedição de saque: não luta, não trabalha, não entra na equipe.
+export const saudavel = (h) => !h.ferido && !h.fora
+export const emSaque = (h) => h.fora === 1
 export const petsDaEquipe = (e) => membros(e).filter((h) => h.pet).map((h) => h.pet)
 
 // ---------- Sorteios ----------
@@ -109,7 +113,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 13, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 14, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -246,10 +250,10 @@ export function irPara(e, f) {
   return true
 }
 
-export const valorDispensa = (e, h) => Math.round(20 * pot(RARIDADES.get(h.raridade).mult, 2) * pot(CRESCE.sucata, e.recorde - 1))
+export const valorDispensa = (e, h) => Math.round(20 * pot(RARIDADES.get(h.raridade).mult, 2) * escalaSucata(e.recorde))
 export function dispensar(e, id) {
   const h = doGrupo(e, id)
-  if (!h || e.equipe.includes(id)) return 0
+  if (!h || h.fora || e.equipe.includes(id)) return 0
   const ganho = valorDispensa(e, h)
   e.mochila.push(...Object.values(h.equip))
   if (h.pet) guardarPet(e, h.pet) // canil cheio: o pet vira sucata
@@ -262,7 +266,7 @@ export function dispensar(e, id) {
 
 const ORDEM = [...RARIDADES.keys()]
 export const podeSubir = (h) => RARIDADES.get(h.raridade).i < RARIDADES.get('epico').i
-export const copias = (e, h) => e.grupo.filter((x) => x.nome === h.nome && x.raridade === h.raridade)
+export const copias = (e, h) => e.grupo.filter((x) => x.nome === h.nome && x.raridade === h.raridade && !x.fora)
 // Quantas cópias iguais cada raridade pede para subir: fica mais difícil quanto mais alto.
 export const COPIAS = { comum: 3, incomum: 4, raro: 5 }
 export const copiasPara = (h) => COPIAS[h.raridade] ?? Infinity
@@ -270,7 +274,7 @@ export const copiasPara = (h) => COPIAS[h.raridade] ?? Infinity
 // As cópias iguais (3, 4 ou 5) viram 1 da raridade seguinte, com a maior Qualidade + 5 (regra da Wiki).
 export function ascender(e, id) {
   const h = doGrupo(e, id)
-  if (!h || !podeSubir(h) || copias(e, h).length < copiasPara(h)) return null
+  if (!h || h.fora || !podeSubir(h) || copias(e, h).length < copiasPara(h)) return null
   const naEquipe = (x) => Number(e.equipe.includes(x.id))
   const gastos = copias(e, h).filter((x) => x !== h)
     .sort((a, b) => naEquipe(a) - naEquipe(b) || a.nivel - b.nivel || a.qualidade - b.qualidade).slice(0, copiasPara(h) - 1)
@@ -295,7 +299,7 @@ export const servem = (e, h, slot) => e.mochila.filter((it) => CATALOGO.get(it.n
 export const ganhoDeForca = (e, h, slot, it) => forca(e, h, { ...h.equip, [slot]: it }) - forca(e, h)
 
 export function equipar(e, h, slot, id) {
-  if (!h || !Object.hasOwn(SLOTS, slot)) return false
+  if (!h || h.fora || !Object.hasOwn(SLOTS, slot)) return false
   const it = servem(e, h, slot).find((x) => x.id === id)
   if (!it) return false
   e.mochila = e.mochila.filter((x) => x !== it)
@@ -306,7 +310,7 @@ export function equipar(e, h, slot, id) {
 }
 
 export function desequipar(e, h, slot) {
-  if (!h || !Object.hasOwn(h.equip, slot)) return false
+  if (!h || h.fora || !Object.hasOwn(h.equip, slot)) return false
   e.mochila.push(h.equip[slot])
   delete h.equip[slot]
   atualizar(e)
@@ -413,7 +417,7 @@ function guardarItem(e, it) {
 // ---------- Oficina ----------
 
 export const oficinaAberta = (e) => e.recorde > OFICINA
-export const custoFabricar = (e) => Math.round(250 * pot(CRESCE.sucata, e.recorde - 1))
+export const custoFabricar = (e) => Math.round(250 * escalaSucata(e.recorde))
 // Fabrica um item da categoria escolhida, no nível do recorde e de raridade Incomum ou melhor.
 export function fabricar(e, categoria) {
   if (!oficinaAberta(e) || !CATEGORIAS.includes(categoria) || e.sucata < custoFabricar(e)) return null
@@ -524,7 +528,7 @@ function limparTrabalho(e) {
 export function producaoDe(e, nome, n = A.nivel(e.abrigo, nome)) {
   const a = e.abrigo
   const c = A.CONSTRUCOES.get(nome)
-  return A.producaoBase(nome, n) * (1 + trabalhoDe(e, nome)) * A.moral(a) * (c.res === 'sucata' ? FERRO_VELHO * pot(CRESCE.sucata, e.recorde - 1) * (1 + (3 * (a.pesq.reciclagem ?? 0)) / 100) : 1)
+  return A.producaoBase(nome, n) * (1 + trabalhoDe(e, nome)) * A.moral(a) * (c.res === 'sucata' ? FERRO_VELHO * escalaSucata(e.recorde) * (1 + (3 * (a.pesq.reciclagem ?? 0)) / 100) : 1)
 }
 // Produção e gasto por hora de cada recurso, do jeito que o abrigo está agora.
 export function balanco(e) {
@@ -542,7 +546,7 @@ export function balanco(e) {
 }
 export const defesaDe = (e, nome, n = A.nivel(e.abrigo, nome)) => A.defesaBase(nome, n) * (1 + trabalhoDe(e, nome))
 export const defesaTotal = (e) => Object.keys(A.DEFESA).reduce((s, k) => s + defesaDe(e, k), 0)
-export const premioHorda = (e) => Math.round(100 * A.nivel(e.abrigo, A.CENTRAL) * pot(CRESCE.sucata, e.recorde - 1))
+export const premioHorda = (e) => Math.round(100 * A.nivel(e.abrigo, A.CENTRAL) * escalaSucata(e.recorde))
 // Resultado de uma horda contra o abrigo do jeito que ele está: vitória dá sucata; derrota leva parte do estoque.
 export function previsaoHorda(e) {
   const a = e.abrigo
@@ -600,13 +604,65 @@ function novosAlvos(e) {
   s.seq++
   const rnd = S.sorteio(e.sementes.luta ^ Math.imul(s.seq, 2654435761))
   const ultimo = s.alvos.reduce((m, x) => Math.max(m, x.id), s.seq * 100)
-  s.alvos = S.gerarNpcs(rnd, A.nivel(e.abrigo, A.CENTRAL), ataqueSaque(e), A.estoqueMax(e.abrigo) * 1.5, premioHorda(e) * 3, ultimo + 1)
+  s.alvos = S.gerarNpcs(rnd, A.nivel(e.abrigo, A.CENTRAL), forcaDeReferencia(e), A.estoqueMax(e.abrigo) * 1.5, premioHorda(e) * 3, ultimo + 1)
+}
+// Soma dos lutadores da melhor equipe possível (os 5 de mais poder, feridos ou não): a régua dos acampamentos.
+export function forcaDeReferencia(e) {
+  const hs = [...e.grupo].sort((a, b) => poder(e, b) - poder(e, a) || a.id - b.id).slice(0, EQUIPE_MAX)
+  const ls = hs.map((h) => PV.lutador(h.nome, h.raridade, atributos(e, h)))
+  const soma = (k) => ls.reduce((t, l) => t + l[k], 0)
+  const media = (k) => soma(k) / Math.max(1, ls.length)
+  return { vid: Math.max(10, soma('vid')), atq: Math.max(10, soma('atq')), def: media('def'), vel: media('vel') || 100, crt: media('crt') }
 }
 function saqueSegundo(e) {
   const s = e.saque
   s.tempo++
   if (s.cargas < S.CARGAS && --s.recarga <= 0) { s.cargas++; s.recarga = S.RECARGA; e.rev++ }
   if (--s.renova <= 0) { s.renova = S.RENOVA; novosAlvos(e); e.rev++ }
+  const x = s.exp
+  if (x && --x.resta <= 0) { if (x.fase === 'ida') chegou(e, x); else voltou(e, x); e.rev++ }
+}
+// A expedição chega ao acampamento: luta contra os saqueadores e as estruturas. Quem desmaia é carregado na volta.
+function chegou(e, x) {
+  const b = S.lutaDaExpedicao(x.a, x.d, x.semente)
+  x.vitoria = b.vitoria
+  x.caidos = x.ids.filter((id, i) => b.restam[i] <= 0)
+  x.leva = b.vitoria ? S.leva(1 + b.sobra) : 0
+  x.fase = 'volta'
+  x.resta = x.total = S.tempoVolta(x.alvo, x.caidos.length)
+  aviso(e, 'saque', FRENTE_X, { nome: x.alvo.nome, vitoria: x.vitoria })
+}
+// De volta ao abrigo: entrega o saque, quem desmaiou fica ferido e a equipe de luta retoma o lugar.
+function voltou(e, x) {
+  const s = e.saque
+  const valores = {}
+  if (x.leva) {
+    const max = A.estoqueMax(e.abrigo)
+    for (const k of S.RECURSOS_SAQUE) {
+      const v = Math.floor((x.alvo.estoque[k] ?? 0) * x.leva)
+      if (!v) continue
+      if (k === 'sucata') { e.sucata += v; valores[k] = v } else {
+        const cabe = Math.max(0, Math.min(v, max - e.abrigo.rec[k]))
+        e.abrigo.rec[k] += cabe
+        if (cabe) valores[k] = cabe
+      }
+    }
+  }
+  const antes = e.equipe.length
+  for (const id of x.ids) {
+    const h = doGrupo(e, id)
+    if (!h) continue
+    delete h.fora
+    if (x.caidos.includes(id)) { h.ferido = FERIDO; if (x.equipe && !e.voltam.includes(id)) e.voltam.push(id) }
+    else if (x.equipe && e.equipe.length < EQUIPE_MAX) e.equipe.push(id)
+  }
+  s.ultima = { nome: x.alvo.nome, semente: x.semente, a: x.a, d: x.d, vitoria: x.vitoria }
+  s.exp = null
+  anotar(e, { tipo: 'feito', nome: x.alvo.nome, jogador: false, vitoria: x.leva > 0, valores, leva: x.leva })
+  aviso(e, 'voltou', FRENTE_X, { nome: x.alvo.nome })
+  if (e.local === 'curando' && !e.voltam.length && membros(e).length) sair(e)
+  else if (e.equipe.length !== antes && e.local === 'luta') iniciarFase(e)
+  atualizar(e)
 }
 function anotar(e, item) {
   e.saque.registro.unshift({ ...item, em: e.saque.tempo })
@@ -659,11 +715,43 @@ function resolverSaque(e, alvo, jogador) {
 export const equipeDeLuta = (e) => membros(e).map((h) => PV.lutador(h.nome, h.raridade, atributos(e, h)))
 export const forteDoAbrigo = (e) => Math.min(PV.FORTE_MAX, defesaSaque(e) / S.forcaBase(Math.max(1, A.nivel(e.abrigo, A.CENTRAL))))
 const podeSaquear = (e) => saqueAberto(e) && e.saque.cargas >= 1 && membros(e).length >= 1
-export function saquearNpc(e, id) {
-  const alvo = e.saque.alvos.find((x) => x.id === id)
-  if (!alvo || !podeSaquear(e)) return null
-  e.saque.alvos = e.saque.alvos.filter((x) => x !== alvo)
-  return resolverSaque(e, { ...alvo, poder: poderDaEquipe(e) }, false)
+// Quem vai saquear: 'equipe' (a equipe de luta sai da luta) ou até 5 ids de quem está fora dela e saudável.
+function escolherExpedicao(e, ids) {
+  if (ids === 'equipe') { const hs = membros(e); return hs.length ? { hs, equipe: 1 } : null }
+  if (!Array.isArray(ids) || !ids.length || ids.length > EQUIPE_MAX || new Set(ids).size !== ids.length) return null
+  const hs = ids.map((id) => doGrupo(e, id))
+  return hs.every((h) => h && saudavel(h) && !e.equipe.includes(h.id)) ? { hs, equipe: 0 } : null
+}
+export const lutadoresDe = (e, hs) => {
+  const treino = 1 + 0.05 * A.nivel(e.abrigo, 'Campo de Treino')
+  return hs.map((h) => PV.lutador(h.nome, h.raridade, atributos(e, h), 1, treino))
+}
+// Manda uma expedição a um acampamento: gasta um saque, a equipe anda até lá, luta e volta.
+export function saquearNpc(e, id, ids = 'equipe') {
+  const s = e.saque
+  const alvo = s.alvos.find((x) => x.id === id)
+  const quem = alvo && saqueAberto(e) && s.cargas >= 1 && !s.exp ? escolherExpedicao(e, ids) : null
+  if (!quem) return null
+  const a = lutadoresDe(e, quem.hs)
+  const semente = Math.floor(sorteador(e, 'luta')() * 2 ** 31)
+  s.alvos = s.alvos.filter((x) => x !== alvo)
+  if (s.cargas === S.CARGAS) s.recarga = S.RECARGA
+  s.cargas--
+  for (const h of quem.hs) h.fora = 1
+  if (quem.equipe) { e.equipe = []; if (e.local === 'luta') e.local = 'curando'; iniciarFase(e) }
+  limparTrabalho(e)
+  const ida = S.tempoIda(alvo)
+  s.exp = { alvo: { id: alvo.id, nome: alvo.nome, x: alvo.x, y: alvo.y, estoque: alvo.estoque }, ids: quem.hs.map((h) => h.id), equipe: quem.equipe, fase: 'ida', resta: ida, total: ida, semente, a, d: alvo.forcas }
+  atualizar(e)
+  e.rev++
+  return s.exp
+}
+// Chance de vencer um acampamento com estes lutadores, testando algumas lutas (só para mostrar).
+export function chanceContra(a, d) {
+  if (!a.length) return 0
+  let v = 0
+  for (let i = 1; i <= 24; i++) if (S.lutaDaExpedicao(a, d, i * 7919).vitoria) v++
+  return v / 24
 }
 // Só o servidor chama estas duas, com os dados do outro jogador.
 const numero = (n, max = 1e15) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max
@@ -689,8 +777,17 @@ export function sofrerSaque(e, d) {
 function saqueValido(e) {
   const s = e.saque
   const ok = (o, max) => o && typeof o === 'object' && Object.entries(o).every(([k, v]) => S.RECURSOS_SAQUE.includes(k) && entre(v, 0, max))
-  return s && typeof s === 'object' && conta(s.cargas, S.CARGAS) && entre(s.recarga, 0, S.RECARGA) && entre(s.renova, -1, S.RENOVA) && conta(s.tempo, 1e12) && conta(s.seq, 1e9) &&
-    Array.isArray(s.alvos) && s.alvos.length <= S.NPCS && s.alvos.every((x) => conta(x.id, 1e12) && typeof x.nome === 'string' && x.nome.length < 40 && conta(x.central, A.CENTRAL_MAX + 5) && entre(x.defesa, 0, 1e18) && ok(x.estoque, 1e15) && entre(x.x, 0, 100) && entre(x.y, 0, 100)) &&
+  const lut = (l) => Array.isArray(l) && l.length >= 1 && l.length <= 8 && l.every(PV.lutadorValido)
+  const lugar = (x) => conta(x.id, 1e12) && typeof x.nome === 'string' && x.nome.length < 40 && ok(x.estoque, 1e15) && entre(x.x, 0, 100) && entre(x.y, 0, 100)
+  const x = s?.exp
+  const expOk = x === null || (x && typeof x === 'object' && ['ida', 'volta'].includes(x.fase) && conta(x.total, 1e6) && conta(x.resta, x.total) && (x.equipe === 0 || x.equipe === 1) && conta(x.semente, 2 ** 31) &&
+    lut(x.a) && lut(x.d) && Array.isArray(x.ids) && x.ids.length === x.a.length && new Set(x.ids).size === x.ids.length && x.ids.every((id) => emSaque(doGrupo(e, id) ?? {})) && x.alvo && lugar(x.alvo) &&
+    (x.fase === 'ida' || (typeof x.vitoria === 'boolean' && Array.isArray(x.caidos) && x.caidos.every((id) => x.ids.includes(id)) && entre(x.leva, 0, S.LEVA_MAX))))
+  const u = s?.ultima
+  const ultimaOk = u === null || (u && typeof u.nome === 'string' && u.nome.length < 40 && conta(u.semente, 2 ** 31) && lut(u.a) && lut(u.d) && typeof u.vitoria === 'boolean')
+  return s && typeof s === 'object' && conta(s.cargas, S.CARGAS) && entre(s.recarga, 0, S.RECARGA) && entre(s.renova, -1, S.RENOVA) && conta(s.tempo, 1e12) && conta(s.seq, 1e9) && expOk && ultimaOk &&
+    e.grupo.every((h) => !h.fora || x?.ids.includes(h.id)) &&
+    Array.isArray(s.alvos) && s.alvos.length <= S.NPCS && s.alvos.every((x) => lugar(x) && conta(x.central, A.CENTRAL_MAX + 5) && lut(x.forcas)) &&
     Array.isArray(s.registro) && s.registro.length <= S.REGISTRO && s.registro.every((r) => ['feito', 'sofrido'].includes(r.tipo) && typeof r.nome === 'string' && r.nome.length < 40 && typeof r.vitoria === 'boolean' && typeof r.jogador === 'boolean' && ok(r.valores, 1e15) && entre(r.leva, 0, S.LEVA_MAX) && conta(r.em, 1e12))
 }
 
@@ -801,7 +898,7 @@ export const BAUS = {
 }
 const ORDEM_BAUS = Object.keys(BAUS)
 export const BAUS_MAX = 100
-export const valorBau = (e, r) => Math.round(15 * pot(RARIDADES.get(r).mult, 4) * pot(CRESCE.sucata, e.recorde - 1))
+export const valorBau = (e, r) => Math.round(15 * pot(RARIDADES.get(r).mult, 4) * escalaSucata(e.recorde))
 
 // minimo: posição em ORDEM_BAUS. Blindado: Incomum ou melhor; Blindado inédito: Raro ou melhor e sempre com pet (depois da Oficina).
 function soltarBau(e, rnd, minimo, x, pet = false) {
@@ -1041,7 +1138,7 @@ function abater(e, m, z) {
   const bonus = 1 + lootEquipe(l)
   e.abates++
   const dobra = l.pet.dobro && rnd() * 100 < l.pet.dobro ? 2 : 1
-  e.sucata += base.sucata * pot(CRESCE.sucata, e.fase - 1) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra * rende(e)
+  e.sucata += base.sucata * escalaSucata(e.fase) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra * rende(e)
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
   const inedito = e.fase === e.recorde
@@ -1292,12 +1389,12 @@ const itemValido = (e, it) => CATALOGO.get(it.nome)?.raridade === it.raridade &&
   it.afixos.length <= QUANTOS[it.raridade] && it.afixos.every(([k, v]) => Object.hasOwn(AFIXOS, k) && entre(v, 1, AFIXOS[k].v * 1.7))
 const heroiValido = (e, h) => FICHAS.has(h.nome) && RARIDADES.get(h.raridade)?.lvl > 0 && RARIDADES.get(h.raridade).i >= RARIDADES.get(ficha(h).rarity).i &&
   conta(h.id) && conta(h.qualidade, 100) && h.notas.length === 6 && h.notas.every((n) => conta(n, 100)) && conta(h.nivel, nivelMaximo(h)) && h.nivel >= 1 && entre(h.xp, 0, 1e15) &&
-  (h.ferido === undefined || entre(h.ferido, 1e-9, FERIDO)) && (h.pet === undefined || petValido(h.pet)) && Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
+  (h.ferido === undefined || entre(h.ferido, 1e-9, FERIDO)) && (h.fora === undefined || h.fora === 1) && (h.pet === undefined || petValido(h.pet)) && Object.entries(h.equip).every(([s, it]) => Object.hasOwn(SLOTS, s) && CATALOGO.get(it.nome)?.categoria === categoriaDoSlot(s) && itemValido(e, it) && podeUsar(funcao(h), it))
 function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 13 && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 14 && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1320,6 +1417,8 @@ export function restaurar(e) {
     if (e.v === 10) e = { vip: 0, ausente: null, ...e, v: 11 }
     if (e.v === 11) e = { garantia: {}, ...e, v: 12 }
     if (e.v === 12) e = { ...e, v: 13, abrigo: { ...e.abrigo, rec: { pecas: 0, ...e.abrigo.rec } } }
+    // v14: a economia da sucata recomeçou (números menores) e o saque virou expedição. A sucata zera e o mapa se refaz.
+    if (e.v === 13) e = { ...e, v: 14, sucata: 0, saque: { ...e.saque, alvos: [], renova: 0, registro: [], exp: null, ultima: null } }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null

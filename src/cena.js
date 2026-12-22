@@ -64,6 +64,8 @@ function lerEventos(e, fmt) {
     }
     if (v.tipo === 'horda') escrever(LARG / 2, 128, v.vitoria ? `Horda repelida no abrigo! +${fmt(v.sucata)} de sucata` : 'Uma horda invadiu o abrigo!', v.vitoria ? '#9cc46a' : '#e8705a', 28, 3)
     if (v.tipo === 'obra') escrever(LARG / 2, 104, `Obra pronta: ${v.nome}, nível ${v.nivel}`, '#9cc46a', 26, 2.6)
+    if (v.tipo === 'saque') escrever(LARG / 2, 82, v.vitoria ? `A expedição venceu em ${v.nome}! Voltando com o saque` : `${v.nome} segurou a expedição`, v.vitoria ? '#9cc46a' : '#e8705a', 26, 3)
+    if (v.tipo === 'voltou') escrever(LARG / 2, 82, `A expedição voltou de ${v.nome}`, '#f0bf4c', 26, 2.6)
     if (v.tipo === 'resgate') escrever(LARG / 2, 58, 'Sobrevivente encontrado!', '#f0bf4c', 38, 2.4)
     if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: x })
     if (v.tipo === 'torreta') { const t = X(l.frente) + 30; pedacos.push({ x: t, y: CHAO - 18, vx: 340, vy: 0, cor: '#ffe2a0', vida: Math.max(0.02, (x - t) / 340), l: 4 }) }

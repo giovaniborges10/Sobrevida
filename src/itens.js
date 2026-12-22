@@ -82,7 +82,7 @@ export const REFINO_MAX = 10
 export const REFINO_SUCATA = 4
 export const pecasDoRefino = (rf) => (rf < REFINO_SUCATA ? 0 : 20 * pot(2, rf - REFINO_SUCATA)) // rf: refino atual; do +5 ao +10: 20, 40, 80…
 export const forcaItem = (it) => RARIDADES.get(it.raridade).mult * nota(it.q) * (1 + GANHO_NV_ITEM * (it.nv - 1)) * (1 + REFINO_GANHO * (it.rf ?? 0))
-export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * pot(1.1, it.nv - 1))
+export const valorSucata = (it) => Math.round(6 * pot(RARIDADES.get(it.raridade).mult, 3) * (1 + (it.nv - 1) / 10))
 
 // min: raridade mínima (índice em RARIDADES). categoria: só a Oficina escolhe; no sorteio normal fica de fora e não muda a sequência dos sorteios.
 export function criarItem(id, fase, rnd, min = 0, escolhida = null) {

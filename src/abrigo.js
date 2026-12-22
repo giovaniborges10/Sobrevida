@@ -44,7 +44,8 @@ export const novoAbrigo = () => ({ nv: { [CENTRAL]: 1 }, rec: { comida: 150, agu
 export const nivel = (a, nome) => a.nv[nome] ?? 0
 // Nível depois das obras já na fila.
 export const nivelFuturo = (a, nome) => nivel(a, nome) + a.obras.filter((o) => o.nome === nome).length
-export const custoObra = (nome, n) => Object.fromEntries(Object.entries(CONSTRUCOES.get(nome).custo).map(([k, v]) => [k, Math.round(v * pot(1.6, n - 1))])) // n: nível que vai ter
+// n: nível que vai ter. A parte em sucata cresce menos por nível (1,3×) que os outros recursos (1,6×): a sucata da luta cresce devagar.
+export const custoObra = (nome, n) => Object.fromEntries(Object.entries(CONSTRUCOES.get(nome).custo).map(([k, v]) => [k, Math.round(v * pot(k === 'sucata' ? 1.3 : 1.6, n - 1))]))
 export const tempoObra = (nome, n) => Math.round(CONSTRUCOES.get(nome).minutos * 60 * pot(1.5, n - 1))
 export const estoqueMax = (a) => Math.round(500 * pot(1.6, nivel(a, 'Depósito')))
 export const vagasExtras = (a) => 4 * nivel(a, 'Alojamento')
