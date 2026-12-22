@@ -666,9 +666,12 @@ function aoVivo() {
   texto('estado', fora ? (curando ? `Feridos: saem em ${curando}` : 'No abrigo') : pausado ? 'Pausado' : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
   if ($('estado').dataset.v !== String(fora)) { $('estado').dataset.v = String(fora); $('estado').className = `estado ${fora ? 'fora' : 'luta'}` }
   texto('ondat', fora ? 'Próxima luta' : 'Zumbis')
-  $('pausa').hidden = e.local !== 'luta'
+  $('pausa').hidden = $('pausa2').hidden = e.local !== 'luta'
   texto('pausa', pausado ? '▶ Continuar' : '❚❚ Pausar')
-  $('pausa').classList.toggle('forte', pausado)
+  texto('pausa2', pausado ? '▶' : '❚❚')
+  $('pausa2').title = pausado ? 'Continuar' : 'Pausar'
+  $('pausa2').setAttribute('aria-label', $('pausa2').title)
+  for (const id of ['pausa', 'pausa2']) $(id).classList.toggle('forte', pausado)
   document.querySelector('.cena').classList.toggle('pausada', pausado)
   texto('docatit', fora ? 'No abrigo' : `Setor ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
   if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`

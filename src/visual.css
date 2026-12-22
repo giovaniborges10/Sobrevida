@@ -209,3 +209,7 @@ body.doca.docamin main{padding-bottom:70px}
 .cena.pausada .pausado{display:grid;place-items:center;position:absolute;inset:0;background:#0a1114a0;font:700 34px/1 var(--t);letter-spacing:-.04em;color:var(--osso);text-shadow:0 3px 0 #000;pointer-events:none}
 body.doca .cena.pausada .pausado{top:47px;font-size:22px}
 #pausa{min-height:36px;margin:0}
+.docabarra .sopausa{min-width:34px;padding:4px 8px}
+.docabarra .sopausa[hidden]{display:none}
+body.doca.docamin .cena .pausado{display:none}
+.docabarra button{white-space:nowrap}
