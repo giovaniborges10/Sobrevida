@@ -16,7 +16,7 @@ import * as PS from './passe.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
-import { auth, pedir, criarEnvio } from './nuvem.js'
+import { auth, pedir, criarEnvio, contarOnline } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const $ = (id) => document.getElementById(id)
@@ -1032,7 +1032,7 @@ const ERRO_APELIDO = { 400: 'Use de 3 a 16 letras ou números. Pode ter espaço,
 let tipoRanking = 'recorde'
 const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 function formApelido(atual, erro = '') {
-  return `<form id="apelidof" class="apelido"><label>${atual ? 'Mudar apelido' : 'Escolha um apelido para aparecer no ranking. Ele fica visível para todos.'}<input name="apelido" maxlength="16" minlength="3" required value="${esc(atual ?? '')}" autocomplete="nickname"></label>
+  return `<form id="apelidof" class="apelido"><label>${atual ? 'Mudar apelido' : 'Você já aparece no ranking com um nome provisório. Escolha um apelido: ele fica visível para todos.'}<input name="apelido" maxlength="16" minlength="3" required value="${esc(atual ?? '')}" autocomplete="nickname"></label>
     <button class="forte">${atual ? 'Mudar' : 'Salvar apelido'}</button><p class="erro" role="alert">${erro}</p></form>`
 }
 async function abrirRanking(tipo = tipoRanking) {
@@ -1052,12 +1052,12 @@ async function abrirRanking(tipo = tipoRanking) {
   const linhas = r.linhas.map((l) => {
     const pulo = l.posicao > antes + 1 ? '<li class="pulo" aria-hidden="true">…</li>' : ''
     antes = l.posicao
-    return `${pulo}<li class="${l.meu ? 'meu' : ''}"><b>${l.posicao}º</b><span>${esc(l.apelido)}</span><span>Setor ${M.nomeFase(l.recorde)}</span><span>${fmt(l.poder)} de poder</span></li>`
+    return `${pulo}<li class="${l.meu ? 'meu' : ''}"><b>${l.importada ? '–' : `${l.posicao}º`}</b><span>${esc(l.apelido)}${l.importada ? ' <small class="mut">importada</small>' : ''}</span><span>Setor ${M.nomeFase(l.recorde)}</span><span>${fmt(l.poder)} de poder</span></li>`
   }).join('')
   c.innerHTML = `<div class="filtros">${['recorde', 'poder'].map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${t === 'recorde' ? 'Recorde' : 'Poder da equipe'}</button>`).join('')}</div>
-    ${r.importada ? '<p class="mut">Sua partida já estava avançada quando veio do navegador para a conta. O servidor não viu como ela foi jogada, então ela fica fora das posições.</p>' : ''}
+    ${r.importada ? '<p class="mut">Sua partida já estava avançada quando veio do navegador para a conta. O servidor não viu como ela foi jogada, então ela aparece no fim da lista, sem posição.</p>' : ''}
     ${r.apelido ? '' : formApelido(null)}
-    ${linhas ? `<ol class="placar">${linhas}</ol>` : '<p class="mut">Ninguém no ranking ainda. Escolha um apelido e seja o primeiro.</p>'}
+    ${linhas ? `<ol class="placar">${linhas}</ol>` : '<p class="mut">Ninguém no ranking ainda.</p>'}
     <p class="mut">Atualiza sempre que a partida é salva na nuvem. Desempate: quem chegou primeiro.</p>
     ${r.apelido ? `<details><summary>Seu apelido: ${esc(r.apelido)}</summary>${formApelido(r.apelido)}</details>` : ''}`
   for (const b of c.querySelectorAll('[data-tipo]')) b.onclick = () => abrirRanking(b.dataset.tipo)
@@ -1159,6 +1159,7 @@ async function pegarPremio(trilha, b) {
   avisar('Prêmio do dia', p.sucata ? `Você ganhou ${fmt(p.sucata)} de sucata.` : p.bau ? `Você ganhou um ${M.BAUS[p.bau].nome}. Ele está na aba Baús.` : `${p.gente} entrou para o grupo.`, 'Entendi')
 }
 $('abrirpasse').onclick = () => abrirPasse()
+contarOnline((n) => { $('online').hidden = !n; texto('online', `${fmt(n)} online`) })
 $('zerar').onclick = async () => {
   $('conta').close()
   if (e) await ACOES.recomecar()
