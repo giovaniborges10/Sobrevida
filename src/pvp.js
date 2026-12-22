@@ -30,7 +30,7 @@ export function portao(atacantes, defensores, forte) {
 }
 
 // a, d: lutadores de cada lado (o portão já entra em d). rnd: sorteador de 0 a 1.
-// Devolve { vitoria, sobra (fração da vida do atacante que sobrou), golpes: [[lado, de, para, dano, critico]] }.
+// Devolve { vitoria, sobra (fração da vida do atacante que sobrou), restam (vida de cada atacante no fim), golpes: [[lado, de, para, dano, critico]] }.
 export function batalhar(a, d, rnd) {
   const lados = [a.map((l) => ({ ...l, resta: l.vid, energia: 0 })), d.map((l) => ({ ...l, resta: l.vid, energia: 0 }))]
   const golpes = []
@@ -55,5 +55,5 @@ export function batalhar(a, d, rnd) {
   const vitoria = vivos(0).length > 0 && vivos(1).length === 0
   const total = lados[0].reduce((s, l) => s + l.vid, 0)
   const sobra = lados[0].reduce((s, l) => s + l.resta, 0) / Math.max(1, total)
-  return { vitoria, sobra, golpes }
+  return { vitoria, sobra, restam: lados[0].map((l) => l.resta), golpes }
 }

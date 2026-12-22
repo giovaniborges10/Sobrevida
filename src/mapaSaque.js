@@ -76,6 +76,21 @@ function selecao(r, x, y, t) {
   r('#ffd36a', x - 3, ay, 7, 1); r('#ffd36a', x - 2, ay + 1, 5, 1); r('#e0a840', x - 1, ay + 2, 3, 1); r('#e0a840', x, ay + 3, 1, 1)
 }
 
+// O grupo da expedição: três bonequinhos andando pela trilha, com a mochila de saque.
+function expedicao(r, ro, t) {
+  const [x0, y0] = pontoNoMapa(50, 50), [x1, y1] = pontoNoMapa(ro.x, ro.y)
+  const p = Math.min(1, Math.max(0, ro.p))
+  const x = Math.round(x0 + (x1 - x0) * p), y = Math.round(y0 + (y1 - y0) * p)
+  for (let i = 0; i < 3; i++) {
+    const bx = x - 5 + i * 5, by = y - 2 - (Math.floor(t * 6 + i) % 2)
+    r(OUT, bx - 2, by - 8, 5, 10)
+    r('#f2c9a0', bx - 1, by - 7, 3, 2) // rosto
+    r(i === 1 ? '#c4541f' : '#5aa8e0', bx - 1, by - 5, 3, 3) // roupa
+    r('#2a1f1a', bx - 1, by - 2, 1, 2); r('#2a1f1a', bx + 1, by - 2, 1, 2) // pernas
+    if (i === 1) { r(OUT, bx + 2, by - 6, 3, 4); r('#9a7040', bx + 2, by - 5, 2, 2) } // mochila
+  }
+}
+
 // ---------- Marcas ----------
 // Cada marca: sombra e anel na grade, o ícone por cima em tamanho real, e o detalhe animado.
 const MARCAS = {
@@ -95,7 +110,15 @@ function pintarMapa(canvas, alvos, t) {
   else { c.fillStyle = '#1b2428'; c.fillRect(0, 0, canvas.width, canvas.height) }
   c.imageSmoothingEnabled = false
   const { r } = pincel(c)
-  const lista = [{ tipo: 'eu', x: 50, y: 50 }, ...alvos].map((al) => ({ al, pt: pontoNoMapa(al.x, al.y) }))
+  const rotas = alvos.filter((al) => al.tipo === 'rota')
+  // a rota da expedição: trilha pontilhada do abrigo até o alvo, que continua marcado no mapa
+  for (const ro of rotas) {
+    c.setTransform(K, 0, 0, K, 0, 0)
+    const [x0, y0] = pontoNoMapa(50, 50), [x1, y1] = pontoNoMapa(ro.x, ro.y)
+    const passos = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 4))
+    for (let i = 1; i < passos; i++) { const f = i / passos; r(OUT, Math.round(x0 + (x1 - x0) * f) - 1, Math.round(y0 + (y1 - y0) * f) - 1, 3, 3); r('#ffd36a', Math.round(x0 + (x1 - x0) * f), Math.round(y0 + (y1 - y0) * f), 1, 1) }
+  }
+  const lista = [{ tipo: 'eu', x: 50, y: 50 }, ...alvos.filter((al) => al.tipo !== 'rota'), ...rotas.map((ro) => ({ tipo: 'npc', x: ro.x, y: ro.y, id: ro.id }))].map((al) => ({ al, pt: pontoNoMapa(al.x, al.y) }))
   lista.sort((a, b) => (a.al.sel ?? 0) - (b.al.sel ?? 0) || a.pt[1] - b.pt[1])
   for (const { al, pt: [x, y] } of lista) {
     const m = MARCAS[al.tipo]
@@ -109,6 +132,7 @@ function pintarMapa(canvas, alvos, t) {
     m.depois(r, x, y, t, al)
     if (al.sel) selecao(r, x, y, t)
   }
+  for (const ro of rotas) expedicao(r, ro, t)
   c.setTransform(1, 0, 0, 1, 0, 0)
 }
 

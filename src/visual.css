@@ -273,3 +273,17 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
   #abas button,#abas button.longo{flex-direction:column;gap:3px;padding:6px 4px 8px;font-size:12px}
   #abas button span small{display:none}
 }
+/* Expedição de saque */
+.expedicao{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;margin:10px 0 14px;padding:10px 12px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--cartao);box-shadow:inset 3px 0 #c4541f}
+.expedicao p{margin:2px 0}
+.expedicao .fotos{display:flex;gap:4px}
+.expedicao .foto .retrato{width:40px;height:40px}
+.expedicao .foto.caiu{filter:grayscale(1) brightness(.6)}
+.expedicao .barra{display:block;height:8px;margin:6px 0;border-radius:4px;background:#0f191d;overflow:hidden}
+.expedicao .barra i{display:block;height:100%;background:linear-gradient(90deg,#c4541f,#ffd36a);transition:width .9s linear}
+.expedicao-fim{margin:10px 0}
+.expedir .lista{max-height:46vh;overflow:auto}
+.expedir .cartao.sel{border-color:var(--ouro)}
+#batalha li img.retrato{grid-row:1/4;width:44px;height:44px;image-rendering:pixelated;object-fit:contain}
+#batalha section:last-of-type li img.retrato{grid-column:2}
+@media (max-width:640px){.expedicao{grid-template-columns:1fr}.expedicao .fotos{order:-1}}

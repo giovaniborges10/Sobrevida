@@ -1,6 +1,8 @@
 // Saques entre abrigos: regras puras, sem estado. O motor guarda as cargas, os alvos e o registro em e.saque.
 import * as A from './abrigo.js'
 
+import { batalhar } from './pvp.js'
+
 export const SAQUE_CENTRAL = 3 // abre com a Central neste nível
 export const CARGAS = 3 // saques guardados
 export const RECARGA = 8 * 3600 // segundos para ganhar mais um
@@ -9,6 +11,14 @@ export const ESCUDO = 8 * 3600 // quem foi saqueado fica protegido (jogadores; c
 export const LEVA_MAX = 0.2 // parte do estoque desprotegido que um saque leva
 export const NPCS = 5
 export const REGISTRO = 15
+// Expedição: a equipe anda até o alvo, luta e volta. O tempo sai da distância no mapa (0 a 100),
+// então um mapa maior só muda as distâncias. Quem desmaia na luta é carregado e deixa a volta mais lenta.
+export const SEG_POR_UNIDADE = 6
+export const ATRASO_DESMAIO = 0.5 // cada desmaiado deixa a volta 50% mais longa
+export const IDA_MIN = 30
+export const distancia = (alvo) => Math.hypot(alvo.x - 50, alvo.y - 50)
+export const tempoIda = (alvo) => Math.max(IDA_MIN, Math.round(distancia(alvo) * SEG_POR_UNIDADE))
+export const tempoVolta = (alvo, desmaiados) => Math.round(tempoIda(alvo) * (1 + ATRASO_DESMAIO * desmaiados))
 // As peças da Fábrica ficam de fora: acampamentos dariam peças demais e saque não leva.
 export const RECURSOS_SAQUE = ['sucata', ...Object.keys(A.RECURSOS).filter((k) => k !== 'pecas')]
 
@@ -16,7 +26,7 @@ const NOMES = ['Bando do Viaduto', 'Posto Abandonado', 'Gangue da Feira', 'Acamp
 export const DIFICULDADES = [0.55, 0.75, 0.9, 1.05, 1.25] // de fácil a quase impossível
 
 export const saqueAberto = (a) => A.nivel(a, A.CENTRAL) >= SAQUE_CENTRAL
-export const novoSaque = () => ({ cargas: CARGAS, recarga: RECARGA, renova: 0, tempo: 0, seq: 0, alvos: [], registro: [] })
+export const novoSaque = () => ({ cargas: CARGAS, recarga: RECARGA, renova: 0, tempo: 0, seq: 0, alvos: [], registro: [], exp: null, ultima: null })
 
 // Sorteio próprio do mapa, para não mexer nas sequências da luta, dos itens e do grupo.
 export function sorteio(semente) {
@@ -47,13 +57,44 @@ export function lugar(rnd, i, n) {
 }
 
 // Acampamentos de NPC para o mapa. a: o abrigo de quem joga, ataque: a força dele agora.
-export function gerarNpcs(rnd, central, ataque, estoque, sucata, primeiro) {
+// Quem defende um acampamento: saqueadores e as estruturas (portão e, nos mais fortes, uma torre).
+// ref: a soma dos lutadores da sua melhor equipe; dif: a dificuldade. Somando tudo, a defesa fica perto de dif vezes a sua equipe.
+export const BANDIDOS = [2, 3, 3, 4, 5]
+export const FORCA_NPC = 1.2 // calibrado para a dificuldade 1 ser uma luta parelha contra a melhor equipe
+const NOMES_BANDIDO = ['Saqueador', 'Atiradora', 'Brutamontes', 'Batedor', 'Caçadora', 'Vigia']
+export function defensores(ref, difBase, i, rnd) {
+  const torre = difBase >= 0.9
+  const dif = difBase * FORCA_NPC
+  const n = BANDIDOS[i] ?? 3
+  const lut = (nome, raridade, vid, atq, extra = {}) => ({ nome, raridade, vid: Math.max(1, Math.round(vid)), atq: Math.max(1, Math.round(atq)), def: Math.round(ref.def), vel: Math.round(ref.vel), crt: Math.round(ref.crt), alvos: 1, ...extra })
+  const vidB = (torre ? 0.6 : 0.68) * dif * ref.vid, atqB = (torre ? 0.72 : 0.92) * dif * ref.atq
+  const lista = []
+  for (let k = 0; k < n; k++) {
+    const peso = 0.8 + rnd() * 0.4
+    lista.push(lut(NOMES_BANDIDO[k % NOMES_BANDIDO.length], 'bandido', (vidB / n) * peso, (atqB / n) * peso))
+  }
+  lista.push(lut('Portão', 'portao', 0.32 * dif * ref.vid, 0.08 * dif * ref.atq, { vel: 60, crt: 0, def: Math.round(ref.def * 1.5) }))
+  if (torre) lista.push(lut('Torre', 'torre', 0.08 * dif * ref.vid, 0.2 * dif * ref.atq, { alvos: 2, crt: 0 }))
+  return lista
+}
+
+// A luta de uma expedição sai toda da semente: primeiro a sorte do dia (os defensores de 30% mais fracos a 30% mais fortes),
+// depois os golpes. O servidor, o save e a tela que mostra a luta chegam na mesma coisa.
+export const SORTE = 0.3
+export function lutaDaExpedicao(a, d, semente) {
+  const rnd = sorteio(semente)
+  const f = 1 - SORTE + 2 * SORTE * rnd()
+  const fortes = d.map((l) => ({ ...l, vid: Math.max(1, Math.round(l.vid * f)), atq: Math.max(1, Math.round(l.atq * f)) }))
+  return { d: fortes, ...batalhar(a, fortes, rnd) }
+}
+
+export function gerarNpcs(rnd, central, ref, estoque, sucata, primeiro) {
   const nomes = [...NOMES]
   return DIFICULDADES.map((dif, i) => ({
     id: primeiro + i,
     nome: nomes.splice(Math.floor(rnd() * nomes.length), 1)[0],
     central: Math.max(1, central + Math.round((dif - 1) * 3)),
-    defesa: Math.round(ataque * dif * (0.9 + rnd() * 0.2)),
+    forcas: defensores(ref, dif * (0.9 + rnd() * 0.2), i, rnd),
     estoque: Object.fromEntries(RECURSOS_SAQUE.map((k) => [k, Math.round((k === 'sucata' ? sucata : estoque) * dif * (0.3 + rnd() * 0.4))])),
     ...lugar(rnd, i, DIFICULDADES.length),
   }))
