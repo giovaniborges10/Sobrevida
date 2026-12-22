@@ -19,6 +19,7 @@ import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
 import { auth, pedir, criarEnvio, contarOnline } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
+const AJUDA = 'sobrevida-ajuda' // já viu o Como jogar
 const $ = (id) => document.getElementById(id)
 // Números grandes encurtados: 4,7 mil, 1,2 mi.
 const fmt = (n) => (n < 1e3 ? Math.floor(n).toLocaleString('pt-BR') : Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
@@ -372,7 +373,7 @@ const ABAS = {
   melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira. Cada nível dá mais ${fmt((M.GANHO_MELHORIA - 1) * 100)}% sobre o anterior.</p>
       <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>Nível ${e.melhorias[k]}: +${fmt((I.pot(M.GANHO_MELHORIA, e.melhorias[k]) - 1) * 100)}% de ${ROTULOS[k].toLowerCase()}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
       <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
-      <div class="acoes">${conta ? '' : botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
+      <div class="acoes">${botao('ajuda', 'Como jogar')}${conta ? '' : botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
 }
 
 // ---------- Ações ----------
@@ -459,6 +460,7 @@ const ACOES = {
   equipar: ({ s, id }) => { agir('equipar', escolhido, s, Number(id)); $('caixa').close() },
   desequipar: ({ s }) => { agir('desequipar', escolhido, s); $('caixa').close() },
   velocidade: () => { velocidade = { 1: 3, 3: 10, 10: 1 }[velocidade] },
+  ajuda: () => $('ajuda').showModal(),
   recomecar: async () => {
     if (await perguntar('Recomeçar do zero?', 'Você perde todos os sobreviventes, itens e progresso.', 'Apagar e recomeçar')) {
       if (!conta) localStorage.removeItem(CHAVE)
@@ -740,7 +742,7 @@ function telas(qual) {
 function parar(tela = 'carregando') {
   partida = e = null
   if (conta) conta.enviar = null
-  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking', 'passe', 'batalha']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
+  for (const id of ['caixa', 'pergunta', 'volta', 'conta', 'ranking', 'passe', 'batalha', 'ajuda']) if ($(id).open) { $(id).returnValue = ''; $(id).close() }
   texto('situacao', '')
   telas(tela)
 }
@@ -772,6 +774,10 @@ function comecar(p) {
   painel(true)
   scrollTo(0, 0)
   avisarSaques()
+  if (!localStorage.getItem(AJUDA)) { // só quem está começando vê sozinho; os outros acham em Melhorias
+    localStorage.setItem(AJUDA, '1')
+    if (e.recorde <= 1) $('ajuda').showModal()
+  }
 }
 
 function recuperar(segundos, silencioso = false) {
@@ -1163,6 +1169,17 @@ contarOnline((n) => { $('online').hidden = !n; texto('online', `${fmt(n)} online
 $('zerar').onclick = async () => {
   $('conta').close()
   if (e) await ACOES.recomecar()
+}
+$('apagarconta').onclick = async () => {
+  if (!(await perguntar('Apagar sua conta?', 'A conta, a partida salva nela, o apelido e o lugar no ranking são apagados de vez. Não dá para desfazer.', 'Apagar conta'))) return abrirConta()
+  abrirConta()
+  $('apagarconta').disabled = true
+  texto('apagarerro', '')
+  const r = await pedir({ op: 'apagarConta' })
+  $('apagarconta').disabled = false
+  if (r.status !== 200) return texto('apagarerro', r.status ? 'Não deu para apagar agora. Tente de novo mais tarde.' : 'Sem conexão com o servidor. Confira a internet e tente de novo.')
+  $('conta').close()
+  await sairDaConta('Sua conta e a partida dela foram apagadas.')
 }
 $('sair').onclick = async () => {
   $('sair').disabled = true
