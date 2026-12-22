@@ -6,8 +6,17 @@
 <title>Sobrevida</title>
 <link rel="icon" type="image/png" href="/marca/simbolo-64.png">
 <link rel="apple-touch-icon" href="/marca/simbolo-256.png">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Silkscreen:wght@400;700&family=Jersey+15&display=swap" rel="stylesheet">
+<meta name="description" content="Jogo idle de zumbis no navegador. Sua equipe de sobreviventes luta sozinha, até com o jogo fechado, enquanto você derrota chefões, monta o abrigo e junta equipamento.">
+<meta name="theme-color" content="#111c21">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sobrevida.pages.dev/">
+<meta property="og:title" content="Sobrevida: jogo idle de zumbis">
+<meta property="og:description" content="Sua equipe de sobreviventes luta sozinha, até com o jogo fechado. Grátis, no navegador.">
+<meta property="og:image" content="https://sobrevida.pages.dev/compartilhar.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/fontes/fontes.css">
 <link rel="stylesheet" href="/src/estilo.css">
 <link rel="stylesheet" href="/src/tema.css">
 <link rel="stylesheet" href="/src/visual.css">
@@ -59,6 +68,7 @@
   <form id="entrar">
     <h2>Sua conta</h2>
     <p>Salva a partida na nuvem para você continuar em qualquer aparelho. O progresso daqui vai junto.</p>
+    <p class="miudo">Para a conta, o jogo guarda seu e-mail e sua partida. Veja a <a href="/privacidade.html" target="_blank">política de privacidade</a>.</p>
     <label>E-mail<input type="email" name="email" autocomplete="email" required></label>
     <label>Senha<input type="password" name="senha" autocomplete="current-password" minlength="8" required></label>
     <p class="erro" role="alert"></p>
@@ -70,13 +80,26 @@
     <p class="erro" role="alert"></p>
     <div class="acoes"><button class="forte">Salvar senha</button></div>
   </form>
-  <div id="logado" hidden><h2>Sua conta</h2><dl id="infoconta" class="infoconta"></dl><p class="mut">A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button><button type="button" id="zerar" class="perigo">Zerar a partida</button></div></div>
+  <div id="logado" hidden><h2>Sua conta</h2><dl id="infoconta" class="infoconta"></dl><p class="mut">A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button><button type="button" id="zerar" class="perigo">Zerar a partida</button><button type="button" id="apagarconta" class="perigo">Apagar conta</button></div><p class="erro" role="alert" id="apagarerro"></p><p class="miudo"><a href="/privacidade.html" target="_blank">Política de privacidade</a></p></div>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
 <dialog id="batalha" aria-labelledby="batalhat"><h2 id="batalhat">Ataque</h2><div id="batalhac"></div><form method="dialog"><button class="forte" id="batalhab">Pular</button></form></dialog>
 <dialog id="passe" aria-labelledby="passet"><h2 id="passet">Passe da temporada</h2><div id="passec"></div><form method="dialog"><button>Fechar</button></form></dialog>
 <dialog id="ranking" aria-labelledby="rankingt"><h2 id="rankingt">Ranking</h2><div id="rankingc"></div><form method="dialog"><button>Fechar</button></form></dialog>
+<dialog id="ajuda" aria-labelledby="ajudat">
+  <h2 id="ajudat">Como jogar</h2>
+  <ul class="dicas">
+    <li>Sua equipe luta sozinha, fase por fase, e continua até com o jogo fechado, por até 8 horas.</li>
+    <li>Gaste a sucata em <b>Melhorias</b>. Elas valem para a equipe inteira.</li>
+    <li>Gente nova chega quando você derrota o <b>chefão de um setor</b>. Misture funções: quem segura a horda na frente e quem cura atrás.</li>
+    <li>Zumbis deixam itens e baús. O botão <b>Equipar melhores</b> escolhe os itens por você.</li>
+    <li>A <b>Qualidade</b>, de 0 a 100, diz se aquele sobrevivente nasceu bom. Cópias iguais podem <b>ascender</b> para uma raridade maior.</li>
+    <li>Travou numa fase? No <b>Mapa</b>, volte para uma fase já vencida e junte força.</li>
+  </ul>
+  <form method="dialog"><button class="forte" autofocus>Entendi</button></form>
+</dialog>
 <dialog id="caixa"><div id="caixac"></div><form method="dialog"><button>Fechar</button></form></dialog>
+<footer class="rodape"><a href="/privacidade.html">Privacidade</a></footer>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>

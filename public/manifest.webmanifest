@@ -1,0 +1,14 @@
+{
+  "name": "Sobrevida",
+  "short_name": "Sobrevida",
+  "description": "Jogo idle de zumbis: sua equipe luta sozinha, até com o jogo fechado.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111c21",
+  "theme_color": "#111c21",
+  "icons": [
+    { "src": "/marca/simbolo-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "/marca/simbolo-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

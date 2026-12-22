@@ -105,6 +105,11 @@ Deno.serve(async (req) => {
     try { pedido = JSON.parse(texto) } catch { return responder(400, { erro: 'pedido' }) }
 
     const user_id = data.user.id
+    if (pedido?.op === 'apagarConta') { // apaga a conta; partida, apelido, VIP e passe vão junto (on delete cascade)
+      const { error } = await banco.auth.admin.deleteUser(user_id)
+      if (error) throw error
+      return responder(200, { apagada: true })
+    }
     if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
