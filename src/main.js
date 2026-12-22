@@ -4,7 +4,7 @@ import * as I from './itens.js'
 import * as Pt from './pets.js'
 import * as A from './abrigo.js'
 import * as S from './saque.js'
-import { desenharMapa, alvoNoPonto, lugarDoJogador, MAPA } from './mapaSaque.js'
+import { desenharMapa, alvoNoPonto, MAPA } from './mapaSaque.js'
 import { HABILIDADES } from './habilidades.js'
 import { desenhar, CENA, areasDoAbrigo, focarAbrigo, areaDoBau } from './cena.js'
 import { retratoPet, icone, iconeDoItem, ladoIcone, vestirPagina, RETRATO } from './pixel.js'
@@ -104,8 +104,7 @@ const valores = (v) => Object.entries(v).filter(([, n]) => n > 0).map(([k, n]) =
 function alvosDoMapa() {
   const meu = M.poderDaEquipe(e)
   const npcs = e.saque.alvos.map((n) => ({ ...n, tipo: 'npc', chave: `n${n.id}`, poder: meu }))
-  const outros = jogadores.lista.map((j, i) => ({ ...j, ...lugarDoJogador(j.apelido, i), nome: j.apelido, tipo: 'jogador', chave: `j${j.apelido}` }))
-  return [...npcs, ...outros].map((x) => ({ ...x, sel: x.chave === alvoSel }))
+  return npcs.map((x) => ({ ...x, sel: x.chave === alvoSel })) // os abrigos de jogadores ficam na aba PVP
 }
 const CHANCES = [[0.9, 'Fácil', 'mais'], [0.5, 'Equilibrado', ''], [0.1, 'Difícil', 'menos'], [-1, 'Quase impossível', 'menos']]
 function cartaoAlvo(x) {
@@ -117,6 +116,32 @@ function cartaoAlvo(x) {
     <h3>${esc(x.nome)} <small class="mut">${x.tipo === 'npc' ? 'acampamento' : 'jogador'}, Central ${x.central}</small></h3>
     <p>Defesa <b>${fmt(x.defesa)}</b> contra seu ataque <b>${fmt(ataque)}</b>: <span class="${cls}">${rotulo}</span></p>${rende}
     <div class="acoes">${botao('saquear', `Saquear <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: x.tipo, id: x.tipo === 'npc' ? x.id : x.nome }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
+}
+// Aba PVP: atacar outros jogadores, pelo apelido ou pelos abrigos ao alcance. Gasta os mesmos saques guardados.
+const FORCAS = [[1.3, 'Fácil', 'mais'], [1, 'Equilibrado', ''], [0.75, 'Difícil', 'menos'], [0, 'Quase impossível', 'menos']]
+function cartaoJogador(j, meu) {
+  const [, rotulo, cls] = FORCAS.find(([min]) => meu / Math.max(1, j.poder) >= min)
+  const pode = e.saque.cargas >= 1 && M.membros(e).length >= 1
+  return `<article class="cartao alvo" style="--c:#437a9c">${desenho('grupo')}<div><h3>${esc(j.apelido)} <small class="mut">Central ${j.central}</small></h3>
+    <p>Poder da equipe <b>${fmt(j.poder)}</b> contra o seu <b>${fmt(meu)}</b>: <span class="${cls}">${rotulo}</span></p>
+    <div class="acoes">${botao('saquear', `Atacar <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: 'jogador', id: j.apelido }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
+}
+function abaPvp() {
+  if (!M.saqueAberto(e)) return `<h2>PVP</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode atacar abrigos de outros jogadores. Eles também podem atacar o seu.</p>`
+  const s = e.saque
+  const cabeca = `<div class="linha"><div><h2>PVP</h2><p class="mut">${s.cargas} de ${S.CARGAS} ataques guardados (os mesmos do Saquear)${s.cargas < S.CARGAS ? `, mais um em <span data-recarga>${tempo(s.recarga)}</span>` : ''}. Sua equipe luta contra a equipe do outro jogador e o portão do abrigo. Se perder, volta ferida.</p></div></div>`
+  if (!conta) return `${cabeca}<p class="mut">Entre numa conta para atacar outros jogadores.</p>`
+  if (jogadores.erro) return `${cabeca}<p class="mut">${jogadores.erro}</p>`
+  if (!jogadores.apelido) return `${cabeca}<p class="mut">Escolha um apelido no Ranking para atacar outros jogadores: é o nome que eles vão ver.</p>`
+  const escudo = jogadores.escudo && jogadores.escudo > Date.now() ? `<p class="mais">Seu abrigo está protegido de ataques por mais ${tempo((jogadores.escudo - Date.now()) / 1000)}.</p>` : ''
+  const meu = M.poderDaEquipe(e)
+  const lutas = s.registro.filter((r) => r.jogador).slice(0, 5).map((r) => {
+    const frase = r.tipo === 'feito' ? (r.vitoria ? `Você venceu ${esc(r.nome)}` : `${esc(r.nome)} segurou seu ataque`) : r.vitoria ? `${esc(r.nome)} venceu seu abrigo` : `Você segurou ${esc(r.nome)}`
+    return `<li class="${(r.tipo === 'feito') === r.vitoria ? 'bom' : 'ruim'}"><b>${frase}</b><span class="mut">há ${tempo(s.tempo - r.em + 1)}</span>${Object.keys(r.valores).length ? `<span class="custo">${r.tipo === 'feito' ? '+' : '−'} ${valores(r.valores)}</span>` : ''}</li>`
+  }).join('')
+  return `${cabeca}${escudo}${`<div class="porapelido"><label for="apelidoalvo">Atacar um jogador pelo apelido</label><div><input id="apelidoalvo" data-k="apelidoalvo" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Apelido" value="${esc(apelidoAlvo)}">${botao('atacarNome', 'Atacar', {}, 'class="forte"')}</div><small class="mut">Vale a mesma regra do mapa: Central de Comando até 2 níveis de diferença e abrigo sem proteção. A luta é sua equipe contra a equipe dele e o portão do abrigo.</small></div>`}
+    <h3>Abrigos ao seu alcance</h3>${jogadores.lista.length ? `<div class="lista">${jogadores.lista.map((j) => cartaoJogador(j, meu)).join('')}</div>` : '<p class="mut">Nenhum abrigo de jogador com a Central parecida está sem proteção agora.</p>'}
+    ${lutas ? `<h3>Últimas lutas</h3><ul class="registro">${lutas}</ul>` : ''}`
 }
 function abaSaque() {
   if (!M.saqueAberto(e)) return `<h2>Saquear</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode saquear acampamentos e abrigos de outros jogadores. Eles também podem saquear o seu.</p>`
@@ -138,11 +163,10 @@ function abaSaque() {
     return `${cabeca}${linhas ? `<ul class="registro">${linhas}</ul>` : '<p class="mut">Nenhum saque ainda.</p>'}`
   }
   const alvos = alvosDoMapa()
-  const aviso = !conta ? 'Entre numa conta para ver abrigos de outros jogadores no mapa.' : jogadores.erro || (!jogadores.apelido ? 'Escolha um apelido no Ranking para saquear outros jogadores: é o nome que eles vão ver.' : !jogadores.lista.length ? 'Nenhum abrigo de jogador com a Central parecida está sem proteção agora.' : '')
+  const aviso = 'Abrigos de outros jogadores ficam na aba PVP.'
   const ordem = [...alvos].sort((a, b) => b.sel - a.sel)
   return `${cabeca}<div class="mapasaque"><canvas id="mapasaque" width="${MAPA.largura}" height="${MAPA.altura}" data-mapa role="img" aria-label="Mapa com seu abrigo no centro e os alvos em volta"></canvas>
-    <p class="mut legenda"><span class="m npc"></span>Acampamento <span class="m jog"></span>Jogador. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
-    ${conta && jogadores.apelido ? `<div class="porapelido"><label for="apelidoalvo">Atacar um jogador pelo apelido</label><div><input id="apelidoalvo" data-k="apelidoalvo" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Apelido" value="${esc(apelidoAlvo)}">${botao('atacarNome', 'Atacar', {}, 'class="forte"')}</div><small class="mut">Vale a mesma regra do mapa: Central de Comando até 2 níveis de diferença e abrigo sem proteção. A luta é sua equipe contra a equipe dele e o portão do abrigo.</small></div>` : ''}
+    <p class="mut legenda"><span class="m npc"></span>Acampamento. Toque num alvo no mapa para ver os detalhes. O mapa troca os acampamentos a cada ${S.RENOVA / 3600} horas (próxima troca em <span data-renova>${tempo(s.renova)}</span>).</p></div>
     ${aviso ? `<p class="mut">${aviso}</p>` : ''}<div class="lista">${ordem.map(cartaoAlvo).join('')}</div>`
 }
 let apelidoAlvo = ''
@@ -208,7 +232,7 @@ const ORDENS = {
 }
 
 const ABAS = {
-  equipe: ['Equipe', () => 0, () => {
+  equipe: ['Ao vivo', () => 0, () => {
     const time = M.membros(e)
     if (!time.length) return `<h2>Equipe</h2><p class="mut">Ninguém na equipe agora. ${e.voltam.length ? 'A equipe está ferida e volta quando sarar, ou' : 'Ponha'} sobreviventes saudáveis na equipe pela aba Sobreviventes.</p>`
     const h = time.find((x) => x.id === escolhido) ?? time[0]
@@ -233,7 +257,7 @@ const ABAS = {
       </div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div></div>`
   }],
 
-  grupo: ['Sobreviventes', () => e.resgates, () => {
+  grupo: ['Equipe', () => e.resgates, () => {
     const cheio = e.grupo.length >= M.grupoMax(e)
     const f = filtroGente
     const lista = e.grupo.filter((h) => (!f.funcao || M.funcao(h) === f.funcao) && (!f.raridade || h.raridade === f.raridade) && (!f.situacao || SITUACOES[f.situacao][1](h)))
@@ -283,7 +307,7 @@ const ABAS = {
       ${M.petsDaEquipe(e).length ? `<h3>Com a equipe</h3><div class="lista">${M.petsDaEquipe(e).map((p) => cartaoPet(p, `<span class="mut">Com ${donoDe(p).nome}</span>` + treino(p))).join('')}</div>` : ''}`
   }],
 
-  abrigo: ['Abrigo', () => (M.abrigoAberto(e) ? Math.min(A.FILA - e.abrigo.obras.length, [...A.CONSTRUCOES.keys()].filter((n) => A.podeSubir(e.abrigo, n) && A.temRecursos(e.abrigo, e.sucata, A.custoObra(n, A.nivelFuturo(e.abrigo, n) + 1))).length) : 0), () => {
+  abrigo: ['Seu abrigo', () => (M.abrigoAberto(e) ? Math.min(A.FILA - e.abrigo.obras.length, [...A.CONSTRUCOES.keys()].filter((n) => A.podeSubir(e.abrigo, n) && A.temRecursos(e.abrigo, e.sucata, A.custoObra(n, A.nivelFuturo(e.abrigo, n) + 1))).length) : 0), () => {
     if (!M.abrigoAberto(e)) return `<h2>Abrigo</h2><p class="mut">Depois da fase ${M.nomeFase(A.ABRIGO)}, o grupo ocupa um prédio e monta um abrigo: horta, cisterna, ferro-velho e mais. Quem fica fora da equipe trabalha lá.</p>`
     const a = e.abrigo
     const b = M.balanco(e)
@@ -307,6 +331,8 @@ const ABAS = {
   }],
 
   saquear: ['Saquear', () => (M.saqueAberto(e) && M.membros(e).length ? e.saque.cargas : 0), abaSaque],
+  pvp: ['PVP', () => 0, abaPvp],
+  mercado: ['Mercado', () => 0, () => '<h2>Mercado</h2><p class="mut">Em breve.</p>', true],
 
   baus: ['Baús', () => e.baus.length, () => {
     const pct = (v) => `${fmt(v * 100)}%`
@@ -351,7 +377,7 @@ const ABAS = {
 // ---------- Ações ----------
 
 const ACOES = {
-  aba: ({ v }) => { aba = v; if (v === 'saquear') buscarJogadores(); if ($('caixa').open) $('caixa').close() },
+  aba: ({ v }) => { aba = v; if (v === 'saquear' || v === 'pvp') buscarJogadores(); if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
   melhorEquipe: () => {
@@ -396,7 +422,7 @@ const ACOES = {
   opcaoSaque: ({ v }) => { opcaoSaque = v; if (v === 'defesa') buscarJogadores(true) },
   saquear: async ({ t, id }) => {
     if (t === 'npc') return contarSaque(agir('saquearNpc', Number(id)))
-    if (await perguntar(`Saquear ${id}?`, `Gasta 1 dos seus saques. Se a equipe perder, volta ferida.`, 'Saquear')) await saquearJogador(id)
+    if (await perguntar(`Atacar ${id}?`, 'Gasta 1 dos seus saques. Sua equipe luta contra a equipe dele e o portão do abrigo. Se perder, volta ferida.', 'Atacar')) await saquearJogador(id)
   },
   atacarNome: async () => {
     const nome = ($('apelidoalvo')?.value ?? '').trim()
@@ -578,7 +604,7 @@ function recado(s) {
 }
 
 // o menu em seções, cada uma com sua cor
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'baus']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'saquear']]]
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'baus', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
 
 // ---------- Redesenho do painel ----------
 
@@ -600,7 +626,7 @@ function pintar(onde) {
 function faixaDaEquipe() {
   const cartoes = M.membros(e).map((h) => `<button type="button" data-a="abrir" data-k="abrir${h.id}" data-id="${h.id}" aria-pressed="${aba === 'equipe' && h.id === escolhido}" style="--c:${rar(h).color}">
     <span class="foto">${retrato(h)}<em data-caido="${h.id}" hidden>Caiu</em></span>
-    <span class="dados"><b>${h.nome}</b><span class="tag">${rar(h).name}</span><small class="pdr"><i>Poder <b>${fmt(M.poder(e, h))}</b></i><span>Nv. ${h.nivel}</span></small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span><small class="hab" data-hab="${h.id}"></small></span></button>`)
+    <span class="dados"><b>${h.nome}</b><small>Nv. ${h.nivel} · ${M.FUNCOES[M.funcao(h)]}</small><small class="pdr">${fmt(M.poder(e, h))} de poder</small><span class="barra vida"><i data-vida="${h.id}"></i></span><span class="barra"><i data-xp="${h.id}"></i></span></span></button>`)
   while (cartoes.length < M.EQUIPE_MAX) cartoes.push(`<button type="button" class="vazio" data-a="aba" data-k="vaga${cartoes.length}" data-v="grupo">Vaga livre</button>`)
   return cartoes.join('')
 }
@@ -611,7 +637,11 @@ function painel(ja) {
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
-    const aBotao = (k) => { const [n, conta] = ABAS[k]; return botao('aba', `<canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${n.length > 10 ? ' class="longo"' : ''}`) }
+    const aBotao = (k) => {
+      const [n, conta, , breve] = ABAS[k]
+      if (breve) return `<button type="button" class="embreve" disabled><canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}<small>Em breve</small></span></button>`
+      return botao('aba', `<canvas class="icone" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas><span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${n.length > 10 ? ' class="longo"' : ''}`)
+    }
     $('abas').innerHTML = SECOES.map(([titulo, cor, ks]) => `<div class="secao" style="--g:${cor}"><small>${titulo}</small><div>${ks.map(aBotao).join('')}</div></div>`).join('')
     $('painel').innerHTML = ABAS[aba][2]()
     $('time').innerHTML = faixaDaEquipe()
@@ -627,8 +657,13 @@ function aoVivo() {
   const fora = e.local !== 'luta'
   const feridos = e.grupo.filter((h) => h.ferido)
   texto('fase', fora ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
-  texto('zona', fora ? (e.local === 'curando' ? `Cuidando dos feridos. A equipe sai em ${tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e))}` : 'Parados até você mandar sair') : e.parada ? 'Repetindo esta fase' : e.treino ? `Treinando: ${e.treino} para tentar de novo` : M.zona(e.fase))
-  texto('resto', fora ? `Próxima luta: setor ${M.nomeFase(e.fase)}` : `${l.espera.length + l.zumbis.length} de ${l.total} zumbis`)
+  const curando = e.local === 'curando' ? tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e)) : ''
+  texto('estado', fora ? (curando ? `Feridos: saem em ${curando}` : 'No abrigo') : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
+  if ($('estado').dataset.v !== String(fora)) { $('estado').dataset.v = String(fora); $('estado').className = `estado ${fora ? 'fora' : 'luta'}` }
+  texto('ondat', fora ? 'Próxima luta' : 'Zumbis')
+  if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`
+  texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${M.zona(e.fase)}`)
+  texto('resto', fora ? `Setor ${M.nomeFase(e.fase)}` : `${l.total - l.espera.length - l.zumbis.length} / ${l.total}`)
   texto('ordem', fora ? 'Sair para lutar' : 'Voltar ao abrigo')
   $('ordem').classList.toggle('forte', fora)
   $('tela').setAttribute('aria-label', fora ? 'O abrigo e suas construções' : 'Batalha automática entre sua equipe e os zumbis')
