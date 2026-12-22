@@ -262,3 +262,14 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 .garantia p{margin:0;font-size:13px}
 @media (max-width:900px){.combinar{grid-template-columns:1fr}.vagas{grid-template-columns:repeat(4,1fr)}.vaga{width:auto}.chips .chip{min-width:0;flex:1 1 30%}}
 .combinar~.acoes+p.mut{margin-top:10px}
+/* Menu numa linha só em telas médias: as seções não quebram, os botões encolhem e, mais apertado, o ícone sobe para cima do nome */
+@media (min-width:641px) and (max-width:1260px){
+  #abas{flex-wrap:nowrap}
+  .secao{flex:1 1 auto;min-width:0;padding:10px 6px 0}
+  .secao>div{flex-wrap:nowrap}
+  #abas button,#abas button.longo{padding:8px 6px 10px;gap:6px;font-size:13px}
+}
+@media (min-width:641px) and (max-width:1100px){
+  #abas button,#abas button.longo{flex-direction:column;gap:3px;padding:6px 4px 8px;font-size:12px}
+  #abas button span small{display:none}
+}

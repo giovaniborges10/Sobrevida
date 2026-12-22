@@ -46,12 +46,12 @@ export const FERIDO = 2 * 60 // segundos para quem caiu se recuperar no abrigo, 
 export const RECUAR = { primeiro: 'quando alguém cai', metade: 'quando metade cai', todos: 'só quando todos caem' }
 export const OFICINA = 10 // a Oficina e os pets abrem depois do primeiro Blindado
 
+// Melhorias da equipe: não se compram mais (a aba saiu); os níveis comprados antes continuam valendo.
 export const MELHORIAS = {
   ATQ: { nome: 'Afiar as armas', i: 1 },
   VID: { nome: 'Reforçar a saúde', i: 0 },
   DEF: { nome: 'Costurar proteção', i: 2 },
 }
-export const custo = (e, m) => Math.round(25 * pot(1.15, e.melhorias[m]))
 export const xpProximo = (nivel) => Math.round(45 * pot(1.32, Math.min(nivel, 20) - 1) * pot(1.18, nivel - 20))
 
 // Como cada função luta com a arma inicial. "maos" são alvos extras com armas de perto.
@@ -893,15 +893,6 @@ export function abrirBaus(e, r) {
   return { r: ordem[0].r, achados, baus: ordem.length }
 }
 
-export function melhorar(e, m) {
-  if (!Object.hasOwn(MELHORIAS, m)) return false
-  const preco = custo(e, m)
-  if (e.sucata < preco) return false
-  e.sucata -= preco
-  e.melhorias[m]++
-  atualizar(e)
-  return true
-}
 
 // Recalcula quem está lutando sem reiniciar a fase.
 function atualizar(e) {

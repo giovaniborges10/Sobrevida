@@ -81,6 +81,7 @@
     <div class="acoes"><button class="forte">Salvar senha</button></div>
   </form>
   <div id="logado" hidden><h2>Sua conta</h2><dl id="infoconta" class="infoconta"></dl><p class="mut">A partida é salva na nuvem.</p><div class="acoes"><button type="button" id="sair">Sair da conta</button><button type="button" id="zerar" class="perigo">Zerar a partida</button><button type="button" id="apagarconta" class="perigo">Apagar conta</button></div><p class="erro" role="alert" id="apagarerro"></p><p class="miudo"><a href="/privacidade.html" target="_blank">Política de privacidade</a></p></div>
+  <div class="acoes partida"><button type="button" data-a="ajuda">Como jogar</button><button type="button" data-a="velocidade" id="velocidade" hidden>Velocidade 1×</button><button type="button" data-a="recomecar" id="recomecar" class="perigo" hidden>Recomeçar do zero</button></div>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
 <dialog id="batalha" aria-labelledby="batalhat"><h2 id="batalhat">Ataque</h2><div id="batalhac"></div><form method="dialog"><button class="forte" id="batalhab">Pular</button></form></dialog>
@@ -90,7 +91,7 @@
   <h2 id="ajudat">Como jogar</h2>
   <ul class="dicas">
     <li>Sua equipe luta sozinha, fase por fase, e continua até com o jogo fechado, por até 8 horas.</li>
-    <li>Gaste a sucata em <b>Melhorias</b>. Elas valem para a equipe inteira.</li>
+    <li>Gaste a sucata no <b>abrigo</b> e na <b>Forja</b>: combine itens para subir de raridade e refine os melhores.</li>
     <li>Gente nova chega quando você derrota o <b>chefão de um setor</b>. Misture funções: quem segura a horda na frente e quem cura atrás.</li>
     <li>Zumbis deixam itens e baús. O botão <b>Equipar melhores</b> escolhe os itens por você.</li>
     <li>A <b>Qualidade</b>, de 0 a 100, diz se aquele sobrevivente nasceu bom. Cópias iguais podem <b>ascender</b> para uma raridade maior.</li>

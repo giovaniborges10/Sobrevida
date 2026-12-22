@@ -434,10 +434,6 @@ const ABAS = {
   }],
 
   forja: ['Forja', () => 0, abaForja],
-  melhorias: ['Melhorias', () => 0, () => `<h2>Melhorias</h2><p class="mut">Valem para a equipe inteira. Cada nível dá mais ${fmt((M.GANHO_MELHORIA - 1) * 100)}% sobre o anterior.</p>
-      <div class="melhorias">${Object.entries(M.MELHORIAS).map(([k, m]) => botao('melhorar', `<span>${m.nome}<small>Nível ${e.melhorias[k]}: +${fmt((I.pot(M.GANHO_MELHORIA, e.melhorias[k]) - 1) * 100)}% de ${ROTULOS[k].toLowerCase()}</small></span><b>${fmt(M.custo(e, k))}</b>`, { m: k }, `class="forte" data-preco="${M.custo(e, k)}"`)).join('')}</div>
-      <h2>Partida</h2><p class="mut">${conta ? '' : 'A velocidade é só para teste e não existe na conta. '}Com a aba fechada, o jogo continua por até 8 horas.</p>
-      <div class="acoes">${botao('ajuda', 'Como jogar')}${conta ? '' : botao('velocidade', `Velocidade ${velocidade}×`)}${botao('recomecar', 'Recomeçar do zero')}</div>`],
 }
 
 // ---------- Ações ----------
@@ -532,12 +528,12 @@ const ACOES = {
     const p = e.pets.find((x) => x.id === Number(id))
     if (p && (await perguntar(`Soltar ${p.nome}?`, `Você recebe ${fmt(Pt.valorPet(p, e.recorde))} de sucata e não dá para desfazer.`, 'Soltar'))) agir('soltarPet', p.id)
   },
-  melhorar: ({ m }) => agir('melhorar', m),
   equipar: ({ s, id }) => { agir('equipar', escolhido, s, Number(id)); $('caixa').close() },
   desequipar: ({ s }) => { agir('desequipar', escolhido, s); $('caixa').close() },
-  velocidade: () => { velocidade = { 1: 3, 3: 10, 10: 1 }[velocidade] },
+  velocidade: () => { velocidade = { 1: 3, 3: 10, 10: 1 }[velocidade]; texto('velocidade', `Velocidade ${velocidade}×`) },
   ajuda: () => $('ajuda').showModal(),
   recomecar: async () => {
+    if ($('conta').open) $('conta').close()
     if (await perguntar('Recomeçar do zero?', 'Você perde todos os sobreviventes, itens e progresso.', 'Apagar e recomeçar')) {
       if (!conta) localStorage.removeItem(CHAVE)
       mostrarEscolha(true)
@@ -701,9 +697,9 @@ function recado(s) {
 
 // o menu em seções, cada uma com sua cor
 // Ícone de cada aba do menu (public/menu)
-const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', melhorias: 'melhorias', abrigo: 'seu-abrigo', mercado: 'mercado' }
+const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', abrigo: 'seu-abrigo', mercado: 'mercado' }
 const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets', 'melhorias']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
 
 // ---------- Redesenho do painel ----------
 
@@ -853,7 +849,7 @@ function comecar(p) {
   painel(true)
   scrollTo(0, 0)
   avisarSaques()
-  if (!localStorage.getItem(AJUDA)) { // só quem está começando vê sozinho; os outros acham em Melhorias
+  if (!localStorage.getItem(AJUDA)) { // só quem está começando vê sozinho; os outros acham na janela da Conta
     localStorage.setItem(AJUDA, '1')
     if (e.recorde <= 1) $('ajuda').showModal()
   }
@@ -1044,6 +1040,9 @@ const explicar = (erro) => ERROS[erro.code] ?? (erro.status ? `O servidor recuso
 
 function abrirConta(qual = conta ? 'logado' : 'entrar') {
   for (const id of ['entrar', 'novasenha', 'logado']) $(id).hidden = id !== qual
+  // sem conta: a velocidade de teste e o Recomeçar ficam aqui (na conta, o Zerar a partida faz o mesmo)
+  $('velocidade').hidden = $('recomecar').hidden = !!conta || !e
+  texto('velocidade', `Velocidade ${velocidade}×`)
   for (const p of $('conta').querySelectorAll('.erro')) p.textContent = ''
   if (qual === 'logado') mostrarInfoConta()
   if (!$('conta').open) $('conta').showModal()

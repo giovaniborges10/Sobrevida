@@ -206,12 +206,8 @@ test('luta não tem limite de tempo: continua até a horda morrer', () => {
   assert.equal(e.quedas, 0)
 })
 
-test('melhoria cobra sucata, e o nível para no máximo da raridade', () => {
+test('o nível para no máximo da raridade', () => {
   const e = M.novoJogo('Glênio', sementes(3))
-  assert.equal(M.melhorar(e, 'ATQ'), false)
-  e.sucata = 30
-  assert.equal(M.melhorar(e, 'ATQ'), true)
-  assert.equal(e.sucata, 5)
   Object.assign(e.grupo[0], { nivel: 19, xp: 1e9 })
   M.avancar(e, 60)
   assert.equal(e.grupo[0].nivel, 20)
