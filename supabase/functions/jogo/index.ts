@@ -8,11 +8,13 @@ const chaves = Deno.env.get('SUPABASE_SECRET_KEYS')
 const banco = createClient(Deno.env.get('SUPABASE_URL')!, chaves ? JSON.parse(chaves).default : Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } })
 
 const DIA = 24 * 3600 * 1000
-// VIP liberado à mão (tabela vips, função dar_vip). Devolve a data de fim, ou null.
+// VIP de lançamento: toda conta, nova ou antiga, tem VIP até esta data (30 dias a partir de 23/12/2026, fim do dia em Brasília).
+const VIP_LANCAMENTO = Date.parse('2027-01-23T03:00:00Z')
+// VIP liberado à mão (tabela vips, função dar_vip) ou o de lançamento, o que durar mais. Devolve a data de fim, ou null.
 async function vipAte(user_id: string): Promise<number | null> {
   const { data, error } = await banco.from('vips').select('ate').eq('user_id', user_id).maybeSingle()
   if (error) throw error
-  const ate = data ? Date.parse(data.ate) : 0
+  const ate = Math.max(data ? Date.parse(data.ate) : 0, VIP_LANCAMENTO)
   return ate > Date.now() ? ate : null
 }
 // Apelido e ranking. Devolve [status, corpo].
