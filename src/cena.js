@@ -195,10 +195,10 @@ function chuva(dt) {
 
 // ---------- Abrigo pintado (public/abrigo/patio.webp, 1999 × 864) ----------
 // A cena mostra uma faixa da arte (2,5 : 1). Cada construção tem seu retângulo na arte; as que ainda não existem ficam
-// apagadas, e as que a arte não mostra (Destilaria, Armadilhas) ficam só na aba Seu abrigo. A arte é o panorama
-// original com um anexo de 463 px à esquerda, onde ficam a Fábrica e o Laboratório.
+// apagadas. A arte é o panorama original com um anexo de 463 px à esquerda (Fábrica, Laboratório e Destilaria);
+// as Armadilhas são as estacas em frente ao muro, e por isso têm dois retângulos (um de cada lado do portão).
 const PATIO = typeof Image === 'function' ? Object.assign(new Image(), { src: '/abrigo/patio.webp' }) : null
-const RECORTE = { x: 30, y: 72, w: 1969, h: 788 }
+const RECORTE = { x: 0, y: 64, w: 1999, h: 800 }
 const ANEXO = 463 // os retângulos abaixo estão em pixels do panorama original (o anexo fica em x negativo)
 const NA_ARTE = Object.fromEntries(Object.entries({
   Enfermaria: [78, 330, 195, 135],
@@ -206,7 +206,7 @@ const NA_ARTE = Object.fromEntries(Object.entries({
   'Central de Comando': [555, 185, 445, 285],
   Depósito: [1020, 290, 300, 175],
   'Torre de Vigia': [1355, 185, 130, 290],
-  Horta: [-403, 510, 783, 165], // os canteiros do anexo e os do original
+  Horta: [-303, 510, 703, 165], // os canteiros do anexo e os do original
   Cisterna: [415, 478, 140, 195],
   Gerador: [565, 550, 140, 120],
   Alojamento: [770, 485, 210, 195],
@@ -215,7 +215,9 @@ const NA_ARTE = Object.fromEntries(Object.entries({
   Muros: [560, 690, 420, 74],
   Fábrica: [-459, 265, 241, 195],
   Laboratório: [-213, 333, 212, 132],
-}).map(([n, [x, y, w, h]]) => [n, [x + ANEXO, y, w, h]]))
+  Destilaria: [-445, 478, 148, 195],
+  Armadilhas: [[-463, 812, 1063, 52], [850, 812, 686, 52]],
+}).map(([n, r]) => [n, (Array.isArray(r[0]) ? r : [r]).map(([x, y, w, h]) => [x + ANEXO, y, w, h])]))
 const NA_CENA = LARG / RECORTE.w
 const naCena = ([x, y, w, h]) => ({ x: (x - RECORTE.x) * NA_CENA, y: (y - RECORTE.y) * NA_CENA, w: w * NA_CENA, h: h * NA_CENA })
 const ponto = (x, y) => { const q = naCena([x + ANEXO, y, 0, 0]); return [q.x, q.y] }
@@ -224,7 +226,7 @@ const FILA_PATIO = (i) => ponto(614 + i * 65, i % 2 ? 503 : 522)
 const MACAS_PATIO = [[138, 488], [238, 488], [92, 522], [192, 522], [292, 522], [392, 522]].map(([x, y]) => ponto(x, y))
 const TAM = PX * 1.8, TAM_ARTE = ESC * 0.55 // personagens na escala da arte
 // Os moradores (quem não está na equipe, nem ferido, nem fora) andam pelos dois caminhos de pedra, de um lado ao outro.
-const CAMINHOS = [{ y: 497, de: -420, ate: 1480 }, { y: 694, de: -430, ate: 1500 }]
+const CAMINHOS = [{ y: 497, de: -440, ate: 1480 }, { y: 694, de: -450, ate: 1500 }]
 function moradores(e) {
   const livres = e.grupo.filter((h) => !e.equipe.includes(h.id) && !h.ferido && !h.fora).slice(0, 6)
   if (livres.length < 3) { // abrigo vazio demais: completa com sobreviventes que ainda não entraram no grupo
@@ -268,10 +270,11 @@ function abrigoPintado(c, e, t, dt) {
   c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'
   c.drawImage(PATIO, RECORTE.x, RECORTE.y, RECORTE.w, RECORTE.h, 0, 0, W, H)
   areasDoAbrigo = []
-  for (const [nome, ret] of Object.entries(NA_ARTE)) {
+  for (const [nome, rets] of Object.entries(NA_ARTE)) {
     if (!A.CONSTRUCOES.has(nome)) continue
     const nv = A.nivel(a, nome)
     const livre = A.nivelFuturo(a, A.CENTRAL) >= A.CONSTRUCOES.get(nome).abre
+    rets.forEach((ret, i) => {
     const q = naCena(ret)
     if (!nv) { // ainda não construída: a parte da arte fica sem cor e escura
       c.save(); c.beginPath(); c.roundRect(q.x * k, q.y * k, q.w * k, q.h * k, 18); c.clip()
@@ -279,16 +282,16 @@ function abrigoPintado(c, e, t, dt) {
       c.globalCompositeOperation = 'multiply'; c.fillStyle = livre ? '#8a8496' : '#55505e'; c.fillRect(q.x * k, q.y * k, q.w * k, q.h * k)
       c.restore()
     }
-    if (nv || livre) areasDoAbrigo.push({ nome, nv, ...q })
+    if (nv || livre) areasDoAbrigo.push({ nome, nv, ...q, extra: i > 0 }) // só o primeiro retângulo leva o rótulo
+    })
   }
-  const foco = areasDoAbrigo.find((x) => x.nome === focoAbrigo)
-  if (foco) { c.save(); c.strokeStyle = '#ffe2a0'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(foco.x * k, foco.y * k, foco.w * k, foco.h * k, 18); c.stroke(); c.restore() }
+  for (const foco of areasDoAbrigo.filter((x) => x.nome === focoAbrigo)) { c.save(); c.strokeStyle = '#ffe2a0'; c.lineWidth = 4; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(foco.x * k, foco.y * k, foco.w * k, foco.h * k, 18); c.stroke(); c.restore() }
   c.imageSmoothingEnabled = false
   c.drawImage(baixo, 0, 0, W, H)
   c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = '#14041f'; c.lineWidth = 6
   c.font = `30px ${FONTE}`
   const rotulo = (s, x, y, cor) => { const m = c.measureText(s).width / 2 + 8; x = Math.min(Math.max(x * K, m), W - m); c.strokeText(s, x, y * K); c.fillStyle = cor; c.fillText(s, x, y * K) }
-  for (const ar of areasDoAbrigo) {
+  for (const ar of areasDoAbrigo.filter((x) => !x.extra)) {
     const forte = ar.nome === focoAbrigo
     if (ar.nv) rotulo(forte ? `${ar.nome} ${ar.nv}` : String(ar.nv), ar.x + ar.w / 2, ar.y + 9, forte ? '#ffe2a0' : '#d9cfae')
     else if (forte) rotulo(`Construir ${ar.nome}`, ar.x + ar.w / 2, ar.y + ar.h / 2, '#c8d8a8')
