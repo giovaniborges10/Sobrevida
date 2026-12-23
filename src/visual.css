@@ -40,7 +40,7 @@ header button{font:800 14px var(--n);text-transform:none;letter-spacing:0;paddin
 .secao{display:flex;flex-direction:column;flex:1 1 auto;padding:10px 14px 0;border-left:1px solid var(--borda)}
 .secao:first-child{border-left:0;padding-left:0}
 .secao>small{color:var(--g);text-align:left;border:0;margin:0 0 6px;padding:0 0 6px;background:linear-gradient(var(--borda),var(--borda)) left bottom/100% 1px no-repeat;text-shadow:none}
-.secao:nth-child(1){--g:var(--ouro)}.secao:nth-child(2){--g:var(--agua)}.secao:nth-child(3){--g:#e3a07a}
+.secao:nth-child(1){--g:var(--ouro)}.secao:nth-child(2){--g:var(--agua)}.secao:nth-child(3){--g:#e3a07a}.secao:nth-child(4){--g:#e07ad0}
 .secao>div{display:flex;gap:2px;flex-wrap:wrap}
 #abas button{position:relative;display:flex;flex-direction:row;align-items:center;gap:8px;width:auto;min-width:0;flex:1 1 0;justify-content:center;min-height:40px;padding:8px 12px 10px;background:none;border:0;border-radius:var(--raio) var(--raio) 0 0;box-shadow:none;color:#c6d3d6;font:800 14px var(--n);letter-spacing:0;text-transform:none;text-shadow:none}
 #abas button span{text-shadow:none;overflow:visible;white-space:nowrap;display:flex;flex-direction:column;line-height:1.1}
@@ -263,7 +263,7 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 @media (max-width:900px){.combinar{grid-template-columns:1fr}.combinar .vagas{grid-template-columns:repeat(4,1fr)}.vaga{width:auto}.chips .chip{min-width:0;flex:1 1 30%}}
 .combinar~.acoes+p.mut{margin-top:10px}
 /* Menu numa linha só em telas médias: as seções não quebram, os botões encolhem e, mais apertado, o ícone sobe para cima do nome */
-@media (min-width:641px) and (max-width:1260px){
+@media (min-width:641px){
   #abas{flex-wrap:nowrap}
   .secao{flex:1 1 auto;min-width:0;padding:10px 6px 0}
   .secao>div{flex-wrap:nowrap}
@@ -300,3 +300,50 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 @keyframes saiu-aparece{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.bau-arte.abre{animation:none;background-position:100% 0}.aberto .saiu li{animation:none}.cartao.bau:hover .bau-arte{animation:none}}
 .bau-arte.mini{width:36px;height:36px}
+
+/* Mercado: o balcão do comerciante */
+.balcao{margin-top:16px}.balcao>h3{font:900 17px var(--n);color:var(--ouro3);margin:0}.balcao>p{margin:2px 0 8px}
+.ofertas{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.oferta{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;padding:10px 12px;border:1px solid var(--borda);border-radius:var(--raio);background:var(--cartao);box-shadow:inset 3px 0 var(--c,var(--agua))}
+.oferta h3{font:900 15px var(--n);margin:0;color:var(--c,var(--osso))}
+.oferta p{display:flex;align-items:center;gap:6px;margin:2px 0}.oferta p .icone{width:20px;height:20px}
+.oferta .icone,.oferta .bau-arte{width:44px;height:44px}
+.oferta b.ganha{color:var(--musgo)}
+.oferta button{grid-column:1/-1}.oferta.sem{opacity:.72}
+.estoque.mini{display:flex;align-items:center;gap:6px;font-size:18px}.estoque.mini .icone{width:28px;height:28px}
+.embreve-mercado{opacity:.75;border:1px dashed var(--borda2);border-radius:var(--raio);padding:10px 12px}
+
+/* Loja: vitrine em tons de noite roxa, cada pacote com sua cor e cantos marcados */
+.loja{display:flex;flex-direction:column;gap:14px;--roxo:#1c1533;--roxo2:#2a1f4a}
+.loja h2{font:700 24px var(--t);color:var(--ouro3);margin:2px 0;letter-spacing:0}
+.loja-aviso{margin:0;padding:8px 12px;border-radius:var(--raio);background:#2a2212;border:1px solid #6b5420;color:#f6dc9a;font-weight:800}
+.vitrine{position:relative;padding:14px 16px;border:2px solid var(--c,#f2b544);border-radius:4px;background:linear-gradient(120deg,var(--roxo) 0%,var(--roxo2) 60%,#15233a 100%)}
+.vitrine header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.vitrine header p{margin:0;color:#cfc6e8}
+.selo{display:inline-block;padding:2px 8px;background:#c7232f;color:#fff;font:900 11px var(--n);border:1px solid #ff8a8a}
+.selo-ouro{color:var(--ouro3);font:900 12px var(--n);letter-spacing:.06em}
+.relogio{padding:6px 12px;border:2px solid #e0405a;background:#140c1c;text-align:center}
+.relogio small{display:block;color:#f08a9a;font:900 11px var(--n)}.relogio b{font:700 20px var(--t);color:#fff}
+.pacotes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px}
+.pacote{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 12px 12px;border:2px solid var(--c);background:radial-gradient(circle at 50% 0,color-mix(in srgb,var(--c) 28%,transparent),transparent 70%),#140f24;text-align:center}
+.pacote::before,.pacote::after{content:"";position:absolute;width:8px;height:8px;background:var(--c);top:-5px;left:-5px}.pacote::after{left:auto;right:-5px}
+.pacote>em{position:absolute;top:-11px;padding:1px 8px;background:#140f24;border:1px solid var(--c);color:var(--c);font:900 11px var(--n);font-style:normal}
+.pacote h3{font:700 16px var(--t);color:#fff;margin:2px 0}
+.pacote ul,.vitrine .brindes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:13px;color:#ddd6f0}
+.pacote li,.vitrine .brindes li{display:flex;align-items:center;justify-content:center;gap:6px}
+.pacote li .icone,.pacote li .bau-arte,.brindes li .icone,.brindes li .bau-arte{width:28px;height:28px}
+.preco{margin:4px 0 0;font:700 20px var(--t);color:#7cf09a}.preco s{color:#8a82a8;font-size:13px}.preco .dia{color:#9fe8ff}
+.preco.grande{font-size:30px;color:#fff}
+.dia{display:inline-flex;align-items:center;gap:3px}
+.comprar{width:100%;margin-top:auto;padding:7px;background:#4a4458;color:#cfc8de;border:1px solid #6a6280;font:900 13px var(--n);cursor:not-allowed}
+.vitrine.fundador{--c:#e07ad0;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(110deg,#1a1230,#3a1d4f 55%,#4a2a1a)}
+.vitrine.fundador h2{font-size:30px;color:#ffe9a8}
+.vitrine .brindes{flex-direction:row;flex-wrap:wrap;gap:8px;margin-top:8px}
+.vitrine .brindes li{flex-direction:column;width:92px;padding:6px;border:1px solid #6b4a8a;background:#0e0a1a99;font-size:12px;text-align:center}
+.vitrine .lado{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:8px;min-width:180px}
+.vitrine.pacto{--c:#f2b544;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(110deg,#1c1533,#2b2350 60%,#33305a)}
+.vitrine.diamantes{--c:#4fb4e6;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.pilhas{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.pilhas button{position:relative;flex:1;min-width:92px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 8px 8px;border:1px solid #3a6a8a;background:#10203a;color:#fff;font:700 18px var(--t);cursor:not-allowed;opacity:1}
+.pilhas button small{font:800 13px var(--n);color:#9fc7e0}.pilhas button i{position:absolute;top:-9px;right:6px;padding:0 5px;background:#2f8a3a;color:#fff;font:900 11px var(--n);font-style:normal}
+@media (max-width:600px){.vitrine .lado{align-items:stretch;width:100%}.vitrine.diamantes{flex-direction:column;align-items:stretch}.pilhas button{min-width:40%}.loja h2{font-size:20px}.vitrine.fundador h2{font-size:24px}}

@@ -122,6 +122,15 @@ DESENHOS.mercado = (c) => {
   c.lineWidth = 5; c.strokeStyle = TINTA; c.lineJoin = 'round'; c.beginPath(); c.moveTo(12, 44); c.lineTo(22, 18); c.lineTo(74, 18); c.lineTo(84, 44); c.closePath(); c.stroke()
   forma(c, elipse(40, 70, 6, 6), '#ffd36a', 3); forma(c, elipse(56, 70, 6, 6), '#7cc85a', 3)
 }
+// Diamante lapidado (Loja).
+DESENHOS.loja = (c) => {
+  const topo = (k) => { k.moveTo(28, 22); k.lineTo(68, 22); k.lineTo(84, 40); k.lineTo(12, 40); k.closePath() }
+  const corpo = (k) => { k.moveTo(12, 40); k.lineTo(84, 40); k.lineTo(48, 82); k.closePath() }
+  forma(c, corpo, tom(c, 40, 82, '#5fd4ff', '#1f6fb0'))
+  forma(c, topo, tom(c, 22, 40, '#d8f8ff', '#7fe0ff'))
+  c.lineWidth = 3; c.strokeStyle = '#1b4f86'; c.beginPath(); c.moveTo(36, 40); c.lineTo(48, 82); c.lineTo(60, 40); c.moveTo(28, 22); c.lineTo(36, 40); c.lineTo(48, 22); c.lineTo(60, 40); c.lineTo(68, 22); c.stroke()
+  c.fillStyle = '#ffffff'; c.fillRect(30, 27, 6, 4); c.fillRect(74, 14, 4, 10); c.fillRect(71, 17, 10, 4)
+}
 DESENHOS.baus = (c) => bau(c, METAIS.comum)
 for (const [r, m] of Object.entries(METAIS)) DESENHOS[`bau-${r}`] = (c) => bau(c, m, r === 'comum' ? null : m[0] + '66')
 
