@@ -1019,7 +1019,7 @@ const mercadoValido = (m) => m && typeof m === 'object' && Object.keys(m).length
 // ---------- Troca entre jogadores ----------
 // Recursos por sucata. O servidor guarda os anúncios: o recurso sai do abrigo ao anunciar e volta se o anúncio for retirado.
 // Quem vende recebe a sucata menos a taxa quando passa no Mercado. Todas estas ações só o servidor põe na partida.
-export const TROCA_ANUNCIOS = 5 // abertos ao mesmo tempo, por jogador (recursos e itens juntos)
+export const TROCA_ANUNCIOS = 5 // abertos ao mesmo tempo, por jogador (recursos, itens e pets juntos)
 export const TROCA_MIN = 10 // quantidade mínima de um anúncio
 export const TROCA_TAXA = 0.1 // fica com o comerciante
 export const TROCA_FAIXA = [0.5, 3] // o preço fica entre 50% e 300% do que o comerciante cobraria
@@ -1078,6 +1078,37 @@ export function comprarItem(e, d) {
 export function retirarItem(e, it) {
   if (!itemDeTroca(e, it) || !podeReceberItem(e, it)) return null
   return { item: guardarDaTroca(e, it) }
+}
+// Pets: só os soltos no canil (o de um sobrevivente não). O preço fica entre o que ele vale solto e 100 vezes isso.
+// Quem compra precisa ter os pets liberados e lugar no canil. O pet chega com o nível e a Qualidade que tinha.
+export const FAIXA_PET = [1, 100]
+export const faixaDoPet = (e, pet) => FAIXA_PET.map((x) => valorPet(pet, e.recorde) * x)
+const CHAVES_PET = new Set(['id', 'nome', 'raridade', 'q', 'nv', 'sec'])
+const petDeTroca = (pet) => !!pet && typeof pet === 'object' && !Array.isArray(pet) && Object.keys(pet).every((k) => CHAVES_PET.has(k)) && Array.isArray(pet.sec) && pet.sec.length === 2 && petValido(pet)
+export const podeReceberPet = (e) => oficinaAberta(e) && e.pets.length < canilMax(e)
+export function anunciarPet(e, d) {
+  const pet = d && Number.isInteger(d.id) ? e.pets.find((p) => p.id === d.id) : null
+  if (!abrigoAberto(e) || !pet) return null
+  const [min, max] = faixaDoPet(e, pet)
+  if (!Number.isInteger(d.preco) || d.preco < min || d.preco > max) return null
+  e.pets = e.pets.filter((p) => p !== pet)
+  e.rev++
+  return { pet: structuredClone(pet), preco: d.preco }
+}
+function guardarPetDaTroca(e, pet) {
+  const novo = { ...structuredClone(pet), id: e.prox++ }
+  e.pets.push(novo)
+  e.rev++
+  return novo
+}
+export function comprarPet(e, d) {
+  if (!abrigoAberto(e) || !d || !petDeTroca(d.pet) || !Number.isInteger(d.preco) || d.preco < 1 || e.sucata < d.preco || !podeReceberPet(e)) return null
+  e.sucata -= d.preco
+  return { pet: guardarPetDaTroca(e, d.pet), preco: d.preco }
+}
+export function retirarPet(e, pet) {
+  if (!petDeTroca(pet) || !podeReceberPet(e)) return null
+  return { pet: guardarPetDaTroca(e, pet) }
 }
 export function receberVendas(e, v) {
   if (!Number.isInteger(v) || v < 1 || v > 1e15) return null
