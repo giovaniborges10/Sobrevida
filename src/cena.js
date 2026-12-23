@@ -316,7 +316,7 @@ function abrigoPintado(c, e, t, dt, fmt = String) {
     b.globalAlpha = 0.45 * (1 - s); bola('#9a96a0', FUMACA[0] + s * 6 + Math.sin(t + k) * 1.5, FUMACA[1] - s * 22, 2 + s * 4); b.globalAlpha = 1
   }
   const gente = [
-    ...e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean).map((h, i) => { const [x, y] = FILA_PATIO(i); return { h, x, y } }),
+    ...(e.local === 'luta' ? [] : e.equipe).map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean).map((h, i) => { const [x, y] = FILA_PATIO(i); return { h, x, y } }), // lutando, a equipe está fora
     ...moradores(e).map((h, i) => ({ h, anda: true, ...andar(h.id, i, t) })),
   ]
   // pets: o de quem está na equipe fica ao lado do dono, o de quem anda vai atrás, e os do canil passeiam soltos
@@ -394,7 +394,7 @@ function abrigo(c, e, t, dt, fmt) {
     r('#0a0d0c', x - 16, y - 1, 32, 4); r('#8a7a5a', x - 15, y - 2, 30, 2); r('#d8d0b8', x - 15, y - 3, 30, 1); r('#3e3a32', x - 15, y + 1, 1, 3); r('#3e3a32', x + 14, y + 1, 1, 3)
     if (!desenharSprite(b, x, y + 9, h, 'caido', 0, PX)) desenharHeroi(b, x, y + 9, h, 0, true, ESC)
   })
-  const ficam = e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
+  const ficam = (e.local === 'luta' ? [] : e.equipe).map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean)
   // em duas fileiras, a de trás primeiro
   const lugar = (i) => [36 + i * 15, CHAO + (i % 2 ? 0 : 9)]
   ficam.map((h, i) => [h, ...lugar(i)]).sort((p, q) => p[2] - q[2]).forEach(([h, x, y]) => { b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 8, 2.2); b.globalAlpha = 1; if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), PX)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, ESC) })
@@ -426,8 +426,9 @@ function abrigo(c, e, t, dt, fmt) {
   if (!areasDoAbrigo.length) { c.font = `36px ${FONTE}`; rotulo('O grupo ainda acampa na rua. O abrigo abre depois da fase 1-5.', LARG / 2, 30, '#d9cfae') }
 }
 
-export function desenhar(c, e, t, dt, fmt) {
-  if (e.local !== 'luta') { // no abrigo só a horda importa: a cena mostra como ela terminou
+// verAbrigo: mostra o abrigo mesmo com a equipe lutando (abas Abrigo e Saquear).
+export function desenhar(c, e, t, dt, fmt, verAbrigo = false) {
+  if (e.local !== 'luta' || verAbrigo) { // no abrigo só a horda importa: a cena mostra como ela terminou
     for (const v of e.eventos.splice(0)) if (v.tipo === 'horda') hordaFim = { vitoria: v.vitoria, sucata: v.sucata, desde: null }
     return abrigo(c, e, t, dt, fmt)
   }

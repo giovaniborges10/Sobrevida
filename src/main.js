@@ -745,9 +745,11 @@ function abrirObra(nome) {
   obraAberta = nome
   abrirCaixa(`<div class="lista">${cartaoObra(c)}</div><div class="acoes">${botao('aba', 'Ver o abrigo inteiro', { v: 'abrigo' })}</div>`)
 }
+// Nas abas Abrigo e Saquear, a cena (e a janelinha) mostra o abrigo mesmo com a equipe lutando.
+const verAbrigo = () => aba === 'abrigo' || aba === 'saquear'
 // Toque e mouse na cena do abrigo: a cena é ampliada e pode estar cortada (object-fit: cover).
 function obraNoPonto(ev) {
-  if (!e || e.local === 'luta') return null
+  if (!e || (e.local === 'luta' && !verAbrigo())) return null
   const t = $('tela'), q = t.getBoundingClientRect()
   const s = Math.max(q.width / t.width, q.height / t.height)
   const x = (ev.clientX - q.left) / s / 3, y = (ev.clientY - q.top - (q.height - t.height * s) / 2) / s / 3
@@ -755,7 +757,7 @@ function obraNoPonto(ev) {
 }
 // Na luta, a pilha de baús atrás da equipe abre o menu de baús.
 function bauNoPonto(ev) {
-  if (!e || e.local !== 'luta' || !areaDoBau) return false
+  if (!e || e.local !== 'luta' || verAbrigo() || !areaDoBau) return false
   const t = $('tela'), q = t.getBoundingClientRect()
   const s = Math.max(q.width / t.width, q.height / t.height)
   const x = (ev.clientX - q.left - (q.width - t.width * s) / 2) / s / 3, y = (ev.clientY - q.top - (q.height - t.height * s) / 2) / s / 3
@@ -772,8 +774,8 @@ document.addEventListener('click', (ev) => {
   if (al) document.getElementById(`alvo-${al.chave}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 })
 $('tela').addEventListener('click', (ev) => {
-  if (document.body.classList.contains('doca')) { aba = 'equipe'; painel(true); return } // a janelinha leva de volta ao Ao vivo
   const n = obraNoPonto(ev)
+  if (document.body.classList.contains('doca') && !n) { aba = 'equipe'; painel(true); return } // a janelinha leva de volta ao Ao vivo
   if (n) abrirObra(n)
   else if (bauNoPonto(ev)) { aba = 'baus'; painel(true); $('painel').scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
 })
@@ -922,7 +924,8 @@ function aoVivo() {
   $('pausa2').setAttribute('aria-label', $('pausa2').title)
   for (const id of ['pausa', 'pausa2']) $(id).classList.toggle('forte', pausado)
   document.querySelector('.cena').classList.toggle('pausada', pausado)
-  texto('docatit', fora ? 'No abrigo' : `Setor ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
+  texto('docanome', verAbrigo() ? 'Seu abrigo' : 'Luta ao vivo')
+  texto('docatit', fora ? 'No abrigo' : `${verAbrigo() ? 'Equipe no setor' : 'Setor'} ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
   if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`
   texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${nomeDoSetor(e.fase)}`)
   texto('resto', fora ? `Setor ${M.nomeFase(e.fase)}` : `${l.total - l.espera.length - l.zumbis.length} / ${l.total}`)
@@ -1069,7 +1072,7 @@ function passo(t) {
     P.andar(partida, partida.passos + passos)
     sobra -= passos * M.PASSO
   }
-  desenhar(c, e, t / 1000, dt, fmtGolpe)
+  desenhar(c, e, t / 1000, dt, fmtGolpe, verAbrigo())
   if (t - painelEm > 200) { painelEm = t; painel() }
 }
 
