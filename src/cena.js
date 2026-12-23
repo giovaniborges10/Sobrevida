@@ -252,12 +252,27 @@ function petNoAbrigo(nome, x, y, f, vira, parado) {
 const FUMACA = ponto(-398, 270) // boca da chaminé da Fábrica
 // Zumbis do lado de fora do muro, na grama da frente: vagam devagar e de vez em quando param para arranhar o muro.
 const ZUMBIS_FORA = [['errante', 3.2], ['corredor', 4.5], ['errante', 2.6], ['inchado', 2.2]]
-function zumbiDeFora(i, t) {
+// Com as Armadilhas construídas, quem para fora do portão ataca as estacas, se fere nelas e às vezes cai;
+// quanto maior o nível, mais zumbis caem. O que cai some e outro chega andando no lugar.
+const [PORTAO_DE] = ponto(550, 0), [PORTAO_ATE] = ponto(850, 0)
+function zumbiDeFora(i, t, armadilhas) {
   const [tipo, v] = ZUMBIS_FORA[i], [x0, y] = ponto(-450, 851), [x1] = ponto(1520, 851)
-  const ciclo = 16 + i * 3, para = 4, fase = (t + i * 11) % ciclo
-  const anda = Math.floor((t + i * 11) / ciclo) * (ciclo - para) + Math.max(0, fase - para) // tempo andado, sem as paradas
+  const ciclo = 16 + i * 3, para = armadilhas ? 5 : 4, fase = (t + i * 11) % ciclo, n = Math.floor((t + i * 11) / ciclo)
+  const anda = n * (ciclo - para) + Math.max(0, fase - para) // tempo andado, sem as paradas
   const vai = (x1 - x0) * 2, s = (anda * v + i * 131) % vai, ida = s < vai / 2
-  return { tipo, x: ida ? x0 + s : x0 + vai - s, y: y + (i % 2) * 1.5, vira: ida ? -1 : 1, arranha: fase < para, f: Math.floor(t * (fase < para ? 5 : 4) + i) }
+  const z = { tipo, x: ida ? x0 + s : x0 + vai - s, y: y + (i % 2) * 1.5, vira: ida ? -1 : 1, anim: 'andar', f: Math.floor(t * 4 + i), alfa: 1, brilho: false, sangue: 0 }
+  const caiu = (k) => armadilhas && (k * 7 + i) % 4 < Math.min(3, 1 + Math.floor(armadilhas / 4))
+  const estacas = (x) => armadilhas && (x < PORTAO_DE || x > PORTAO_ATE)
+  if (fase >= para) { // andando; logo depois de uma queda, quem chega aparece aos poucos
+    if (caiu(n) && estacas(z.x)) z.alfa = Math.min(1, (fase - para) / 1.5)
+    return z
+  }
+  z.f = Math.floor(t * 5 + i); z.anim = 'ataque'
+  if (!estacas(z.x)) return z // no portão (ou sem Armadilhas), só arranha
+  const golpe = fase % 1.2
+  if (golpe > 0.85 && fase < 3.6) { z.anim = 'dano'; z.brilho = true; z.sangue = (golpe - 0.85) / 0.35 }
+  if (caiu(n) && fase >= 3.6) { const m = fase - 3.6; z.anim = 'morte'; z.f = Math.min(3, Math.floor(m * 4)); z.alfa = Math.max(0, 1 - Math.max(0, m - 1) / 0.4) }
+  return z
 }
 function abrigoPintado(c, e, t, dt) {
   const a = e.abrigo
@@ -285,11 +300,14 @@ function abrigoPintado(c, e, t, dt) {
     if (anda) { if (!desenharAndante(b, x, y, h, f, TAM, vira)) desenharHeroi(b, x, y, h, f % 2, false, TAM_ARTE) }
     else if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), TAM)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, TAM_ARTE)
   })
-  ZUMBIS_FORA.map((_, i) => zumbiDeFora(i, t)).sort((p, q) => p.y - q.y).forEach(({ tipo, x, y, vira, arranha, f }) => {
-    b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = 1
+  const armadilhas = A.nivel(a, 'Armadilhas')
+  ZUMBIS_FORA.map((_, i) => zumbiDeFora(i, t, armadilhas)).sort((p, q) => p.y - q.y).forEach(({ tipo, x, y, vira, anim, f, alfa, brilho, sangue }) => {
+    if (alfa <= 0) return
+    b.globalAlpha = 0.35 * alfa; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = alfa
     b.save(); b.translate(x, 0); b.scale(vira, 1) // o desenho olha para a esquerda; vira = -1 quando anda para a direita
-    if (!desenharZumbiSprite(b, 0, y, tipo, arranha ? 'ataque' : 'andar', f, TAM)) desenharZumbi(b, 0, y, tipo, 0, f % 4, false, TAM_ARTE)
-    b.restore()
+    if (!desenharZumbiSprite(b, 0, y, tipo, anim, f, TAM, brilho)) desenharZumbi(b, 0, y, tipo, 0, f % 4, brilho, TAM_ARTE)
+    if (sangue > 0) for (let k = 0; k < 4; k++) r('#8a1c1c', -4 - k * 1.5 - sangue * 3, y - 9 + k * 1.3 - sangue * (3 - k), 1, 1) // respingos para o lado das estacas
+    b.restore(); b.globalAlpha = 1
   })
   chuva(dt)
 
