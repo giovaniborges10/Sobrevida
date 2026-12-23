@@ -41,6 +41,7 @@ let feridos = new Map() // quem acabou de apanhar
 let jeito = new WeakMap() // zumbi -> aparência sorteada
 let lutaAntes = null
 let corpos = [] // zumbis caindo (animação de morte)
+let hordaFim = null // { vitoria, desde }: a horda acabou de bater no abrigo
 const gotas = Array.from({ length: 90 }, () => ({ x: Math.random() * (LARG + 60), y: Math.random() * ALT, v: 230 + Math.random() * 120 }))
 
 const escrever = (x, y, s, cor, g, vida) => textos.push({ x: x * K, y: y * K, s, cor, g, vida })
@@ -274,7 +275,34 @@ function zumbiDeFora(i, t, armadilhas) {
   if (caiu(n) && fase >= 3.6) { const m = fase - 3.6; z.anim = 'morte'; z.f = Math.min(3, Math.floor(m * 4)); z.alfa = Math.max(0, 1 - Math.max(0, m - 1) / 0.4) }
   return z
 }
-function abrigoPintado(c, e, t, dt) {
+// A horda: nos últimos segundos antes dela, uma leva de zumbis chega pelos lados e ataca o muro. Quando ela bate,
+// os zumbis caem se o abrigo aguentou, ou continuam atacando e somem se a horda entrou.
+const AVISO_HORDA = 45, CHEGADA = 12, FIM_HORDA = 6
+const TIPOS_HORDA = ['errante', 'corredor', 'errante', 'inchado', 'errante', 'corredor', 'errante', 'blindado', 'errante', 'corredor', 'inchado', 'errante']
+let hordaVem = null // instante em que a cena viu a horda se aproximar
+function zumbisDaHorda(a, t, armadilhas) {
+  const vem = A.hordasAtivas(a) && a.horda <= AVISO_HORDA
+  if (!vem) hordaVem = null; else if (hordaVem === null) hordaVem = t
+  if (hordaFim && hordaFim.desde === null) hordaFim.desde = t
+  const fim = hordaFim ? t - hordaFim.desde : null
+  if (fim !== null && fim > FIM_HORDA) hordaFim = null
+  if (!vem && (fim === null || fim > FIM_HORDA)) return []
+  const [xa] = ponto(-470, 0), [xb] = ponto(1540, 0), [, y] = ponto(0, 851)
+  return TIPOS_HORDA.map((tipo, i) => {
+    const alvo = xa + 12 + ((i * 7) % TIPOS_HORDA.length + 0.5) * (xb - xa - 24) / TIPOS_HORDA.length
+    const daEsquerda = alvo < (xa + xb) / 2, de = daEsquerda ? xa - 20 : xb + 20
+    const p = fim !== null ? 1 : Math.min(1, Math.max(0, ((t - hordaVem) / CHEGADA) * (1.4 - i * 0.03)))
+    const z = { tipo, x: de + (alvo - de) * p, y: y - 2 + (i % 3) * 1.8, vira: daEsquerda ? -1 : 1, anim: p < 1 ? 'andar' : 'ataque', f: Math.floor(t * (p < 1 ? 4 : 5) + i), alfa: 1, brilho: false, sangue: 0 }
+    if (p >= 1 && armadilhas && (t + i * 0.37) % 1.4 > 1.15) { z.anim = 'dano'; z.brilho = true; z.sangue = ((t + i * 0.37) % 1.4 - 1.15) / 0.25 }
+    if (fim !== null) {
+      const cai = fim - i * 0.25 // vitória: um a um, os zumbis caem
+      if (hordaFim.vitoria && cai > 0) { z.anim = 'morte'; z.f = Math.min(3, Math.floor(cai * 4)); z.brilho = false; z.alfa = Math.max(0, 1 - Math.max(0, cai - 1.5) / 0.8) }
+      if (!hordaFim.vitoria) z.alfa = Math.max(0, 1 - Math.max(0, fim - 3.5) / 1.5)
+    }
+    return z
+  })
+}
+function abrigoPintado(c, e, t, dt, fmt = String) {
   const a = e.abrigo
   b.clearRect(0, 0, LARG, ALT)
   const feridos = e.grupo.filter((h) => h.ferido)
@@ -301,7 +329,8 @@ function abrigoPintado(c, e, t, dt) {
     else if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), TAM)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, TAM_ARTE)
   })
   const armadilhas = A.nivel(a, 'Armadilhas')
-  ZUMBIS_FORA.map((_, i) => zumbiDeFora(i, t, armadilhas)).sort((p, q) => p.y - q.y).forEach(({ tipo, x, y, vira, anim, f, alfa, brilho, sangue }) => {
+  const horda = zumbisDaHorda(a, t, armadilhas)
+  ;[...ZUMBIS_FORA.map((_, i) => zumbiDeFora(i, t, armadilhas)), ...horda].sort((p, q) => p.y - q.y).forEach(({ tipo, x, y, vira, anim, f, alfa, brilho, sangue }) => {
     if (alfa <= 0) return
     b.globalAlpha = 0.35 * alfa; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = alfa
     b.save(); b.translate(x, 0); b.scale(vira, 1) // o desenho olha para a esquerda; vira = -1 quando anda para a direita
@@ -341,12 +370,14 @@ function abrigoPintado(c, e, t, dt) {
     if (ar.nv) rotulo(forte ? `${ar.nome} ${ar.nv}` : String(ar.nv), ar.x + ar.w / 2, ar.y + 9, forte ? '#ffe2a0' : '#d9cfae')
     else if (forte) rotulo(`Construir ${ar.nome}`, ar.x + ar.w / 2, ar.y + ar.h / 2, '#c8d8a8')
   }
+  if (horda.length && !hordaFim) rotulo(`A horda está atacando o muro! ${Math.max(0, a.horda)} s`, LARG / 2, 146, '#e8705a')
+  if (hordaFim) rotulo(hordaFim.vitoria ? `O muro aguentou: horda repelida! +${fmt(hordaFim.sucata)} de sucata` : 'A horda invadiu o abrigo e levou parte do estoque!', LARG / 2, 146, hordaFim.vitoria ? '#9cc46a' : '#e8705a')
   feridos.slice(0, MACAS_PATIO.length).forEach((h, i) => rotulo(`${Math.ceil(h.ferido / 60)} min`, MACAS_PATIO[i][0], MACAS_PATIO[i][1] - 8, '#e8a090'))
   if (feridos.length > MACAS_PATIO.length) rotulo(`+${feridos.length - MACAS_PATIO.length} feridos`, MACAS_PATIO[4][0], MACAS_PATIO[4][1] + 10, '#e8a090')
 }
 
-function abrigo(c, e, t, dt) {
-  if (abrigoAberto(e) && PATIO?.complete && PATIO.naturalWidth) return abrigoPintado(c, e, t, dt)
+function abrigo(c, e, t, dt, fmt) {
+  if (abrigoAberto(e) && PATIO?.complete && PATIO.naturalWidth) return abrigoPintado(c, e, t, dt, fmt)
   const tf = calmo.matches ? 0 : t
   const a = e.abrigo
   b.imageSmoothingEnabled = false // o pátio ainda é pixel art
@@ -396,7 +427,10 @@ function abrigo(c, e, t, dt) {
 }
 
 export function desenhar(c, e, t, dt, fmt) {
-  if (e.local !== 'luta') { e.eventos.length = 0; return abrigo(c, e, t, dt) }
+  if (e.local !== 'luta') { // no abrigo só a horda importa: a cena mostra como ela terminou
+    for (const v of e.eventos.splice(0)) if (v.tipo === 'horda') hordaFim = { vitoria: v.vitoria, sucata: v.sucata, desde: null }
+    return abrigo(c, e, t, dt, fmt)
+  }
   const l = e.luta
   if (l !== lutaAntes) { lutaAntes = l; manchas = manchas.slice(-8) }
   lerEventos(e, fmt)
