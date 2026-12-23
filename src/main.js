@@ -229,6 +229,9 @@ function combinarEMostrar(ids) {
 }
 const doFiltroDePets = (p) => (!filtroPets.raridade || p.raridade === filtroPets.raridade) && (!filtroPets.familia || Pt.PETS.get(p.nome).familia === filtroPets.familia)
 let soltarOpcoes = [] // ids de cada opção da janela Soltar em massa
+// Quem pode sair no Dispensar em massa: fora da equipe, sem trabalho no abrigo, sem saque e sem ferida.
+const podeDispensarJa = (h) => !e.equipe.includes(h.id) && !h.fora && !h.ferido && !trabalhoDo(h)
+let dispensarOpcoes = []
 
 function abaPvp() {
   if (!M.saqueAberto(e)) return `<h2>PVP</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode atacar abrigos de outros jogadores. Eles também podem atacar o seu.</p>`
@@ -580,7 +583,7 @@ const ABAS = {
       <div class="filtros selecoes"><label>Raridade ${opcoes('raridade', [['', 'Todas'], ...[...I.RARIDADES.values()].filter((r) => r.lvl).map((r) => [r.id, r.name])])}</label>
       <label>Situação ${opcoes('situacao', [['', 'Todos'], ...Object.entries(SITUACOES).map(([k, [n]]) => [k, n])])}</label>
       <label>Ordenar por ${opcoes('ordem', Object.entries(ORDENS).map(([k, [n]]) => [k, n]))}</label>
-      ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span></div>`
+      ${f.funcao || f.raridade || f.situacao ? botao('limparGente', 'Limpar filtros') : ''}<span class="mut">Mostrando ${ordem.length} de ${e.grupo.length}</span>${e.grupo.some(podeDispensarJa) ? botao('dispensarEmMassa', 'Dispensar em massa') : ''}</div>`
     return `<div class="linha"><div><h2>Sobreviventes</h2><p class="mut">${e.grupo.length} de ${M.grupoMax(e)} sobreviventes. Um novo é resgatado ao vencer o chefão de um setor pela primeira vez, e em ${M.RESGATE_CHEFE * 100}% das vitórias quando você repete a fase do chefão. Os baús também podem trazer alguém.</p></div>
       ${botao('resgatar', cheio ? 'Grupo cheio' : e.resgates ? `Resgatar (${e.resgates})` : 'Nenhum resgate agora', {}, `class="forte" ${e.resgates && !cheio ? '' : 'disabled'}`)}${e.resgates > 1 && !cheio ? botao('resgatarTodos', 'Resgatar todos') : ''}</div>
       ${filtros}
@@ -675,7 +678,7 @@ const ABAS = {
   mapa: ['Mapa', () => 0, () => {
     const atual = Math.floor((e.fase - 1) / 10)
     const ultimo = Math.max(5, Math.ceil(e.recorde / 10))
-    const setores = Array.from({ length: 5 }, (_, i) => ultimo - 5 + i) // depois da Base Militar, mostra os 5 mais novos
+    const setores = Array.from({ length: ultimo }, (_, i) => i) // do setor 1 até o do recorde (no começo, os 5 primeiros)
     return `<div class="linha"><div><h2>Mapa</h2><p class="mut">${e.parada ? `A equipe fica repetindo a fase ${M.nomeFase(e.parada)}. Se cair, recua uma e continua lá.` : `A equipe avança sozinha. Quando perde, recua uma fase e vence ${M.TREINO} lutas antes de tentar de novo. Quem cai fica ferido e se cura no abrigo.`} Toque numa fase já alcançada para ficar nela.</p></div>
       ${e.parada ? botao('ir', 'Voltar a avançar', { f: 0 }, 'class="forte"') : ''}</div>
       <ol class="mapa">${setores.map((i) => {
@@ -861,6 +864,26 @@ const ACOES = {
     const linha = ([nome, lista], i) => `<li><span><b>Soltar ${nome}</b><br><span class="mut">${lista.length} ${lista.length === 1 ? 'pet' : 'pets'}, +${fmt(lista.reduce((s, p) => s + Pt.valorPet(p, e.recorde), 0))} de sucata</span></span>${botao('soltarVarios', 'Soltar', { i }, lista.length ? 'class="forte"' : 'disabled')}</li>`
     soltarOpcoes = opcoes.map(([, l]) => l.map((p) => p.id))
     abrirCaixa(`<h2>Soltar em massa</h2><p class="mut">Só pets do canil; os que estão com a equipe ficam. Cada pet solto vira sucata e não dá para desfazer.</p><ul class="emmassa">${opcoes.map(linha).join('')}</ul>`)
+  },
+  dispensarEmMassa: () => {
+    const f = filtroGente
+    const livres = e.grupo.filter(podeDispensarJa)
+    const opcoes = [['Comuns', 'comum'], ['Comuns e Incomuns', 'incomum'], ['até Raros', 'raro']].map(([nome, r]) => [nome, livres.filter((h) => rar(h).i <= I.RARIDADES.get(r).i)])
+    if (f.funcao || f.raridade || f.situacao) opcoes.push(['os do filtro atual', livres.filter((h) => (!f.funcao || M.funcao(h) === f.funcao) && (!f.raridade || h.raridade === f.raridade) && (!f.situacao || SITUACOES[f.situacao][1](h)))])
+    dispensarOpcoes = opcoes.map(([, l]) => l.map((h) => h.id))
+    const linha = ([nome, lista], i) => `<li><span><b>Dispensar ${nome}</b><br><span class="mut">${lista.length} ${lista.length === 1 ? 'sobrevivente' : 'sobreviventes'}, +${fmt(lista.reduce((s, h) => s + M.valorDispensa(e, h), 0))} de sucata</span></span>${botao('dispensarVarios', 'Dispensar', { i }, lista.length ? 'class="forte"' : 'disabled')}</li>`
+    abrirCaixa(`<h2>Dispensar em massa</h2><p class="mut">Quem está na equipe, trabalhando no abrigo, em saque ou ferido fica. Os itens de quem sai vão para a mochila e o pet para o canil. Não dá para desfazer.</p><ul class="emmassa">${opcoes.map(linha).join('')}</ul>`)
+  },
+  dispensarVarios: async ({ i }) => {
+    const ids = dispensarOpcoes[Number(i)] ?? []
+    $('caixa').close()
+    const lista = ids.map((id) => M.doGrupo(e, id)).filter((h) => h && podeDispensarJa(h))
+    if (!lista.length) return
+    const total = lista.reduce((s, h) => s + M.valorDispensa(e, h), 0)
+    if (!(await perguntar(`Dispensar ${lista.length} ${lista.length === 1 ? 'sobrevivente' : 'sobreviventes'}?`, `Você recebe ${fmt(total)} de sucata e não dá para desfazer.`, 'Dispensar todos'))) return
+    let ganho = 0
+    for (const h of lista) ganho += agir('dispensar', h.id) || 0
+    recado(`${lista.length} ${lista.length === 1 ? 'dispensado' : 'dispensados'}: +${fmt(ganho)} de sucata`)
   },
   soltarVarios: async ({ i }) => {
     const ids = soltarOpcoes[Number(i)] ?? []
