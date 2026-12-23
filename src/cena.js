@@ -235,11 +235,19 @@ function moradores(e) {
   }
   return livres
 }
-function andar(h, i, t) {
+function andar(id, i, t, v = 7 + ((id * 7) % 5)) {
   const cm = CAMINHOS[i % 2], [x0, y] = ponto(cm.de, cm.y), [x1] = ponto(cm.ate, cm.y)
-  const v = 7 + ((h.id * 7) % 5), vai = (x1 - x0) * 2, s = (t * v + h.id * 53 + i * 97) % vai
+  const vai = (x1 - x0) * 2, s = (t * v + id * 53 + i * 97) % vai
   const ida = s < vai / 2
   return { x: ida ? x0 + s : x0 + vai - s, y: y + (i % 3) * 1.5, vira: ida ? 1 : -1, f: Math.floor(t * v * 0.9) }
+}
+// Pet no abrigo: os do chão andam (ou ficam parados ao lado do dono), os pássaros voam e a sonda flutua.
+function petNoAbrigo(nome, x, y, f, vira, parado) {
+  const jeito = jeitoDoPet(nome)
+  const anim = jeito === 'voar' ? 'voar' : jeito === 'levitar' ? 'levitar' : parado ? 'parado' : 'andar'
+  const alto = jeito === 'voar' ? 16 + Math.sin(f * 0.4) * 1.5 : jeito === 'levitar' ? 3 + Math.sin(f * 0.5) : 0
+  if (jeito !== 'voar') { b.globalAlpha = 0.3; bola('#0a0d0c', x, y + 0.5, 3.5, 1); b.globalAlpha = 1 }
+  b.save(); b.translate(x, 0); b.scale(vira, 1); desenharPet(b, 0, y - alto, nome, anim, f, TAM); b.restore()
 }
 const FUMACA = ponto(-398, 270) // boca da chaminé da Fábrica
 function abrigoPintado(c, e, t, dt) {
@@ -257,9 +265,13 @@ function abrigoPintado(c, e, t, dt) {
   }
   const gente = [
     ...e.equipe.map((id) => e.grupo.find((h) => h.id === id)).filter(Boolean).map((h, i) => { const [x, y] = FILA_PATIO(i); return { h, x, y } }),
-    ...moradores(e).map((h, i) => ({ h, anda: true, ...andar(h, i, t) })),
+    ...moradores(e).map((h, i) => ({ h, anda: true, ...andar(h.id, i, t) })),
   ]
-  gente.sort((p, q) => p.y - q.y).forEach(({ h, x, y, anda, vira, f }) => {
+  // pets: o de quem está na equipe fica ao lado do dono, o de quem anda vai atrás, e os do canil passeiam soltos
+  const bichos = gente.filter((g) => g.h.pet).map((g) => ({ pet: g.h.pet.nome, parado: !g.anda, vira: g.vira ?? 1, f: g.anda ? g.f : Math.floor(t * 4 + g.h.id), x: g.x - (g.vira ?? 1) * 7, y: g.y + 1 }))
+  e.pets.slice(0, 4).forEach((p, i) => { const a = andar(p.id, i + 1, t, 10 + (p.id % 6)); bichos.push({ pet: p.nome, ...a, f: Math.floor(t * 8 + p.id), y: a.y + 3 }) })
+  ;[...gente, ...bichos].sort((p, q) => p.y - q.y).forEach(({ h, pet, parado, x, y, anda, vira, f }) => {
+    if (pet) return petNoAbrigo(pet, x, y, f, vira, parado)
     b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = 1
     if (anda) { if (!desenharAndante(b, x, y, h, f, TAM, vira)) desenharHeroi(b, x, y, h, f % 2, false, TAM_ARTE) }
     else if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), TAM)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, TAM_ARTE)
