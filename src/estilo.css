@@ -178,7 +178,7 @@ button small{display:block;font-size:15px;opacity:.85}
 }
 .ferido{white-space:normal}
 /* aba Saquear */
-.mapasaque{margin:12px 0}.mapasaque canvas{display:block;width:100%;max-width:960px;height:auto;cursor:pointer;border:3px solid #0d0f0e}
+.mapasaque{margin:12px 0}.mapasaque canvas{display:block;width:100%;height:auto;cursor:pointer;border:3px solid #0d0f0e}
 .legenda .m{display:inline-block;width:12px;height:12px;margin:0 6px 0 10px;vertical-align:-1px}.legenda .m:first-child{margin-left:0}.m.npc{background:#c4541f}.m.jog{background:#437a9c}
 .cartao.alvo.sel{outline:3px solid #ffe2a0;outline-offset:-3px}
 .registro{list-style:none;padding:0;display:grid;gap:8px;margin-top:12px}.registro li{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;background:#1d2421;padding:10px 12px;border-left:4px solid #9cc46a}.registro li.ruim{border-color:#b8392f}
