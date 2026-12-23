@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -92,6 +92,47 @@ async function passe(pedido: { op: string, trilha?: unknown, rev?: unknown, vers
   return [200, r.corpo]
 }
 
+// Troca entre jogadores no Mercado: a lista, anunciar, comprar, retirar e receber as vendas. Devolve [status, corpo].
+const RECURSOS = ['comida', 'agua', 'remedios', 'combustivel', 'energia', 'pecas']
+async function troca(pedido: { op: string, r?: unknown, id?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
+  if (perfil.error) throw perfil.error
+  const apelido = perfil.data?.apelido ?? null
+  const meus = await banco.from('anuncios').select('id, recurso, quantidade, preco, liquido, estado, criado_em').eq('vendedor', user_id).in('estado', ['aberto', 'vendido']).order('criado_em')
+  if (meus.error) throw meus.error
+  if (pedido.op === 'anuncios') {
+    const rec = typeof pedido.r === 'string' && RECURSOS.includes(pedido.r) ? pedido.r : null
+    const { data, error } = await banco.rpc('anuncios_abertos', { eu: user_id, rec })
+    if (error) throw error
+    return [200, { anuncios: data, meus: meus.data, apelido }]
+  }
+  const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
+  if (meu.error) throw meu.error
+  const linha = lerLinha(meu.data)
+  const vendidos = meus.data.filter((a) => a.estado === 'vendido')
+  let anuncio = null
+  if (pedido.op === 'comprarAnuncio' || pedido.op === 'retirarAnuncio') {
+    if (!Number.isSafeInteger(pedido.id)) return [400, { erro: 'anuncio' }]
+    const lido = await banco.from('anuncios').select('id, vendedor, recurso, quantidade, preco, estado').eq('id', pedido.id).maybeSingle()
+    if (lido.error) throw lido.error
+    anuncio = lido.data
+  }
+  const x = { apelido, abertos: meus.data.length - vendidos.length, anuncio, liquido: vendidos.reduce((s, a) => s + a.liquido, 0) }
+  const r: any = trocar(pedido, linha, x, user_id) // as regras são JS: o tipo não acompanha o status
+  if (r.status !== 200) return [r.status, r.corpo]
+  const base = { rev_antes: r.linha.rev - 1, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } }
+  const { data: gravou, error } = pedido.op === 'anunciar'
+    ? await banco.rpc('anunciar', { dono: user_id, ...base, rec: pedido.r, qtd: r.corpo.resultado.q, valor: r.corpo.resultado.preco, liq: r.liquido, limite: TROCA_ANUNCIOS })
+    : pedido.op === 'receberVendas'
+      ? await banco.rpc('receber_vendas', { dono: user_id, ...base, ids: vendidos.map((a) => a.id) })
+      : await banco.rpc(pedido.op === 'comprarAnuncio' ? 'comprar_anuncio' : 'retirar_anuncio', { [pedido.op === 'comprarAnuncio' ? 'quem' : 'dono']: user_id, ...base, anuncio: pedido.id })
+  if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+  if (error) throw error
+  if (!gravou) return pedido.op === 'anunciar' ? [409, { erro: 'cheio' }] : [404, { erro: 'anuncio' }]
+  return [200, r.corpo]
+}
+const OPS_TROCA = new Set(['anuncios', 'anunciar', 'comprarAnuncio', 'retirarAnuncio', 'receberVendas'])
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
@@ -113,6 +154,7 @@ Deno.serve(async (req) => {
     if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
+    if (OPS_TROCA.has(pedido?.op)) return responder(...await troca(pedido, user_id))
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }
