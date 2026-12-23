@@ -1016,6 +1016,45 @@ const ofertaValida = (o) => o && typeof o === 'object' && Object.keys(o).length 
 const mercadoValido = (m) => m && typeof m === 'object' && Object.keys(m).length === 3 && conta(m.dia) && entre(m.renova, -1, MERCADO_RENOVA) &&
   Array.isArray(m.ofertas) && m.ofertas.length <= 7 && m.ofertas.every(ofertaValida)
 
+// ---------- Troca entre jogadores ----------
+// Recursos por sucata. O servidor guarda os anúncios: o recurso sai do abrigo ao anunciar e volta se o anúncio for retirado.
+// Quem vende recebe a sucata menos a taxa quando passa no Mercado. Todas estas ações só o servidor põe na partida.
+export const TROCA_ANUNCIOS = 3 // abertos ao mesmo tempo, por jogador
+export const TROCA_MIN = 10 // quantidade mínima de um anúncio
+export const TROCA_TAXA = 0.1 // fica com o comerciante
+export const TROCA_FAIXA = [0.5, 3] // o preço fica entre 50% e 300% do que o comerciante cobraria
+export const faixaDaTroca = (e, r, q) => [Math.max(1, Math.floor(q * PRECO[r] * TROCA_FAIXA[0])), Math.ceil(q * PRECO[r] * TROCA_FAIXA[1] * escalaSucata(e.recorde))]
+export const liquidoDaTroca = (preco) => preco - Math.ceil(preco * TROCA_TAXA)
+export const cabeNoDeposito = (e, r, q) => e.abrigo.rec[r] + q <= A.estoqueMax(e.abrigo)
+const troca = (d) => d && typeof d === 'object' && Object.hasOwn(PRECO, d.r) && Number.isInteger(d.q) && d.q >= TROCA_MIN && d.q <= 1e12
+export function anunciar(e, d) {
+  if (!abrigoAberto(e) || !troca(d) || e.abrigo.rec[d.r] < d.q) return null
+  const [min, max] = faixaDaTroca(e, d.r, d.q)
+  if (!Number.isInteger(d.preco) || d.preco < min || d.preco > max) return null
+  e.abrigo.rec[d.r] -= d.q
+  e.rev++
+  return { r: d.r, q: d.q, preco: d.preco }
+}
+export function comprarAnuncio(e, d) {
+  if (!abrigoAberto(e) || !troca(d) || !Number.isInteger(d.preco) || d.preco < 1 || e.sucata < d.preco || !cabeNoDeposito(e, d.r, d.q)) return null
+  e.sucata -= d.preco
+  e.abrigo.rec[d.r] += d.q
+  e.rev++
+  return { r: d.r, q: d.q, preco: d.preco }
+}
+export function retirarAnuncio(e, d) {
+  if (!troca(d) || !cabeNoDeposito(e, d.r, d.q)) return null
+  e.abrigo.rec[d.r] += d.q
+  e.rev++
+  return { r: d.r, q: d.q }
+}
+export function receberVendas(e, v) {
+  if (!Number.isInteger(v) || v < 1 || v > 1e15) return null
+  e.sucata += v
+  e.rev++
+  return { sucata: v }
+}
+
 export function premiar(e, p) {
   if (!p || typeof p !== 'object' || !PREMIOS_VALIDOS.has(JSON.stringify(p))) return null
   e.rev++

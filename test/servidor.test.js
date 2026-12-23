@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido, saquear, pegarPremio } from '../src/servidor.js'
+import { atender, apelidoValido, saquear, pegarPremio, trocar } from '../src/servidor.js'
 import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
@@ -197,4 +197,41 @@ test('passe: o prêmio do dia entra na partida pelo servidor, uma vez por trilha
   assert.equal(M.premiar(e, { bau: 'lendario', pet: 1 }), null)
   assert.equal(M.premiar(e, { sucata: 999 }), null)
   assert.deepEqual(M.premiar(e, { gente: 'raro' }).gente !== undefined, true)
+})
+
+test('troca entre jogadores: anunciar tira o recurso, comprar paga, retirar devolve, receber dá a sucata menos a taxa', () => {
+  const e = Object.assign(M.novoJogo('Xande', { luta: 1, item: 1, grupo: 1 }), { sucata: 5000, recorde: A.ABRIGO + 1 })
+  const max = A.estoqueMax(e.abrigo)
+  e.abrigo.rec.comida = max
+  const linha = atender({ versao, op: 'importar', estado: JSON.parse(M.serializar(e)) }, null, T).linha
+  const partida = (r) => P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e
+  const [min, teto] = M.faixaDaTroca(e, 'comida', 100)
+  const pede = (x) => ({ versao, rev: linha.rev, ...x })
+  const anuncio = { op: 'anunciar', r: 'comida', q: 100, preco: min }
+  assert.equal(trocar(pede(anuncio), linha, { apelido: null, abertos: 0 }, 'eu').status, 403) // sem apelido
+  assert.equal(trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: M.TROCA_ANUNCIOS }, 'eu').corpo.erro, 'cheio')
+  for (const errado of [{ preco: min - 1 }, { preco: teto + 1 }, { q: M.TROCA_MIN - 1 }, { q: max + 1 }, { r: 'sucata' }, { q: 10.5 }])
+    assert.equal(trocar(pede({ ...anuncio, ...errado }), linha, { apelido: 'Eu', abertos: 0 }, 'eu').status, 400, JSON.stringify(errado))
+  const a = trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: 2 }, 'eu')
+  assert.equal(a.status, 200)
+  assert.equal(a.liquido, min - Math.ceil(min * M.TROCA_TAXA))
+  assert.equal(partida(a).abrigo.rec.comida, max - 100)
+  assert.equal(a.linha.rev, linha.rev + 1)
+  // o navegador não pode anunciar nem comprar por conta própria
+  assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'anunciar', { r: 'comida', q: 100, preco: min }]], passos: linha.passos }, linha, T).status, 400)
+  const dele = { id: 7, vendedor: 'outro', recurso: 'agua', quantidade: 50, preco: 300, estado: 'aberto' }
+  const c = trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: dele }, 'eu')
+  assert.equal(c.status, 200)
+  assert.equal(partida(c).sucata, 5000 - 300)
+  assert.equal(partida(c).abrigo.rec.agua, e.abrigo.rec.agua + 50)
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: { ...dele, estado: 'vendido' } }, 'eu').status, 404)
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: { ...dele, vendedor: 'eu' } }, 'eu').status, 404) // o próprio anúncio
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: { ...dele, preco: 9999 } }, 'eu').corpo.erro, 'compra') // sem sucata
+  assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 7 }), linha, { anuncio: dele }, 'eu').status, 404) // anúncio de outro
+  assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 7 }), linha, { anuncio: { ...dele, vendedor: 'eu', recurso: 'comida' } }, 'eu').corpo.erro, 'deposito') // Depósito cheio
+  const t = trocar(pede({ op: 'retirarAnuncio', id: 7 }), linha, { anuncio: { ...dele, vendedor: 'eu' } }, 'eu')
+  assert.equal(partida(t).abrigo.rec.agua, e.abrigo.rec.agua + 50)
+  assert.equal(trocar(pede({ op: 'receberVendas' }), linha, { liquido: 0 }, 'eu').status, 404)
+  assert.equal(partida(trocar(pede({ op: 'receberVendas' }), linha, { liquido: 270 }, 'eu')).sucata, 5270)
+  assert.equal(trocar({ versao, rev: linha.rev - 1, op: 'receberVendas' }, linha, { liquido: 270 }, 'eu').status, 409)
 })

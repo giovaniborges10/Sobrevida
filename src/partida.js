@@ -3,7 +3,7 @@
 import * as M from './motor.js'
 
 // Suba este número a cada mudança nas regras do jogo e publique a função "jogo" junto.
-export const VERSAO = 31
+export const VERSAO = 32
 export const ACOES_MAX = 2000 // por envio
 export const PASSOS_MAX = (2 * 3600) / M.PASSO // por envio, para caber no limite de CPU do servidor
 
@@ -35,6 +35,10 @@ const ACOES = {
   tratar: (e, id) => M.tratar(e, id),
   saquearNpc: (e, id) => M.saquearNpc(e, id),
   mercado: (e, i) => M.negociar(e, i),
+  anunciar: (e, d) => M.anunciar(e, d),
+  comprarAnuncio: (e, d) => M.comprarAnuncio(e, d),
+  retirarAnuncio: (e, d) => M.retirarAnuncio(e, d),
+  receberVendas: (e, v) => M.receberVendas(e, v),
   saquearJogador: (e, d) => M.saquearJogador(e, d),
   sofrerSaque: (e, d) => M.sofrerSaque(e, d),
   trabalhar: (e, nome, id) => M.trabalhar(e, nome, id),
@@ -48,7 +52,7 @@ const ACOES = {
 }
 
 // Só o servidor põe estas na partida: trazem dados de outro jogador.
-export const DO_SERVIDOR = new Set(['saquearJogador', 'sofrerSaque', 'vip', 'ausente', 'premio'])
+export const DO_SERVIDOR = new Set(['saquearJogador', 'sofrerSaque', 'vip', 'ausente', 'premio', 'anunciar', 'comprarAnuncio', 'retirarAnuncio', 'receberVendas'])
 
 export function resumo(texto) {
   let a = 0xdeadbeef

@@ -121,6 +121,44 @@ export function saquear(p, atacante, defensor, agora) {
   }
 }
 
+// Grava na partida uma ação que só o servidor põe. Devolve { status, corpo } e, quando dá certo, a nova linha.
+function doServidor(linha, nome, arg, motivo) {
+  const s = P.refazer(M.restaurar(JSON.parse(linha.estado)), linha.acoes, linha.passos)
+  if (!s) return erro(400, 'save')
+  const r = P.agir(s, nome, arg)
+  if (!r) return erro(400, motivo)
+  const rev = linha.rev + 1
+  return {
+    status: 200,
+    corpo: { rev, resultado: r },
+    linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: linha.passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS, ...pontos(s.e) },
+  }
+}
+
+// ---------- Troca entre jogadores ----------
+export const TROCA_ANUNCIOS = M.TROCA_ANUNCIOS
+// linha: a partida de quem pede; eu: o user_id dele. x: o que o banco sabe:
+// { apelido, abertos } ao anunciar, { anuncio } ao comprar ou retirar, { liquido } ao receber as vendas.
+// Devolve { status, corpo } e, quando dá certo, a nova linha (e o líquido do anúncio novo).
+export function trocar(p, linha, x, eu) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!linha) return erro(404, 'vazio')
+  if (p.rev !== linha.rev) return erro(409, 'rev')
+  if (p.op === 'anunciar') {
+    if (!x?.apelido) return erro(403, 'apelido')
+    if (!(x.abertos < M.TROCA_ANUNCIOS)) return erro(409, 'cheio')
+    const r = doServidor(linha, 'anunciar', { r: p.r, q: p.q, preco: p.preco }, 'anuncio')
+    return r.status === 200 ? { ...r, liquido: M.liquidoDaTroca(p.preco) } : r
+  }
+  if (p.op === 'comprarAnuncio' || p.op === 'retirarAnuncio') {
+    const a = x?.anuncio
+    if (!a || a.estado !== 'aberto' || (a.vendedor === eu) !== (p.op === 'retirarAnuncio')) return erro(404, 'anuncio')
+    return doServidor(linha, p.op, { r: a.recurso, q: a.quantidade, ...(p.op === 'comprarAnuncio' ? { preco: a.preco } : {}) }, p.op === 'comprarAnuncio' ? 'compra' : 'deposito')
+  }
+  if (p.op === 'receberVendas') return x?.liquido > 0 ? doServidor(linha, 'receberVendas', x.liquido, 'nada') : erro(404, 'nada')
+  return erro(400, 'op')
+}
+
 // ---------- Passe de temporada ----------
 export const momentoDoPasse = PS.momento
 
