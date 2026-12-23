@@ -6,6 +6,7 @@ import { atender, apelidoValido, saquear, pegarPremio, trocar } from '../src/ser
 import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
+import * as I from '../src/itens.js'
 import { atender as publicado } from '../supabase/functions/jogo/regras.gen.js'
 
 const versao = P.VERSAO
@@ -234,4 +235,37 @@ test('troca entre jogadores: anunciar tira o recurso, comprar paga, retirar devo
   assert.equal(trocar(pede({ op: 'receberVendas' }), linha, { liquido: 0 }, 'eu').status, 404)
   assert.equal(partida(trocar(pede({ op: 'receberVendas' }), linha, { liquido: 270 }, 'eu')).sucata, 5270)
   assert.equal(trocar({ versao, rev: linha.rev - 1, op: 'receberVendas' }, linha, { liquido: 270 }, 'eu').status, 409)
+})
+
+test('troca de itens: anunciar tira da mochila, comprar põe com id novo, e o item precisa caber e servir', () => {
+  const e = Object.assign(M.novoJogo('Xande', { luta: 1, item: 1, grupo: 1 }), { sucata: 5000, recorde: A.ABRIGO + 1 })
+  const it = I.criarItem(e.prox++, 3, () => 0.4)
+  e.mochila.push(it)
+  const linha = atender({ versao, op: 'importar', estado: JSON.parse(M.serializar(e)) }, null, T).linha
+  const partida = (r) => P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e
+  const [min, max] = M.faixaDoItem(it)
+  const pede = (x) => ({ versao, rev: linha.rev, ...x })
+  const quem = { apelido: 'Eu', abertos: 0 }
+  for (const errado of [{ id: 999 }, { preco: min - 1 }, { preco: max + 1 }, { id: String(it.id) }])
+    assert.equal(trocar(pede({ op: 'anunciarItem', id: it.id, preco: min, ...errado }), linha, quem, 'eu').status, 400, JSON.stringify(errado))
+  assert.equal(trocar(pede({ op: 'anunciarItem', id: it.id, preco: min }), linha, { ...quem, abertos: M.TROCA_ANUNCIOS }, 'eu').corpo.erro, 'cheio')
+  const a = trocar(pede({ op: 'anunciarItem', id: it.id, preco: min }), linha, quem, 'eu')
+  assert.equal(a.status, 200)
+  assert.equal(partida(a).mochila.some((x) => x.id === it.id), false)
+  assert.deepEqual(a.corpo.resultado.item, it)
+  const dele = { id: 9, vendedor: 'outro', recurso: null, item: { ...it, id: 77 }, quantidade: 1, preco: 400, estado: 'aberto' }
+  const c = trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: dele }, 'eu')
+  assert.equal(c.status, 200)
+  const comprado = partida(c).mochila.at(-1)
+  assert.equal(partida(c).sucata, 5000 - 400)
+  assert.equal(comprado.nome, it.nome)
+  assert.notEqual(comprado.id, 77) // id novo, da partida de quem compra
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: { ...dele, item: { ...it, nv: e.recorde + 1 } } }, 'eu').corpo.erro, 'compraItem') // acima do recorde
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: { ...dele, item: { ...it, nome: 'Inventado' } } }, 'eu').corpo.erro, 'compraItem')
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: { ...dele, item: { ...it, extra: 1 } } }, 'eu').corpo.erro, 'compraItem')
+  const t = trocar(pede({ op: 'retirarAnuncio', id: 9 }), linha, { anuncio: { ...dele, vendedor: 'eu' } }, 'eu')
+  assert.equal(t.status, 200)
+  assert.equal(partida(t).mochila.length, e.mochila.length + 1)
+  // o navegador não pode pôr a ação sozinho
+  assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'comprarItem', { item: it, preco: 1 }]], passos: linha.passos }, linha, T).status, 400)
 })

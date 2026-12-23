@@ -391,7 +391,7 @@ function abaMercado() {
 
 // ---------- Troca entre jogadores: recursos por sucata. O servidor guarda os anúncios, então só funciona com conta. ----------
 let bolsa = { anuncios: [], meus: [], apelido: null, em: 0, filtro: '', erro: '', lendo: false }
-const anuncioNovo = { r: 'comida', q: '', preco: '' }
+const anuncioNovo = { tipo: 'rec', r: 'comida', q: '', preco: '', item: null } // item: id na mochila
 async function buscarAnuncios(forcar = false) {
   if (!conta || !e || !M.abrigoAberto(e) || bolsa.lendo || (!forcar && Date.now() - bolsa.em < 30000)) return
   bolsa.lendo = true
@@ -403,7 +403,8 @@ async function buscarAnuncios(forcar = false) {
 }
 const MOTIVO_TROCA = {
   apelido: 'Escolha um apelido no Ranking primeiro.', cheio: `Você já tem ${M.TROCA_ANUNCIOS} anúncios abertos.`, anuncio: 'Esse anúncio já foi vendido ou retirado.',
-  compra: 'Falta sucata ou espaço no Depósito.', deposito: 'Sem espaço no Depósito para receber de volta.', nada: 'Nenhuma venda para receber.', rev: 'A partida mudou. Tente de novo.',
+  compra: 'Falta sucata ou espaço no Depósito.', deposito: 'Sem espaço no Depósito para receber de volta.',
+  compraItem: 'Falta sucata, lugar na mochila ou recorde para usar esse item.', mochila: 'Sem lugar na mochila para receber de volta.', nada: 'Nenhuma venda para receber.', rev: 'A partida mudou. Tente de novo.',
 }
 async function pedirTroca(corpo, feito) {
   texto('situacao', 'Falando com o Mercado…')
@@ -413,8 +414,11 @@ async function pedirTroca(corpo, feito) {
   else recado(MOTIVO_TROCA[r.erro] ?? 'O servidor não aceitou agora. Tente de novo.')
   await buscarAnuncios(true)
 }
+const itemEscolhido = () => e.mochila.find((x) => x.id === anuncioNovo.item) ?? null
 function contaDoAnuncio() {
   const { r, q, preco } = anuncioNovo, n = Math.floor(Number(q)), v = Math.floor(Number(preco))
+  const taxa = v >= 1 ? `Você recebe ${fmt(M.liquidoDaTroca(v))} quando vender (taxa de ${M.TROCA_TAXA * 100}%).` : `O Mercado fica com ${M.TROCA_TAXA * 100}% de cada venda.`
+  if (anuncioNovo.tipo === 'item') { const it = itemEscolhido(); return it ? `Preço entre ${fmt(M.faixaDoItem(it)[0])} e ${fmt(M.faixaDoItem(it)[1])} de sucata. ${taxa}` : `Escolha um item da mochila (equipados não entram). ${taxa}` }
   const [min, max] = M.faixaDaTroca(e, r, Math.max(M.TROCA_MIN, n || 0))
   return [`Você tem ${fmt(Math.floor(e.abrigo.rec[r]))}; mínimo de ${M.TROCA_MIN}.`, `Preço entre ${fmt(min)} e ${fmt(max)} de sucata.`, v >= 1 ? `Você recebe ${fmt(M.liquidoDaTroca(v))} quando vender (taxa de ${M.TROCA_TAXA * 100}%).` : `O Mercado fica com ${M.TROCA_TAXA * 100}% de cada venda.`].join(' ')
 }
@@ -424,28 +428,36 @@ function secaoTroca() {
   if (!bolsa.em) { buscarAnuncios(); return caixa('<p class="mut">Carregando os anúncios…</p>') }
   const vendidos = bolsa.meus.filter((a) => a.estado === 'vendido'), abertos = bolsa.meus.length - vendidos.length
   const receber = vendidos.reduce((s, a) => s + a.liquido, 0)
-  const meus = bolsa.meus.map((a) => `<li>${desenho(a.recurso)}<span><b>${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}</b><small class="mut">por ${fmt(a.preco)} de sucata</small></span>
-    ${a.estado === 'vendido' ? `<em class="mais">Vendido: +${fmt(a.liquido)}</em>` : botao('retirarAnuncio', 'Retirar', { id: a.id }, M.cabeNoDeposito(e, a.recurso, a.quantidade) ? '' : 'disabled title="Sem espaço no Depósito"')}</li>`).join('')
+  const cabe = (a) => (a.item ? M.podeReceberItem(e, a.item) : M.cabeNoDeposito(e, a.recurso, a.quantidade))
+  const meus = bolsa.meus.map((a) => `<li>${a.item ? desenho(iconeDoItem(a.item)) : desenho(a.recurso)}<span>${a.item ? `<b style="color:${rar(a.item).color}">${a.item.nome}</b>` : `<b>${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}</b>`}<small class="mut">por ${fmt(a.preco)} de sucata</small></span>
+    ${a.estado === 'vendido' ? `<em class="mais">Vendido: +${fmt(a.liquido)}</em>` : botao('retirarAnuncio', 'Retirar', { id: a.id }, cabe(a) ? '' : `disabled title="${a.item ? 'Sem lugar na mochila' : 'Sem espaço no Depósito'}"`)}</li>`).join('')
   const opcoes = Object.keys(M.PRECO).map((k) => `<option value="${k}" ${anuncioNovo.r === k ? 'selected' : ''}>${A.RECURSOS[k]} (${fmt(Math.floor(e.abrigo.rec[k]))})</option>`).join('')
   const novo = !bolsa.apelido ? '<p class="mut">Escolha um apelido no Ranking para anunciar.</p>'
     : abertos >= M.TROCA_ANUNCIOS ? `<p class="mut">Você já tem ${M.TROCA_ANUNCIOS} anúncios abertos. Retire um ou espere vender.</p>`
-    : `<div class="anunciar"><label>Recurso<select data-troca="r" data-k="trocar">${opcoes}</select></label>
-      <label>Quantidade<input type="number" inputmode="numeric" min="${M.TROCA_MIN}" step="1" data-troca="q" data-k="trocaq" value="${esc(String(anuncioNovo.q))}"></label>
+    : `<div class="filtros">${botao('tipoTroca', 'Recurso', { v: 'rec' }, `aria-pressed="${anuncioNovo.tipo === 'rec'}"`)}${botao('tipoTroca', 'Item', { v: 'item' }, `aria-pressed="${anuncioNovo.tipo === 'item'}"`)}</div>
+      ${anuncioNovo.tipo === 'item' ? (itemEscolhido() ? `<div class="lista">${item(itemEscolhido(), botao('escolherItemTroca', 'Trocar de item'))}</div>` : '') : ''}
+      <div class="anunciar">${anuncioNovo.tipo === 'item' ? (itemEscolhido() ? '' : botao('escolherItemTroca', 'Escolher item da mochila', {}, e.mochila.length ? '' : 'disabled')) : `<label>Recurso<select data-troca="r" data-k="trocar">${opcoes}</select></label>
+      <label>Quantidade<input type="number" inputmode="numeric" min="${M.TROCA_MIN}" step="1" data-troca="q" data-k="trocaq" value="${esc(String(anuncioNovo.q))}"></label>`}
       <label>Preço em sucata<input type="number" inputmode="numeric" min="1" step="1" data-troca="preco" data-k="trocapreco" value="${esc(String(anuncioNovo.preco))}"></label>
       ${botao('anunciar', 'Anunciar', {}, 'class="forte"')}</div><p class="mut" id="contaanuncio">${contaDoAnuncio()}</p>`
-  const filtros = `<div class="filtros">${botao('filtroTroca', 'Todos', { v: '' }, `aria-pressed="${!bolsa.filtro}"`)}${Object.keys(M.PRECO).map((k) => botao('filtroTroca', A.RECURSOS[k], { v: k }, `aria-pressed="${bolsa.filtro === k}"`)).join('')}</div>`
+  const filtros = `<div class="filtros">${botao('filtroTroca', 'Todos', { v: '' }, `aria-pressed="${!bolsa.filtro}"`)}${Object.keys(M.PRECO).map((k) => botao('filtroTroca', A.RECURSOS[k], { v: k }, `aria-pressed="${bolsa.filtro === k}"`)).join('')}${botao('filtroTroca', 'Itens', { v: 'item' }, `aria-pressed="${bolsa.filtro === 'item'}"`)}</div>`
+  const deItem = (a) => {
+    const falta = e.sucata < a.preco ? 'Falta sucata' : e.mochila.length >= M.MOCHILA_MAX ? 'Mochila cheia' : a.item.nv > e.recorde ? `Precisa de recorde ${M.nomeFase(a.item.nv)}` : ''
+    return item(a.item, `<p class="preco-item">${desenho('sucata')}<b>${fmt(a.preco)}</b></p><small class="mut">de ${esc(a.apelido)}</small>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}`)
+  }
+  const recursos = bolsa.anuncios.filter((a) => !a.item), itens = bolsa.anuncios.filter((a) => a.item)
   const cartao = (a) => {
     const falta = e.sucata < a.preco ? 'Falta sucata' : !M.cabeNoDeposito(e, a.recurso, a.quantidade) ? 'Depósito cheio' : ''
     return `<article class="oferta${falta ? ' sem' : ''}">${desenho(a.recurso)}<div><h3>${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}</h3><p>${desenho('sucata')}<b>${fmt(a.preco)}</b> de sucata</p>
       <small class="mut">de ${esc(a.apelido)}, ${fmt(a.preco / a.quantidade)} cada</small></div>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}</article>`
   }
-  return caixa(`<p class="mut">Anuncie recursos por sucata para outros sobreviventes. O recurso sai do seu abrigo ao anunciar e volta se você retirar o anúncio.</p>
+  return caixa(`<p class="mut">Anuncie recursos e itens por sucata para outros sobreviventes. O que você anuncia sai do abrigo na hora e volta se você retirar o anúncio.</p>
     <div class="linha"><h4>Seus anúncios <span class="mut">${abertos} de ${M.TROCA_ANUNCIOS} abertos</span></h4>${receber ? botao('receberVendas', `Receber ${fmt(receber)} de sucata`, {}, 'class="forte"') : ''}</div>
     ${meus ? `<ul class="meus">${meus}</ul>` : '<p class="mut">Nenhum anúncio seu agora.</p>'}
     ${novo}
     <div class="linha"><h4>Anúncios de outros jogadores</h4>${botao('atualizarTroca', bolsa.lendo ? 'Carregando…' : 'Atualizar')}</div>
     ${filtros}${bolsa.erro ? `<p class="menos">${bolsa.erro}</p>` : ''}
-    <div class="ofertas">${bolsa.anuncios.map(cartao).join('') || '<p class="mut">Nenhum anúncio aberto agora.</p>'}</div>`)
+    ${recursos.length ? `<div class="ofertas">${recursos.map(cartao).join('')}</div>` : ''}${itens.length ? `<div class="lista anuncios-itens">${itens.map(deItem).join('')}</div>` : ''}${bolsa.anuncios.length ? '' : '<p class="mut">Nenhum anúncio aberto agora.</p>'}`)
 }
 
 // ---------- Loja (só a vitrine por enquanto: nenhuma compra com dinheiro está aberta) ----------
@@ -654,7 +666,20 @@ const ACOES = {
     const o = agir('mercado', Number(i))
     if (o) recado(o.k === 'venda' ? `Vendeu ${fmt(o.q)} de ${NOME_REC[o.r]} por ${fmt(o.preco)} de sucata` : o.k === 'bau' ? `${M.BAUS[o.r].nome} comprado: está na aba Baús` : `Comprou ${fmt(o.q)} de ${NOME_REC[o.r]}`)
   },
+  tipoTroca: ({ v }) => { anuncioNovo.tipo = v === 'item' ? 'item' : 'rec' },
+  escolherItemTroca: () => {
+    const lista = [...e.mochila].sort((a, b) => rar(b).i - rar(a).i || I.forcaItem(b) - I.forcaItem(a))
+    abrirCaixa(`<h2>Qual item anunciar?</h2><p class="mut">Só os da mochila; tire da equipe antes um item equipado.</p><div class="lista">${lista.map((it) => item(it, botao('itemTroca', 'Escolher', { id: it.id }, 'class="forte"'))).join('')}</div>`)
+  },
+  itemTroca: ({ id }) => { anuncioNovo.item = Number(id); anuncioNovo.tipo = 'item'; $('caixa').close() },
   anunciar: async () => {
+    if (anuncioNovo.tipo === 'item') {
+      const it = itemEscolhido(), preco = Number(anuncioNovo.preco)
+      if (!it) return recado('Escolha um item da mochila.')
+      const [min, max] = M.faixaDoItem(it)
+      if (!Number.isInteger(preco) || preco < min || preco > max) return recado(`O preço precisa ficar entre ${fmt(min)} e ${fmt(max)} de sucata.`)
+      return pedirTroca({ op: 'anunciarItem', id: it.id, preco }, () => { anuncioNovo.item = null; anuncioNovo.preco = ''; return `Anúncio publicado: ${it.nome} por ${fmt(preco)} de sucata` })
+    }
     const r = anuncioNovo.r, q = Number(anuncioNovo.q), preco = Number(anuncioNovo.preco)
     const [min, max] = M.faixaDaTroca(e, r, q || M.TROCA_MIN)
     const erro = !Number.isInteger(q) || q < M.TROCA_MIN ? `Anuncie pelo menos ${M.TROCA_MIN}.` : q > e.abrigo.rec[r] ? `Você só tem ${fmt(Math.floor(e.abrigo.rec[r]))} de ${NOME_REC[r]}.`
@@ -664,10 +689,10 @@ const ACOES = {
   },
   comprarAnuncio: async ({ id }) => {
     const a = bolsa.anuncios.find((x) => x.id === Number(id))
-    if (a && await perguntar(`Comprar ${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}?`, `Custa ${fmt(a.preco)} de sucata. Quem vende é ${esc(a.apelido)}.`, 'Comprar'))
-      await pedirTroca({ op: 'comprarAnuncio', id: a.id }, (x) => `Comprou ${fmt(x.q)} de ${NOME_REC[x.r]}`)
+    if (a && await perguntar(a.item ? `Comprar ${a.item.nome}?` : `Comprar ${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}?`, `Custa ${fmt(a.preco)} de sucata. Quem vende é ${esc(a.apelido)}.`, 'Comprar'))
+      await pedirTroca({ op: 'comprarAnuncio', id: a.id }, (x) => (x.item ? `Comprou ${x.item.nome}: está na Mochila` : `Comprou ${fmt(x.q)} de ${NOME_REC[x.r]}`))
   },
-  retirarAnuncio: ({ id }) => pedirTroca({ op: 'retirarAnuncio', id: Number(id) }, (x) => `${fmt(x.q)} de ${NOME_REC[x.r]} voltaram para o Depósito`),
+  retirarAnuncio: ({ id }) => pedirTroca({ op: 'retirarAnuncio', id: Number(id) }, (x) => (x.item ? `${x.item.nome} voltou para a mochila` : `${fmt(x.q)} de ${NOME_REC[x.r]} voltaram para o Depósito`)),
   receberVendas: () => pedirTroca({ op: 'receberVendas' }, (x) => `Recebeu ${fmt(x.sucata)} de sucata das vendas`),
   filtroTroca: async ({ v }) => { bolsa.filtro = v; await buscarAnuncios(true) },
   atualizarTroca: () => buscarAnuncios(true),

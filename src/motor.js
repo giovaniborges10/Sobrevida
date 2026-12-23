@@ -1019,7 +1019,7 @@ const mercadoValido = (m) => m && typeof m === 'object' && Object.keys(m).length
 // ---------- Troca entre jogadores ----------
 // Recursos por sucata. O servidor guarda os anúncios: o recurso sai do abrigo ao anunciar e volta se o anúncio for retirado.
 // Quem vende recebe a sucata menos a taxa quando passa no Mercado. Todas estas ações só o servidor põe na partida.
-export const TROCA_ANUNCIOS = 3 // abertos ao mesmo tempo, por jogador
+export const TROCA_ANUNCIOS = 5 // abertos ao mesmo tempo, por jogador (recursos e itens juntos)
 export const TROCA_MIN = 10 // quantidade mínima de um anúncio
 export const TROCA_TAXA = 0.1 // fica com o comerciante
 export const TROCA_FAIXA = [0.5, 3] // o preço fica entre 50% e 300% do que o comerciante cobraria
@@ -1047,6 +1047,37 @@ export function retirarAnuncio(e, d) {
   e.abrigo.rec[d.r] += d.q
   e.rev++
   return { r: d.r, q: d.q }
+}
+// Itens: só da mochila (equipados não). O preço fica entre o que ele vale desmontado e 100 vezes isso.
+// Quem compra precisa de lugar na mochila e de recorde no nível do item.
+export const FAIXA_ITEM = [1, 100]
+export const faixaDoItem = (it) => FAIXA_ITEM.map((x) => valorSucata(it) * x)
+const CHAVES_ITEM = new Set(['id', 'nome', 'raridade', 'q', 'nv', 'afixos', 'rf'])
+const itemDeTroca = (e, it) => !!it && typeof it === 'object' && !Array.isArray(it) && Object.keys(it).every((k) => CHAVES_ITEM.has(k)) && Array.isArray(it.afixos) && it.afixos.every((a) => Array.isArray(a) && a.length === 2) && itemValido(e, it)
+export const podeReceberItem = (e, it) => e.mochila.length < MOCHILA_MAX && it.nv <= e.recorde
+export function anunciarItem(e, d) {
+  const it = d && Number.isInteger(d.id) ? e.mochila.find((x) => x.id === d.id) : null
+  if (!abrigoAberto(e) || !it) return null
+  const [min, max] = faixaDoItem(it)
+  if (!Number.isInteger(d.preco) || d.preco < min || d.preco > max) return null
+  e.mochila = e.mochila.filter((x) => x !== it)
+  e.rev++
+  return { item: structuredClone(it), preco: d.preco }
+}
+function guardarDaTroca(e, it) {
+  const novo = { ...structuredClone(it), id: e.prox++ }
+  e.mochila.push(novo)
+  e.rev++
+  return novo
+}
+export function comprarItem(e, d) {
+  if (!abrigoAberto(e) || !d || !itemDeTroca(e, d.item) || !Number.isInteger(d.preco) || d.preco < 1 || e.sucata < d.preco || !podeReceberItem(e, d.item)) return null
+  e.sucata -= d.preco
+  return { item: guardarDaTroca(e, d.item), preco: d.preco }
+}
+export function retirarItem(e, it) {
+  if (!itemDeTroca(e, it) || !podeReceberItem(e, it)) return null
+  return { item: guardarDaTroca(e, it) }
 }
 export function receberVendas(e, v) {
   if (!Number.isInteger(v) || v < 1 || v > 1e15) return null
