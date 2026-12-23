@@ -250,6 +250,15 @@ function petNoAbrigo(nome, x, y, f, vira, parado) {
   b.save(); b.translate(x, 0); b.scale(vira, 1); desenharPet(b, 0, y - alto, nome, anim, f, TAM); b.restore()
 }
 const FUMACA = ponto(-398, 270) // boca da chaminé da Fábrica
+// Zumbis do lado de fora do muro, na grama da frente: vagam devagar e de vez em quando param para arranhar o muro.
+const ZUMBIS_FORA = [['errante', 3.2], ['corredor', 4.5], ['errante', 2.6], ['inchado', 2.2]]
+function zumbiDeFora(i, t) {
+  const [tipo, v] = ZUMBIS_FORA[i], [x0, y] = ponto(-450, 851), [x1] = ponto(1520, 851)
+  const ciclo = 16 + i * 3, para = 4, fase = (t + i * 11) % ciclo
+  const anda = Math.floor((t + i * 11) / ciclo) * (ciclo - para) + Math.max(0, fase - para) // tempo andado, sem as paradas
+  const vai = (x1 - x0) * 2, s = (anda * v + i * 131) % vai, ida = s < vai / 2
+  return { tipo, x: ida ? x0 + s : x0 + vai - s, y: y + (i % 2) * 1.5, vira: ida ? -1 : 1, arranha: fase < para, f: Math.floor(t * (fase < para ? 5 : 4) + i) }
+}
 function abrigoPintado(c, e, t, dt) {
   const a = e.abrigo
   b.clearRect(0, 0, LARG, ALT)
@@ -275,6 +284,12 @@ function abrigoPintado(c, e, t, dt) {
     b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = 1
     if (anda) { if (!desenharAndante(b, x, y, h, f, TAM, vira)) desenharHeroi(b, x, y, h, f % 2, false, TAM_ARTE) }
     else if (!desenharSpriteAbrigo(b, x, y, h, Math.floor(t * 4 + h.id), TAM)) desenharHeroi(b, x, y, h, Math.sin(t * 1.5 + h.id) > 0.7 ? 1 : 0, false, TAM_ARTE)
+  })
+  ZUMBIS_FORA.map((_, i) => zumbiDeFora(i, t)).sort((p, q) => p.y - q.y).forEach(({ tipo, x, y, vira, arranha, f }) => {
+    b.globalAlpha = 0.35; bola('#0a0d0c', x, y + 0.5, 5, 1.5); b.globalAlpha = 1
+    b.save(); b.translate(x, 0); b.scale(vira, 1) // o desenho olha para a esquerda; vira = -1 quando anda para a direita
+    if (!desenharZumbiSprite(b, 0, y, tipo, arranha ? 'ataque' : 'andar', f, TAM)) desenharZumbi(b, 0, y, tipo, 0, f % 4, false, TAM_ARTE)
+    b.restore()
   })
   chuva(dt)
 
