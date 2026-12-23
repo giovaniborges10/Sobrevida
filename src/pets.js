@@ -9,7 +9,8 @@ export const FAMILIAS = {
   robos: { nome: 'Robôs', bonus: { sucata: 10 }, texto: '+10% de sucata' },
   exoticos: { nome: 'Exóticos', bonus: { item: 10 }, texto: '+10% de chance de baú' },
 }
-export const NIVEL_MAX = 10
+export const NIVEL_MAX = 90
+export const NIVEL_CURVA = 10 // até aqui cada nível pesa mais; depois a curva fica mais suave
 export const CANIL_MAX = 30
 
 // Valores com Qualidade 50 no nível 1. "fixo" não cresce com Qualidade nem nível.
@@ -42,7 +43,8 @@ export const PETS = new Map(jogo.pets.map((p) => [p.nome, { ...p, efeito: EFEITO
 const SECUNDARIOS = { VID: 'vida', ATQ: 'ataque', DEF: 'defesa', VEL: 'velocidade', CRT: 'crítico', RES: 'resistência' }
 export const textoSecundario = (pet) => `+${pet.sec[1]}${pet.sec[0] === 'RES' ? '' : '%'} de ${SECUNDARIOS[pet.sec[0]]} para o dono`
 
-export const forcaPet = (pet) => (0.7 + (0.6 * pet.q) / 100) * (1 + 0.1 * (pet.nv - 1))
+// +10% por nível até o 10; depois, +3% por nível sobre isso (um pet 90 fica uns 3,4 vezes mais forte que um 10).
+export const forcaPet = (pet) => (0.7 + (0.6 * pet.q) / 100) * (1 + 0.1 * (Math.min(pet.nv, NIVEL_CURVA) - 1)) * (1 + 0.03 * Math.max(0, pet.nv - NIVEL_CURVA))
 export function valoresPet(pet) {
   const [base] = PETS.get(pet.nome).efeito
   const f = base.fixo ? 1 : forcaPet(pet)
@@ -63,7 +65,8 @@ export function criarPet(id, rnd, min = 0) {
 export const petValido = (p) => PETS.get(p.nome)?.raridade === p.raridade && Number.isInteger(p.id) && Number.isInteger(p.q) && p.q >= RARIDADES.get(p.raridade).qmin && p.q <= 100 &&
   Number.isInteger(p.nv) && p.nv >= 1 && p.nv <= NIVEL_MAX && Array.isArray(p.sec) && Object.hasOwn(SECUNDARIOS, p.sec[0]) && Number.isInteger(p.sec[1]) && p.sec[1] >= 1 && p.sec[1] <= 6
 
-export const custoTreino = (pet, recorde) => Math.round(60 * RARIDADES.get(pet.raridade).mult * pot(1.5, pet.nv - 1) * pot(1.12, recorde - 1))
+// O treino fica 1,5 vez mais caro a cada nível até o 10; depois, só 6% a cada nível.
+export const custoTreino = (pet, recorde) => Math.round(60 * RARIDADES.get(pet.raridade).mult * pot(1.5, Math.min(pet.nv, NIVEL_CURVA) - 1) * pot(1.06, Math.max(0, pet.nv - NIVEL_CURVA)) * pot(1.12, recorde - 1))
 export const valorPet = (pet, recorde) => Math.round(25 * pot(RARIDADES.get(pet.raridade).mult, 2) * pot(1.12, recorde - 1))
 
 // Bônus de quem está na equipe. Cópias do mesmo pet não somam: vale a mais forte.

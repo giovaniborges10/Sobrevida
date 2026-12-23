@@ -208,9 +208,19 @@ test('luta não tem limite de tempo: continua até a horda morrer', () => {
 
 test('o nível para no máximo da raridade', () => {
   const e = M.novoJogo('Glênio', sementes(3))
-  Object.assign(e.grupo[0], { nivel: 19, xp: 1e9 })
+  Object.assign(e.grupo[0], { nivel: 39, xp: 1e15 })
   M.avancar(e, 60)
-  assert.equal(e.grupo[0].nivel, 20)
+  assert.equal(e.grupo[0].nivel, M.nivelMaximo(e.grupo[0]))
+  assert.deepEqual([...['comum', 'incomum', 'raro', 'epico', 'lendario', 'reliquia']].map((r) => M.nivelMaximo({ raridade: r })), [40, 50, 60, 75, 90, 99])
+})
+
+test('pet: treina até o 90, com a curva mais suave depois do 10', () => {
+  const pet = { nome: 'x', raridade: 'comum', q: 50, nv: 10 }
+  const forca = (nv) => Pt.forcaPet({ ...pet, nv })
+  assert.ok(Math.abs(forca(90) / forca(10) - 3.4) < 1e-9)
+  assert.ok(Math.abs(forca(11) / forca(10) - 1.03) < 1e-9)
+  assert.equal(Pt.custoTreino({ ...pet, nv: 11 }, 1), Math.round(Pt.custoTreino({ ...pet, nv: 10 }, 1) * 1.06))
+  assert.equal(Pt.NIVEL_MAX, 90)
 })
 
 test('save volta igual e recusa lixo', () => {
