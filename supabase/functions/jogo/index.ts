@@ -96,12 +96,22 @@ async function passe(pedido: { op: string, trilha?: unknown, rev?: unknown, vers
 
 // Troca entre jogadores no Mercado: a lista, anunciar, comprar, retirar e receber as vendas. Devolve [status, corpo].
 const RECURSOS = ['comida', 'agua', 'remedios', 'combustivel', 'energia', 'pecas']
-async function troca(pedido: { op: string, r?: unknown, id?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
   const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
   if (perfil.error) throw perfil.error
   const apelido = perfil.data?.apelido ?? null
   const meus = await banco.from('anuncios').select('id, recurso, item, pet, quantidade, preco, liquido, estado, criado_em').eq('vendedor', user_id).in('estado', ['aberto', 'vendido']).order('criado_em')
   if (meus.error) throw meus.error
+  if (pedido.op === 'anuncios' && pedido.de !== undefined) { // o que um jogador está vendendo (aberto pelo abrigo dele no PVP)
+    if (typeof pedido.de !== 'string' || pedido.de.length > 16) return [400, { erro: 'alvo' }]
+    const dono = await banco.from('perfis').select('user_id, apelido').ilike('apelido', pedido.de.replace(/[\\%_]/g, '\\$&')).maybeSingle()
+    if (dono.error) throw dono.error
+    if (!dono.data || dono.data.user_id === user_id) return [200, { anuncios: [], apelido }]
+    const { data, error } = await banco.from('anuncios').select('id, recurso, item, pet, quantidade, preco, criado_em').eq('vendedor', dono.data.user_id).eq('estado', 'aberto').order('criado_em', { ascending: false }).limit(40)
+    if (error) throw error
+    const nome = dono.data.apelido
+    return [200, { anuncios: data.map((a) => ({ ...a, apelido: nome })), apelido }]
+  }
   if (pedido.op === 'anuncios') {
     const rec = typeof pedido.r === 'string' && (RECURSOS.includes(pedido.r) || pedido.r === 'item' || pedido.r === 'pet') ? pedido.r : null // 'item' e 'pet': só itens ou só pets
     const { data, error } = await banco.rpc('anuncios_abertos', { eu: user_id, rec })

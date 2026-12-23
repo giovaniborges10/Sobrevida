@@ -152,7 +152,7 @@ function cartaoJogador(j, meu) {
   const pode = e.saque.cargas >= 1 && M.membros(e).length >= 1
   return `<article class="cartao alvo" style="--c:#437a9c">${desenho('grupo')}<div><h3>${esc(j.apelido)} <small class="mut">Central ${j.central}</small></h3>
     <p>Poder da equipe <b>${fmt(j.poder)}</b> contra o seu <b>${fmt(meu)}</b>: <span class="${cls}">${rotulo}</span></p>
-    <div class="acoes">${botao('saquear', `Atacar <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: 'jogador', id: j.apelido }, `class="forte" ${pode ? '' : 'disabled'}`)}</div></div></article>`
+    <div class="acoes">${botao('saquear', `Atacar <small>${e.saque.cargas} de ${S.CARGAS}</small>`, { t: 'jogador', id: j.apelido }, `class="forte" ${pode ? '' : 'disabled'}`)}${conta && M.abrigoAberto(e) ? botao('verAnuncios', 'Ver anúncios', { id: j.apelido }) : ''}</div></div></article>`
 }
 // ---------- Forja ----------
 function abaForja() {
@@ -449,6 +449,37 @@ function contaDoAnuncio() {
   const [min, max] = M.faixaDaTroca(e, r, Math.max(M.TROCA_MIN, n || 0))
   return [`Você tem ${fmt(Math.floor(e.abrigo.rec[r]))}; mínimo de ${M.TROCA_MIN}.`, `Preço entre ${fmt(min)} e ${fmt(max)} de sucata.`, v >= 1 ? `Você recebe ${fmt(M.liquidoDaTroca(v))} quando vender (taxa de ${M.TROCA_TAXA * 100}%).` : `O Mercado fica com ${M.TROCA_TAXA * 100}% de cada venda.`].join(' ')
 }
+// Anúncios de outros jogadores, prontos para comprar: recursos, itens e pets. Usado no Mercado e na janela de um abrigo do PVP.
+function anuncioDeRecurso(a) {
+  const falta = e.sucata < a.preco ? 'Falta sucata' : !M.cabeNoDeposito(e, a.recurso, a.quantidade) ? 'Depósito cheio' : ''
+  return `<article class="oferta${falta ? ' sem' : ''}">${desenho(a.recurso)}<div><h3>${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}</h3><p>${desenho('sucata')}<b>${fmt(a.preco)}</b> de sucata</p>
+    <small class="mut">de ${esc(a.apelido)}, ${fmt(a.preco / a.quantidade)} cada</small></div>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}</article>`
+}
+function anuncioDeItem(a) {
+  const falta = e.sucata < a.preco ? 'Falta sucata' : e.mochila.length >= M.MOCHILA_MAX ? 'Mochila cheia' : a.item.nv > e.recorde ? `Precisa de recorde ${M.nomeFase(a.item.nv)}` : ''
+  return item(a.item, `<p class="preco-item">${desenho('sucata')}<b>${fmt(a.preco)}</b></p><small class="mut">de ${esc(a.apelido)}</small>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}`)
+}
+function anuncioDePet(a) {
+  const falta = e.sucata < a.preco ? 'Falta sucata' : !M.oficinaAberta(e) ? 'Pets ainda fechados' : !M.podeReceberPet(e) ? 'Canil cheio' : ''
+  return cartaoPet(a.pet, `<p class="preco-item">${desenho('sucata')}<b>${fmt(a.preco)}</b></p><small class="mut">de ${esc(a.apelido)}</small>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}`)
+}
+function listaDeAnuncios(lista) {
+  const recursos = lista.filter((a) => a.recurso), itens = lista.filter((a) => a.item), pets = lista.filter((a) => a.pet)
+  return `${recursos.length ? `<div class="ofertas">${recursos.map(anuncioDeRecurso).join('')}</div>` : ''}${itens.length ? `<div class="lista anuncios-itens">${itens.map(anuncioDeItem).join('')}</div>` : ''}${pets.length ? `<div class="lista anuncios-itens">${pets.map(anuncioDePet).join('')}</div>` : ''}`
+}
+// Janela com o que um jogador está vendendo, aberta pelo abrigo dele no PVP.
+let vitrine = { nome: '', lista: [] }
+async function verAnunciosDe(nome) {
+  const titulo = `<h2>Anúncios de ${esc(nome)}</h2>`
+  vitrine = { nome, lista: [] }
+  abrirCaixa(`${titulo}<p class="mut">Carregando…</p>`)
+  const r = await pedir({ op: 'anuncios', de: nome })
+  if (vitrine.nome !== nome || !$('caixa').open) return
+  if (r.status !== 200) return abrirCaixa(`${titulo}<p class="mut">Não deu para carregar os anúncios agora. Tente de novo.</p>`)
+  vitrine.lista = r.anuncios ?? []
+  abrirCaixa(`${titulo}${vitrine.lista.length ? `<p class="mut">${vitrine.lista.length} ${vitrine.lista.length === 1 ? 'anúncio aberto' : 'anúncios abertos'}. Você tem ${fmt(e.sucata)} de sucata.</p>${listaDeAnuncios(vitrine.lista)}` : `<p class="mut">${esc(nome)} não está vendendo nada agora.</p>`}`)
+}
+
 function secaoTroca() {
   const caixa = (corpo) => `<section class="balcao troca"><h3>Troca entre jogadores</h3>${corpo}</section>`
   if (!conta) return caixa('<p class="mut">Entre numa conta para anunciar recursos e comprar de outros sobreviventes.</p>')
@@ -469,27 +500,13 @@ function secaoTroca() {
       <label>Preço em sucata<input type="number" inputmode="numeric" min="1" step="1" data-troca="preco" data-k="trocapreco" value="${esc(String(anuncioNovo.preco))}"></label>
       ${botao('anunciar', 'Anunciar', {}, 'class="forte"')}</div><p class="mut" id="contaanuncio">${contaDoAnuncio()}</p>`
   const filtros = `<div class="filtros">${botao('filtroTroca', 'Todos', { v: '' }, `aria-pressed="${!bolsa.filtro}"`)}${Object.keys(M.PRECO).map((k) => botao('filtroTroca', A.RECURSOS[k], { v: k }, `aria-pressed="${bolsa.filtro === k}"`)).join('')}${botao('filtroTroca', 'Itens', { v: 'item' }, `aria-pressed="${bolsa.filtro === 'item'}"`)}${botao('filtroTroca', 'Pets', { v: 'pet' }, `aria-pressed="${bolsa.filtro === 'pet'}"`)}</div>`
-  const deItem = (a) => {
-    const falta = e.sucata < a.preco ? 'Falta sucata' : e.mochila.length >= M.MOCHILA_MAX ? 'Mochila cheia' : a.item.nv > e.recorde ? `Precisa de recorde ${M.nomeFase(a.item.nv)}` : ''
-    return item(a.item, `<p class="preco-item">${desenho('sucata')}<b>${fmt(a.preco)}</b></p><small class="mut">de ${esc(a.apelido)}</small>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}`)
-  }
-  const dePet = (a) => {
-    const falta = e.sucata < a.preco ? 'Falta sucata' : !M.oficinaAberta(e) ? 'Pets ainda fechados' : !M.podeReceberPet(e) ? 'Canil cheio' : ''
-    return cartaoPet(a.pet, `<p class="preco-item">${desenho('sucata')}<b>${fmt(a.preco)}</b></p><small class="mut">de ${esc(a.apelido)}</small>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}`)
-  }
-  const recursos = bolsa.anuncios.filter((a) => a.recurso), itens = bolsa.anuncios.filter((a) => a.item), pets = bolsa.anuncios.filter((a) => a.pet)
-  const cartao = (a) => {
-    const falta = e.sucata < a.preco ? 'Falta sucata' : !M.cabeNoDeposito(e, a.recurso, a.quantidade) ? 'Depósito cheio' : ''
-    return `<article class="oferta${falta ? ' sem' : ''}">${desenho(a.recurso)}<div><h3>${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}</h3><p>${desenho('sucata')}<b>${fmt(a.preco)}</b> de sucata</p>
-      <small class="mut">de ${esc(a.apelido)}, ${fmt(a.preco / a.quantidade)} cada</small></div>${botao('comprarAnuncio', falta || 'Comprar', { id: a.id }, `class="forte" ${falta ? 'disabled' : ''}`)}</article>`
-  }
   return caixa(`<p class="mut">Anuncie recursos, itens e pets por sucata para outros sobreviventes. O que você anuncia sai do abrigo na hora e volta se você retirar o anúncio.</p>
     <div class="linha"><h4>Seus anúncios <span class="mut">${abertos} de ${M.TROCA_ANUNCIOS} abertos</span></h4>${receber ? botao('receberVendas', `Receber ${fmt(receber)} de sucata`, {}, 'class="forte"') : ''}</div>
     ${meus ? `<ul class="meus">${meus}</ul>` : '<p class="mut">Nenhum anúncio seu agora.</p>'}
     ${novo}
     <div class="linha"><h4>Anúncios de outros jogadores</h4>${botao('atualizarTroca', bolsa.lendo ? 'Carregando…' : 'Atualizar')}</div>
     ${filtros}${bolsa.erro ? `<p class="menos">${bolsa.erro}</p>` : ''}
-    ${recursos.length ? `<div class="ofertas">${recursos.map(cartao).join('')}</div>` : ''}${itens.length ? `<div class="lista anuncios-itens">${itens.map(deItem).join('')}</div>` : ''}${pets.length ? `<div class="lista anuncios-itens">${pets.map(dePet).join('')}</div>` : ''}${bolsa.anuncios.length ? '' : '<p class="mut">Nenhum anúncio aberto agora.</p>'}`)
+    ${bolsa.anuncios.length ? listaDeAnuncios(bolsa.anuncios) : '<p class="mut">Nenhum anúncio aberto agora.</p>'}`)
 }
 
 // ---------- Loja (só a vitrine por enquanto: nenhuma compra com dinheiro está aberta) ----------
@@ -739,10 +756,14 @@ const ACOES = {
     if (erro) return recado(erro)
     await pedirTroca({ op: 'anunciar', r, q, preco }, () => { anuncioNovo.q = anuncioNovo.preco = ''; return `Anúncio publicado: ${fmt(q)} de ${NOME_REC[r]} por ${fmt(preco)} de sucata` })
   },
+  verAnuncios: ({ id }) => verAnunciosDe(id),
   comprarAnuncio: async ({ id }) => {
-    const a = bolsa.anuncios.find((x) => x.id === Number(id))
+    const daVitrine = vitrine.lista.find((x) => x.id === Number(id))
+    const a = bolsa.anuncios.find((x) => x.id === Number(id)) ?? daVitrine
+    if (daVitrine) $('caixa').close()
     if (a && await perguntar(a.pet ? `Comprar ${a.pet.nome}?` : a.item ? `Comprar ${a.item.nome}?` : `Comprar ${fmt(a.quantidade)} de ${NOME_REC[a.recurso]}?`, `Custa ${fmt(a.preco)} de sucata. Quem vende é ${esc(a.apelido)}.`, 'Comprar'))
       await pedirTroca({ op: 'comprarAnuncio', id: a.id }, (x) => (x.pet ? `Comprou ${x.pet.nome}: está no canil, na aba Pets` : x.item ? `Comprou ${x.item.nome}: está na Mochila` : `Comprou ${fmt(x.q)} de ${NOME_REC[x.r]}`))
+    if (daVitrine) verAnunciosDe(vitrine.nome) // volta para a vitrine dele, já sem o que foi comprado
   },
   retirarAnuncio: ({ id }) => pedirTroca({ op: 'retirarAnuncio', id: Number(id) }, (x) => (x.pet ? `${x.pet.nome} voltou para o canil` : x.item ? `${x.item.nome} voltou para a mochila` : `${fmt(x.q)} de ${NOME_REC[x.r]} voltaram para o Depósito`)),
   receberVendas: () => pedirTroca({ op: 'receberVendas' }, (x) => `Recebeu ${fmt(x.sucata)} de sucata das vendas`),
