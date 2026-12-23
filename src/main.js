@@ -509,39 +509,49 @@ function secaoTroca() {
     ${bolsa.anuncios.length ? listaDeAnuncios(bolsa.anuncios) : '<p class="mut">Nenhum anúncio aberto agora.</p>'}`)
 }
 
-// ---------- Loja (só a vitrine por enquanto: nenhuma compra com dinheiro está aberta) ----------
-const diamante = (n) => `<span class="dia"><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M3 1h6l3 3-6 7-6-7z" fill="#7fe3ff"/><path d="M3 1h6l3 3H0z" fill="#c8f6ff"/><path d="M6 11 3 4h6z" fill="#3fb4e6"/></svg>${n}</span>`
-const LOJA_SEMANA = [
-  { nome: 'Kit do Sobrevivente', cor: '#f2b544', itens: [['bau', 'raro', '1 Baú Raro'], ['rec', 'comida', '500 de comida'], ['rec', 'agua', '500 de água']], preco: 'R$ 0,99' },
-  { nome: 'Saqueador', cor: '#ef6a5a', itens: [['bau', 'incomum', '2 Baús Incomuns'], ['rec', 'saquear', '+1 expedição no dia']], preco: diamante(25), de: 30 },
-  { nome: 'Mestre da Forja', cor: '#4fd1e0', itens: [['bau', 'epico', '1 Baú Épico'], ['rec', 'pecas', '200 de peças']], preco: diamante(12), de: 21 },
-  { nome: 'Reforço do Muro', cor: '#b48cff', itens: [['rec', 'muros', 'Obra dos Muros 1 h mais rápida'], ['rec', 'remedios', '100 de remédios']], preco: diamante(8), de: 14 },
-]
-const LOJA_DIAMANTES = [[10, 'R$ 10'], [55, 'R$ 50', 5], [115, 'R$ 100', 15], [250, 'R$ 200', 50], [550, 'R$ 400', 150]]
-function fimDaSemana() { // próxima segunda, 0 h de Brasília (UTC−3)
-  const agora = Date.now(), br = new Date(agora - 3 * 3600e3)
-  const dias = (8 - br.getUTCDay()) % 7 || 7
-  const fim = Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate() + dias) + 3 * 3600e3
-  const s = Math.max(0, Math.floor((fim - agora) / 1000))
-  return `${Math.floor(s / 86400)}d ${String(Math.floor((s % 86400) / 3600)).padStart(2, '0')}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}min`
+// ---------- Loja: por enquanto, tudo é pago com sucata ----------
+const COR_LOJA = { kit: '#f2b544', saqueador: '#ef6a5a', forja: '#4fd1e0', muro: '#b48cff', fundador: '#f2b544', pacto: '#7cc85a' }
+function brindesDaLoja(p) {
+  const contagem = {}
+  for (const r of p.baus) contagem[r] = (contagem[r] ?? 0) + 1
+  return [
+    ...Object.entries(contagem).map(([r, n]) => ['bau', r, `${n > 1 ? `${n}× ` : ''}${M.BAUS[r].nome}`]),
+    ...Object.entries(p.rec).map(([k, q]) => ['rec', k, `${fmt(q)} de ${NOME_REC[k]}`]),
+    ...(p.pet ? [['rec', 'pets', `Pet ${I.RARIDADES.get(p.pet).name} ou melhor`]] : []),
+    ...(p.gente ? [['rec', 'grupo', `Sobrevivente ${I.RARIDADES.get(p.gente).name} ou melhor`]] : []),
+  ]
 }
+const brindeDaLoja = ([t, k, texto]) => `<li>${t === 'bau' ? arteBau(k) : desenho(k)}<span>${texto}</span></li>`
+function botaoDaLoja(k) {
+  const comprou = M.comprouNaLoja(e, k), preco = M.precoDaLoja(e, k)
+  const rotulo = comprou ? (M.LOJA[k].vezes === 'dia' ? 'Comprado hoje' : 'Comprado') : e.sucata < preco ? 'Falta sucata' : 'Comprar'
+  return botao('comprarLoja', rotulo, { pac: k }, `class="comprar" ${M.podeComprarNaLoja(e, k) ? '' : 'disabled'}`)
+}
+const precoDaLoja = (k, grande = false) => `<p class="preco${grande ? ' grande' : ''}">${desenho('sucata')}${fmt(M.precoDaLoja(e, k))}</p>`
 function abaLoja() {
-  const breve = '<button type="button" class="comprar" disabled>Em breve</button>'
-  const brinde = ([t, k, texto]) => `<li>${t === 'bau' ? arteBau(k) : desenho(k)}<span>${texto}</span></li>`
-  const semana = LOJA_SEMANA.map((p) => `<article class="pacote" style="--c:${p.cor}"><em>1 por dia</em><h3>${p.nome}</h3><ul>${p.itens.map(brinde).join('')}</ul>
-    <p class="preco">${p.preco}${p.de ? ` <s>${p.de}</s>` : ''}</p>${breve}</article>`).join('')
-  const fundador = [['bau', 'lendario', 'Baú Lendário'], ['dia', '', '140 diamantes'], ['rec', 'pets', 'Pet exclusivo'], ['rec', 'seu-abrigo', 'Título Fundador do Abrigo']]
+  if (!M.abrigoAberto(e)) return `<h2>Loja</h2><p class="mut">A Loja abre junto com o abrigo, depois da fase ${M.nomeFase(A.ABRIGO)}.</p>`
+  const falta = Math.ceil(e.mercado.renova / 60), h = Math.floor(falta / 60), min = falta % 60
+  const semana = Object.entries(M.LOJA).filter(([, p]) => p.vezes === 'dia').map(([k, p]) => `<article class="pacote${M.comprouNaLoja(e, k) ? ' feito' : ''}" style="--c:${COR_LOJA[k]}"><em>1 por dia</em><h3>${p.nome}</h3><ul>${brindesDaLoja(p).map(brindeDaLoja).join('')}</ul>
+    ${precoDaLoja(k)}${botaoDaLoja(k)}</article>`).join('')
+  const unica = (k, extra) => `<section class="vitrine ${k}"><div>${extra}<h2>${M.LOJA[k].nome}</h2><ul class="brindes">${brindesDaLoja(M.LOJA[k]).map(brindeDaLoja).join('')}</ul></div>
+      <div class="lado">${precoDaLoja(k, true)}${botaoDaLoja(k)}</div></section>`
   return `<div class="loja">
-    <p class="loja-aviso">A Loja ainda não vende nada: os preços abaixo são uma prévia e nenhum botão cobra.</p>
-    <section class="vitrine semana"><header><div><span class="selo">Novo</span><h2>Ofertas da Semana</h2><p>4 pacotes, 1 de cada por dia. O dia vira à meia-noite (horário de Brasília).</p></div>
-      <div class="relogio"><small>Termina em</small><b>${fimDaSemana()}</b></div></header><div class="pacotes">${semana}</div></section>
-    <section class="vitrine fundador"><div><small class="selo-ouro">Pacote de lançamento</small><h2>Pacote Fundador</h2><p>VIP para sempre e o seu número de Fundador.</p>
-      <ul class="brindes">${fundador.map(([t, k, texto]) => `<li>${t === 'dia' ? diamante('') : t === 'bau' ? arteBau(k) : `<img class="icone arte" src="/menu/${k}.png" alt="" aria-hidden="true">`}<span>${texto}</span></li>`).join('')}</ul></div>
-      <div class="lado"><p class="preco grande">R$ 49,90</p>${breve}</div></section>
-    <section class="vitrine pacto"><div><span class="selo">Novo</span> <small class="mut">compra única, 30 dias</small><h2>Pacto do Sobrevivente</h2><p>10 ${diamante('')} na hora e mais 10 por dia, chegando mesmo sem entrar.</p></div>
-      <div class="lado"><p class="preco grande">R$ 19,90</p>${breve}</div></section>
-    <section class="vitrine diamantes"><div><h2>Diamantes</h2><p class="mut">Pix ou cartão</p></div><div class="pilhas">${LOJA_DIAMANTES.map(([n, r, extra]) => `<button type="button" disabled>${extra ? `<i>+${extra}</i>` : ''}${diamante(n)}<small>${r}</small></button>`).join('')}</div></section>
+    <p class="loja-aviso">Por enquanto a Loja vende com sucata. Os preços crescem com o setor, como no Mercado. Você tem ${fmt(e.sucata)} de sucata.</p>
+    <section class="vitrine semana"><header><div><span class="selo">Novo</span><h2>Ofertas do Dia</h2><p>4 pacotes, 1 de cada por dia. Renovam quando o comerciante volta ao Mercado.</p></div>
+      <div class="relogio"><small>Renovam em</small><b>${[h && `${h} h`, min && `${min} min`].filter(Boolean).join(' ') || 'instantes'}</b></div></header><div class="pacotes">${semana}</div></section>
+    ${unica('fundador', '<small class="selo-ouro">Pacote de lançamento, compra única</small>')}
+    ${unica('pacto', '<span class="selo">Novo</span> <small class="mut">compra única</small>')}
   </div>`
+}
+// O que veio de uma compra na Loja.
+function mostrarCompraDaLoja(r) {
+  const g = r.ganhos, linhas = []
+  for (const b of g.baus) linhas.push(`<li>${arteBau(b)}<span>${M.BAUS[b].nome}: está na aba Baús</span></li>`)
+  for (const [k, q] of Object.entries(g.rec)) linhas.push(`<li>${desenho(k)}<span>${q ? `${fmt(q)} de ${NOME_REC[k]}${q < M.LOJA[r.k].rec[k] ? ' (o Depósito encheu)' : ''}` : `${NOME_REC[k]}: o Depósito já estava cheio`}</span></li>`)
+  if (g.pet) linhas.push(`<li>${fotoPet(g.pet.nome)}<span>${g.pet.nome} (${I.RARIDADES.get(g.pet.raridade).name})${g.pet.sucata ? ': canil cheio, virou sucata' : ': está no canil'}</span></li>`)
+  if (g.gente) linhas.push(`<li>${desenho('grupo')}<span>${g.gente.raridade === 'sucata' ? 'Grupo cheio: o sobrevivente virou sucata' : `${g.gente.nome} (${I.RARIDADES.get(g.gente.raridade).name}) entrou para o grupo`}</span></li>`)
+  if (g.sucata) linhas.push(`<li>${desenho('sucata')}<span>${fmt(g.sucata)} de sucata (sem lugar para baús)</span></li>`)
+  abrirCaixa(`<h2>${M.LOJA[r.k].nome}</h2><p>Compra feita. Você recebeu:</p><ul class="brindes compra">${linhas.join('')}</ul>`)
 }
 
 const ABAS = {
@@ -757,6 +767,12 @@ const ACOES = {
     await pedirTroca({ op: 'anunciar', r, q, preco }, () => { anuncioNovo.q = anuncioNovo.preco = ''; return `Anúncio publicado: ${fmt(q)} de ${NOME_REC[r]} por ${fmt(preco)} de sucata` })
   },
   verAnuncios: ({ id }) => verAnunciosDe(id),
+  comprarLoja: async ({ pac: k }) => {
+    if (!M.podeComprarNaLoja(e, k)) return
+    if (!(await perguntar(`Comprar ${M.LOJA[k].nome}?`, `Custa ${fmt(M.precoDaLoja(e, k))} de sucata.`, 'Comprar'))) return
+    const r = agir('loja', k)
+    if (r) mostrarCompraDaLoja(r)
+  },
   comprarAnuncio: async ({ id }) => {
     const daVitrine = vitrine.lista.find((x) => x.id === Number(id))
     const a = bolsa.anuncios.find((x) => x.id === Number(id)) ?? daVitrine

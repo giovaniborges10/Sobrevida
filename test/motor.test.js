@@ -253,7 +253,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [16, e.recorde, 0, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [17, e.recorde, 0, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -815,4 +815,34 @@ test('mercado: o comerciante chega com ofertas, cada uma tem poucos usos, e volt
   segundos(e, 2)
   assert.equal(e.mercado.dia, dia + 1)
   assert.ok(e.mercado.ofertas.every((o) => o.resta >= 1))
+})
+
+test('loja: compra com sucata, uma oferta da semana por dia do comerciante e o Fundador uma vez só', () => {
+  const e = comAbrigo()
+  segundos(e, 2) // o comerciante chega: dia 1
+  e.sucata = 1e7
+  const baus = e.baus.length
+  const antes = e.sucata
+  const r = M.comprarNaLoja(e, 'kit')
+  assert.ok(r)
+  assert.equal(e.sucata, antes - M.precoDaLoja(e, 'kit'))
+  assert.equal(e.baus.length, baus + 1)
+  assert.equal(e.baus.at(-1).r, 'raro')
+  assert.ok(e.abrigo.rec.comida <= A.estoqueMax(e.abrigo)) // para no limite do Depósito
+  assert.equal(M.comprarNaLoja(e, 'kit'), null) // uma por dia
+  assert.ok(M.comprarNaLoja(e, 'forja')) // as outras continuam abertas
+  e.mercado.renova = 1
+  segundos(e, 2) // o comerciante volta: dia novo
+  assert.ok(M.comprarNaLoja(e, 'kit'))
+  const grupo = e.grupo.length
+  assert.ok(M.comprarNaLoja(e, 'pacto'))
+  assert.equal(e.grupo.length, grupo + 1)
+  assert.ok(I.RARIDADES.get(e.grupo.at(-1).raridade).i >= I.RARIDADES.get('epico').i)
+  assert.equal(M.comprarNaLoja(e, 'pacto'), null) // compra única
+  e.sucata = 0
+  assert.equal(M.comprarNaLoja(e, 'fundador'), null) // sem sucata
+  assert.equal(M.comprarNaLoja(e, 'inventado'), null)
+  const volta = M.restaurar(JSON.parse(M.serializar(e)))
+  assert.deepEqual(volta.loja, e.loja)
+  assert.equal(M.restaurar({ ...JSON.parse(M.serializar(e)), loja: { dia: 0, hoje: ['fundador'], unicos: [] } }), null) // compra única não entra no "hoje"
 })

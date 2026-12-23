@@ -113,7 +113,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 16, mercado: novoMercado(), garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 17, mercado: novoMercado(), loja: novaLoja(), garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -1117,6 +1117,50 @@ export function receberVendas(e, v) {
   return { sucata: v }
 }
 
+// ---------- Loja (por enquanto paga com sucata) ----------
+// Ofertas da semana: uma compra de cada por dia (o dia do comerciante do Mercado). Fundador e Pacto: uma compra só.
+// O preço cresce com o setor, como o resto da sucata. Recursos param no limite do Depósito; baús sem lugar viram sucata.
+export const LOJA = {
+  kit: { nome: 'Kit do Sobrevivente', vezes: 'dia', preco: 900, baus: ['raro'], rec: { comida: 500, agua: 500 } },
+  saqueador: { nome: 'Saqueador', vezes: 'dia', preco: 500, baus: ['incomum', 'incomum'], rec: { combustivel: 300 } },
+  forja: { nome: 'Mestre da Forja', vezes: 'dia', preco: 600, baus: ['epico'], rec: { pecas: 200 } },
+  muro: { nome: 'Reforço do Muro', vezes: 'dia', preco: 900, baus: [], rec: { remedios: 200, energia: 200 } },
+  fundador: { nome: 'Pacote Fundador', vezes: 'uma', preco: 2500, baus: ['lendario', 'epico', 'epico'], rec: {}, pet: 'raro' },
+  pacto: { nome: 'Pacto do Sobrevivente', vezes: 'uma', preco: 2000, baus: ['raro'], rec: {}, gente: 'epico' },
+}
+export const novaLoja = () => ({ dia: 0, hoje: [], unicos: [] })
+export const precoDaLoja = (e, k) => Math.round(LOJA[k].preco * escalaSucata(e.recorde))
+// Já comprou hoje (ofertas da semana) ou alguma vez (compra única)?
+export const comprouNaLoja = (e, k) => (LOJA[k].vezes === 'dia' ? e.loja.dia === e.mercado.dia && e.loja.hoje.includes(k) : e.loja.unicos.includes(k))
+export const podeComprarNaLoja = (e, k) => Object.hasOwn(LOJA, k) && abrigoAberto(e) && !comprouNaLoja(e, k) && e.sucata >= precoDaLoja(e, k)
+export function comprarNaLoja(e, k) {
+  if (typeof k !== 'string' || !podeComprarNaLoja(e, k)) return null
+  const p = LOJA[k], l = e.loja, a = e.abrigo
+  e.sucata -= precoDaLoja(e, k)
+  if (p.vezes === 'dia') { if (l.dia !== e.mercado.dia) { l.dia = e.mercado.dia; l.hoje = [] } l.hoje.push(k) } else l.unicos.push(k)
+  const ganhos = { baus: [], rec: {}, sucata: 0 }
+  for (const r of p.baus) {
+    if (e.baus.length >= BAUS_MAX) { const v = valorBau(e, r); e.sucata += v; ganhos.sucata += v }
+    else { e.baus.push({ id: e.prox++, r, nv: e.recorde }); ganhos.baus.push(r) }
+  }
+  for (const [r, q] of Object.entries(p.rec)) { const entra = Math.max(0, Math.min(q, A.estoqueMax(a) - a.rec[r])); a.rec[r] += entra; ganhos.rec[r] = entra }
+  if (p.pet) {
+    const pet = criarPet(e.prox++, sorteador(e, 'item'), RARIDADES.get(p.pet).i)
+    const cabe = e.pets.length < canilMax(e)
+    guardarPet(e, pet)
+    ganhos.pet = { nome: pet.nome, raridade: pet.raridade, sucata: !cabe }
+  }
+  if (p.gente) {
+    if (e.grupo.length < grupoMax(e)) { const h = novoDoBau(e, sorteador(e, 'grupo'), RARIDADES.get(p.gente).i); ganhos.gente = { nome: h.nome, raridade: h.raridade } }
+    else { const v = valorBau(e, 'raro'); e.sucata += v; ganhos.sucata += v; ganhos.gente = { nome: 'Grupo cheio', raridade: 'sucata' } }
+  }
+  e.rev++
+  return { k, ganhos }
+}
+const lojaValida = (l) => l && typeof l === 'object' && Object.keys(l).length === 3 && conta(l.dia) &&
+  Array.isArray(l.hoje) && l.hoje.length <= 10 && l.hoje.every((k) => LOJA[k]?.vezes === 'dia') && new Set(l.hoje).size === l.hoje.length &&
+  Array.isArray(l.unicos) && l.unicos.length <= 10 && l.unicos.every((k) => LOJA[k]?.vezes === 'uma') && new Set(l.unicos).size === l.unicos.length
+
 export function premiar(e, p) {
   if (!p || typeof p !== 'object' || !PREMIOS_VALIDOS.has(JSON.stringify(p))) return null
   e.rev++
@@ -1547,7 +1591,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 16 && mercadoValido(e.mercado) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 17 && mercadoValido(e.mercado) && lojaValida(e.loja) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1576,6 +1620,7 @@ export function restaurar(e) {
     if (e.v === 14) e = { ...e, v: 15, saque: { ...e.saque, alvos: [], renova: 0 } }
     // v16: o comerciante do Mercado. Ele chega no primeiro segundo de abrigo.
     if (e.v === 15) e = { ...e, v: 16, mercado: novoMercado() }
+    if (e.v === 16) e = { ...e, v: 17, loja: novaLoja() }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null
