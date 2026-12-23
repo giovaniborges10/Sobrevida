@@ -828,7 +828,7 @@ function abrirObra(nome) {
   obraAberta = nome
   abrirCaixa(`<div class="lista">${cartaoObra(c)}</div><div class="acoes">${botao('aba', 'Ver o abrigo inteiro', { v: 'abrigo' })}</div>`)
 }
-// Nas abas Abrigo e Saquear, a cena (e a janelinha) mostra o abrigo mesmo com a equipe lutando.
+// Nas abas Abrigo e Saquear, a cena mostra o abrigo no lugar de sempre, mesmo com a equipe lutando.
 const verAbrigo = () => aba === 'abrigo' || aba === 'saquear'
 // Toque e mouse na cena do abrigo: a cena é ampliada e pode estar cortada (object-fit: cover).
 function obraNoPonto(ev) {
@@ -968,7 +968,7 @@ function faixaDaEquipe() {
 }
 
 function painel(ja) {
-  document.body.classList.toggle('doca', aba !== 'equipe')
+  document.body.classList.toggle('doca', aba !== 'equipe' && !verAbrigo()) // nas abas Abrigo e Saquear a cena do abrigo fica no lugar dela, inteira
   const marca = `${e.rev} ${aba}`
   const ocupado = apertando || ['SELECT', 'INPUT'].includes(document.activeElement?.tagName)
   if (ja || (marca !== desenhado && !ocupado)) {
@@ -993,13 +993,14 @@ function aoVivo() {
   const l = e.luta
   const fora = e.local !== 'luta'
   const feridos = e.grupo.filter((h) => h.ferido)
-  texto('fase', fora ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
+  const vendo = fora || verAbrigo() // a cena mostra o abrigo
+  texto('fase', vendo ? 'Abrigo' : 'Setor ' + M.nomeFase(e.fase))
   const xs = e.saque?.exp
   const emSaque = e.local === 'curando' && xs?.equipe && !M.membros(e).length && !e.voltam.length
   const curando = e.local === 'curando' && !emSaque ? tempo(Math.max(...feridos.filter((h) => e.voltam.includes(h.id)).map((h) => h.ferido), 0) / M.ritmoCura(e)) : ''
   texto('estado', fora ? (emSaque ? `Em saque: ${xs.fase === 'ida' ? 'chega' : 'volta'} em ${relogio(xs.resta)}` : curando ? `Feridos: saem em ${curando}` : 'No abrigo') : pausado ? 'Pausado' : e.parada ? 'Repetindo a fase' : e.treino ? `Treinando: faltam ${e.treino}` : 'Em combate')
   if ($('estado').dataset.v !== String(fora)) { $('estado').dataset.v = String(fora); $('estado').className = `estado ${fora ? 'fora' : 'luta'}` }
-  texto('ondat', fora ? 'Próxima luta' : 'Zumbis')
+  texto('ondat', fora ? 'Próxima luta' : vendo ? 'Equipe lutando' : 'Zumbis')
   $('pausa').hidden = $('pausa2').hidden = e.local !== 'luta'
   texto('pausa', pausado ? '▶ Continuar' : '❚❚ Pausar')
   texto('pausa2', pausado ? '▶' : '❚❚')
@@ -1010,12 +1011,12 @@ function aoVivo() {
   texto('docanome', verAbrigo() ? 'Seu abrigo' : 'Luta ao vivo')
   texto('docatit', fora ? 'No abrigo' : `${verAbrigo() ? 'Equipe no setor' : 'Setor'} ${M.nomeFase(e.fase)} · ${l.total - l.espera.length - l.zumbis.length}/${l.total} zumbis`)
   if (!fora) $('onda').style.transform = `scaleX(${l.total ? (l.total - l.espera.length - l.zumbis.length) / l.total : 0})`
-  texto('zona', fora ? 'Base / Abrigo' : `Expedição / ${nomeDoSetor(e.fase)}`)
-  texto('resto', fora ? `Setor ${M.nomeFase(e.fase)}` : `${l.total - l.espera.length - l.zumbis.length} / ${l.total}`)
+  texto('zona', vendo ? 'Base / Abrigo' : `Expedição / ${nomeDoSetor(e.fase)}`)
+  texto('resto', vendo ? `Setor ${M.nomeFase(e.fase)}` : `${l.total - l.espera.length - l.zumbis.length} / ${l.total}`)
   texto('ordem', fora ? 'Sair para lutar' : 'Voltar ao abrigo')
   $('ordem').classList.toggle('forte', fora)
-  $('tela').setAttribute('aria-label', fora ? 'O abrigo e suas construções' : 'Batalha automática entre sua equipe e os zumbis')
-  document.querySelector('.cena').classList.toggle('no-abrigo', fora)
+  $('tela').setAttribute('aria-label', vendo ? 'O abrigo e suas construções' : 'Batalha automática entre sua equipe e os zumbis')
+  document.querySelector('.cena').classList.toggle('no-abrigo', vendo)
   if ($('recuo').value !== e.recuar && document.activeElement !== $('recuo')) $('recuo').value = e.recuar
   vigiarExpedicao()
   const xv = e.saque?.exp
