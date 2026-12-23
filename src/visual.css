@@ -359,3 +359,5 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 .pilhas button{position:relative;flex:1;min-width:92px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 8px 8px;border:1px solid #3a6a8a;background:#10203a;color:#fff;font:700 18px var(--t);cursor:not-allowed;opacity:1}
 .pilhas button small{font:800 13px var(--n);color:#9fc7e0}.pilhas button i{position:absolute;top:-9px;right:6px;padding:0 5px;background:#2f8a3a;color:#fff;font:900 11px var(--n);font-style:normal}
 @media (max-width:600px){.vitrine .lado{align-items:stretch;width:100%}.vitrine.diamantes{flex-direction:column;align-items:stretch}.pilhas button{min-width:40%}.loja h2{font-size:20px}.vitrine.fundador h2{font-size:24px}}
+.preco-item{display:flex;align-items:center;gap:6px;margin:0;font-size:16px}.preco-item .icone{width:20px;height:20px}
+.anuncios-itens{margin-top:10px}.anuncios-itens .item>div:last-child{display:flex;flex-direction:column;align-items:flex-end;gap:4px}

@@ -98,10 +98,10 @@ async function troca(pedido: { op: string, r?: unknown, id?: unknown, rev?: unkn
   const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
   if (perfil.error) throw perfil.error
   const apelido = perfil.data?.apelido ?? null
-  const meus = await banco.from('anuncios').select('id, recurso, quantidade, preco, liquido, estado, criado_em').eq('vendedor', user_id).in('estado', ['aberto', 'vendido']).order('criado_em')
+  const meus = await banco.from('anuncios').select('id, recurso, item, quantidade, preco, liquido, estado, criado_em').eq('vendedor', user_id).in('estado', ['aberto', 'vendido']).order('criado_em')
   if (meus.error) throw meus.error
   if (pedido.op === 'anuncios') {
-    const rec = typeof pedido.r === 'string' && RECURSOS.includes(pedido.r) ? pedido.r : null
+    const rec = typeof pedido.r === 'string' && (RECURSOS.includes(pedido.r) || pedido.r === 'item') ? pedido.r : null // 'item': só itens
     const { data, error } = await banco.rpc('anuncios_abertos', { eu: user_id, rec })
     if (error) throw error
     return [200, { anuncios: data, meus: meus.data, apelido }]
@@ -113,7 +113,7 @@ async function troca(pedido: { op: string, r?: unknown, id?: unknown, rev?: unkn
   let anuncio = null
   if (pedido.op === 'comprarAnuncio' || pedido.op === 'retirarAnuncio') {
     if (!Number.isSafeInteger(pedido.id)) return [400, { erro: 'anuncio' }]
-    const lido = await banco.from('anuncios').select('id, vendedor, recurso, quantidade, preco, estado').eq('id', pedido.id).maybeSingle()
+    const lido = await banco.from('anuncios').select('id, vendedor, recurso, item, quantidade, preco, estado').eq('id', pedido.id).maybeSingle()
     if (lido.error) throw lido.error
     anuncio = lido.data
   }
@@ -123,15 +123,17 @@ async function troca(pedido: { op: string, r?: unknown, id?: unknown, rev?: unkn
   const base = { rev_antes: r.linha.rev - 1, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } }
   const { data: gravou, error } = pedido.op === 'anunciar'
     ? await banco.rpc('anunciar', { dono: user_id, ...base, rec: pedido.r, qtd: r.corpo.resultado.q, valor: r.corpo.resultado.preco, liq: r.liquido, limite: TROCA_ANUNCIOS })
+    : pedido.op === 'anunciarItem'
+      ? await banco.rpc('anunciar_item', { dono: user_id, ...base, coisa: r.corpo.resultado.item, valor: r.corpo.resultado.preco, liq: r.liquido, limite: TROCA_ANUNCIOS })
     : pedido.op === 'receberVendas'
       ? await banco.rpc('receber_vendas', { dono: user_id, ...base, ids: vendidos.map((a) => a.id) })
       : await banco.rpc(pedido.op === 'comprarAnuncio' ? 'comprar_anuncio' : 'retirar_anuncio', { [pedido.op === 'comprarAnuncio' ? 'quem' : 'dono']: user_id, ...base, anuncio: pedido.id })
   if (error?.code === 'P0001') return [409, { erro: 'rev' }]
   if (error) throw error
-  if (!gravou) return pedido.op === 'anunciar' ? [409, { erro: 'cheio' }] : [404, { erro: 'anuncio' }]
+  if (!gravou) return pedido.op === 'anunciar' || pedido.op === 'anunciarItem' ? [409, { erro: 'cheio' }] : [404, { erro: 'anuncio' }]
   return [200, r.corpo]
 }
-const OPS_TROCA = new Set(['anuncios', 'anunciar', 'comprarAnuncio', 'retirarAnuncio', 'receberVendas'])
+const OPS_TROCA = new Set(['anuncios', 'anunciar', 'anunciarItem', 'comprarAnuncio', 'retirarAnuncio', 'receberVendas'])
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
