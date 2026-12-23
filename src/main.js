@@ -512,6 +512,17 @@ function secaoTroca() {
     ${bolsa.anuncios.length ? listaDeAnuncios(bolsa.anuncios) : '<p class="mut">Nenhum anúncio aberto agora.</p>'}`)
 }
 
+// As habilidades de quem está selecionado no Ao vivo: a dele e a do pet que ele leva.
+function secaoHabilidades(h) {
+  const hab = HABILIDADES[h.nome]
+  const tipo = hab.recarga ? `Ativa, a cada ${hab.recarga} s` : 'Passiva, sempre ligada'
+  const efeito = hab.efeito.replace(/^A cada \d+ s, /, '')
+  const cartao = (cor, figura, nome, sub, texto) => `<div class="hab" style="--c:${cor}">${figura}<span><span class="mut">${sub}</span><br><b>${nome}</b><span class="efeito">${texto[0].toUpperCase()}${texto.slice(1)}.</span></span></div>`
+  return `<div class="slots habs">${cartao(rar(h).color, retrato(h), M.ficha(h).skill.split(':')[0], tipo, efeito)}${h.pet
+    ? cartao(rar(h.pet).color, fotoPet(h.pet.nome), h.pet.nome, `pet, nível ${h.pet.nv}`, `${Pt.textoPet(h.pet)}. ${Pt.textoSecundario(h.pet)}`)
+    : M.oficinaAberta(e) ? '<p class="mut">Sem pet: ele não soma outra habilidade. Escolha um no espaço Pet acima.</p>' : ''}</div>`
+}
+
 // ---------- Loja: por enquanto, tudo é pago com sucata ----------
 const COR_LOJA = { kit: '#f2b544', saqueador: '#ef6a5a', forja: '#4fd1e0', muro: '#b48cff', fundador: '#f2b544', pacto: '#7cc85a' }
 function brindesDaLoja(p) {
@@ -577,10 +588,9 @@ const ABAS = {
         <p class="poderh"><b>Poder ${fmt(M.poder(e, h))}</b><span class="mut">nível ${h.nivel} × itens ${M.nivelDosItens(h.equip)} × ${rar(h).name} ${M.PESO_RARIDADE[h.raridade] ?? 1}</span></p>
         <p class="linha mut" style="margin-top:6px"><span>Nível ${h.nivel} de ${M.nivelMaximo(h)}</span><span data-xpt="${h.id}"></span></p><div class="barra"><i data-xp="${h.id}"></i></div>
         <dl class="atributos">${Object.entries(ROTULOS).map(([k, n]) => `<div><dt>${n}</dt><dd>${k === 'CRT' ? pct(a.CRT) : fmtAtributo(a[k])}</dd></div>`).join('')}</dl>
-        <p class="mut"><b>${M.ficha(h).skill.split(':')[0]}:</b> ${HABILIDADES[h.nome].efeito}.</p>
         <p class="mut" style="margin-top:6px">${a.perto ? 'Luta de perto' : 'Ataca de longe'}, acerta ${a.alvos} ${a.alvos > 1 ? 'alvos' : 'alvo'} por golpe. Força na luta ${fmt(M.forca(e, h))}.</p>
         <div class="acoes">${botao('tirar', 'Tirar da equipe', { id: h.id }, time.length < 2 ? 'disabled' : '')}</div>
-      </div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div></div>`
+      </div><div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div>${secaoHabilidades(h)}</div></div>`
   }],
 
   grupo: ['Equipe', () => e.resgates, () => {
