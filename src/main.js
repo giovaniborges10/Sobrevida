@@ -351,6 +351,79 @@ const ORDENS = {
   nome: ['Nome', (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')],
 }
 
+// ---------- Mercado (o comerciante NPC) ----------
+function podeNegociar(o) {
+  const a = e.abrigo
+  if (o.k === 'venda') return a.rec[o.r] >= o.q
+  if (o.k === 'bau') return e.sucata >= o.preco && e.baus.length < M.BAUS_MAX
+  return e.sucata >= o.preco && a.rec[o.r] + o.q <= A.estoqueMax(a)
+}
+function porqueNao(o) {
+  const a = e.abrigo
+  if (o.resta <= 0) return 'Esgotado nesta visita'
+  if (o.k === 'venda') return `Você tem ${fmt(a.rec[o.r])}`
+  if (o.k === 'bau' && e.baus.length >= M.BAUS_MAX) return 'Baús cheios'
+  if (e.sucata < o.preco) return 'Falta sucata'
+  return 'Depósito cheio'
+}
+function abaMercado() {
+  if (!M.abrigoAberto(e)) return `<h2>Mercado</h2><p class="mut">Um comerciante passa pelo abrigo trocando recursos por sucata. O abrigo abre depois da fase ${M.nomeFase(A.ABRIGO)}.</p>`
+  const m = e.mercado
+  if (!m.ofertas.length) return '<h2>Mercado</h2><p class="mut">O comerciante está chegando.</p>'
+  const falta = Math.ceil(m.renova / 60), h = Math.floor(falta / 60), min = falta % 60
+  const cartao = (o, i) => {
+    const ok = o.resta > 0 && podeNegociar(o)
+    const arte = o.k === 'bau' ? arteBau(o.r) : desenho(o.r)
+    const nome = o.k === 'bau' ? M.BAUS[o.r].nome : `${fmt(o.q)} de ${NOME_REC[o.r]}`
+    const preco = o.k === 'venda' ? `<b class="ganha">+${fmt(o.preco)}</b> de sucata` : `<b>${fmt(o.preco)}</b> de sucata`
+    const rotulo = o.k === 'venda' ? 'Vender' : 'Comprar'
+    return `<article class="oferta${ok ? '' : ' sem'}"${o.k === 'bau' ? ` style="--c:${I.RARIDADES.get(o.r).color}"` : ''}>${arte}<div><h3>${nome}</h3><p>${desenho('sucata')}${preco}</p>
+      <small class="mut">${o.resta > 0 ? `${o.resta} ${o.resta > 1 ? 'vezes' : 'vez'} nesta visita` : ''}</small></div>
+      ${botao('negociar', ok ? rotulo : porqueNao(o), { i }, `class="forte" ${ok ? '' : 'disabled'}`)}</article>`
+  }
+  const grupo = (titulo, sub, k) => `<section class="balcao"><h3>${titulo}</h3><p class="mut">${sub}</p><div class="ofertas">${m.ofertas.map((o, i) => [o, i]).filter(([o]) => o.k === k).map(([o, i]) => cartao(o, i)).join('')}</div></section>`
+  return `<div class="linha"><div><h2>Mercado</h2><p class="mut">O comerciante fica no abrigo por um dia e troca recursos por sucata. Volta com ofertas novas em ${[h && `${h} h`, min && `${min} min`].filter(Boolean).join(' ') || 'instantes'}.</p></div><div class="estoque mini">${desenho('sucata')}<b>${fmt(e.sucata)}</b></div></div>
+    ${grupo('Ele vende', `Recursos para o abrigo, até o limite do Depósito (${fmt(A.estoqueMax(e.abrigo))}).`, 'compra')}
+    ${grupo('Ele compra', `Paga ${Math.round(M.MERCADO_VENDA * 100)}% do que cobraria.`, 'venda')}
+    ${grupo('Baú da visita', 'Um só por visita.', 'bau')}
+    <section class="balcao embreve-mercado"><h3>Troca entre jogadores</h3><p class="mut">Em breve: anunciar itens e comprar de outros sobreviventes.</p></section>`
+}
+
+// ---------- Loja (só a vitrine por enquanto: nenhuma compra com dinheiro está aberta) ----------
+const diamante = (n) => `<span class="dia"><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M3 1h6l3 3-6 7-6-7z" fill="#7fe3ff"/><path d="M3 1h6l3 3H0z" fill="#c8f6ff"/><path d="M6 11 3 4h6z" fill="#3fb4e6"/></svg>${n}</span>`
+const LOJA_SEMANA = [
+  { nome: 'Kit do Sobrevivente', cor: '#f2b544', itens: [['bau', 'raro', '1 Baú Raro'], ['rec', 'comida', '500 de comida'], ['rec', 'agua', '500 de água']], preco: 'R$ 0,99' },
+  { nome: 'Saqueador', cor: '#ef6a5a', itens: [['bau', 'incomum', '2 Baús Incomuns'], ['rec', 'saquear', '+1 expedição no dia']], preco: diamante(25), de: 30 },
+  { nome: 'Mestre da Forja', cor: '#4fd1e0', itens: [['bau', 'epico', '1 Baú Épico'], ['rec', 'pecas', '200 de peças']], preco: diamante(12), de: 21 },
+  { nome: 'Reforço do Muro', cor: '#b48cff', itens: [['rec', 'muros', 'Obra dos Muros 1 h mais rápida'], ['rec', 'remedios', '100 de remédios']], preco: diamante(8), de: 14 },
+]
+const LOJA_DIAMANTES = [[10, 'R$ 10'], [55, 'R$ 50', 5], [115, 'R$ 100', 15], [250, 'R$ 200', 50], [550, 'R$ 400', 150]]
+function fimDaSemana() { // próxima segunda, 0 h de Brasília (UTC−3)
+  const agora = Date.now(), br = new Date(agora - 3 * 3600e3)
+  const dias = (8 - br.getUTCDay()) % 7 || 7
+  const fim = Date.UTC(br.getUTCFullYear(), br.getUTCMonth(), br.getUTCDate() + dias) + 3 * 3600e3
+  const s = Math.max(0, Math.floor((fim - agora) / 1000))
+  return `${Math.floor(s / 86400)}d ${String(Math.floor((s % 86400) / 3600)).padStart(2, '0')}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}min`
+}
+function abaLoja() {
+  const breve = '<button type="button" class="comprar" disabled>Em breve</button>'
+  const brinde = ([t, k, texto]) => `<li>${t === 'bau' ? arteBau(k) : desenho(k)}<span>${texto}</span></li>`
+  const semana = LOJA_SEMANA.map((p) => `<article class="pacote" style="--c:${p.cor}"><em>1 por dia</em><h3>${p.nome}</h3><ul>${p.itens.map(brinde).join('')}</ul>
+    <p class="preco">${p.preco}${p.de ? ` <s>${p.de}</s>` : ''}</p>${breve}</article>`).join('')
+  const fundador = [['bau', 'lendario', 'Baú Lendário'], ['dia', '', '140 diamantes'], ['rec', 'pets', 'Pet exclusivo'], ['rec', 'seu-abrigo', 'Título Fundador do Abrigo']]
+  return `<div class="loja">
+    <p class="loja-aviso">A Loja ainda não vende nada: os preços abaixo são uma prévia e nenhum botão cobra.</p>
+    <section class="vitrine semana"><header><div><span class="selo">Novo</span><h2>Ofertas da Semana</h2><p>4 pacotes, 1 de cada por dia. O dia vira à meia-noite (horário de Brasília).</p></div>
+      <div class="relogio"><small>Termina em</small><b>${fimDaSemana()}</b></div></header><div class="pacotes">${semana}</div></section>
+    <section class="vitrine fundador"><div><small class="selo-ouro">Pacote de lançamento</small><h2>Pacote Fundador</h2><p>VIP para sempre e o seu número de Fundador.</p>
+      <ul class="brindes">${fundador.map(([t, k, texto]) => `<li>${t === 'dia' ? diamante('') : t === 'bau' ? arteBau(k) : `<img class="icone arte" src="/menu/${k}.png" alt="" aria-hidden="true">`}<span>${texto}</span></li>`).join('')}</ul></div>
+      <div class="lado"><p class="preco grande">R$ 49,90</p>${breve}</div></section>
+    <section class="vitrine pacto"><div><span class="selo">Novo</span> <small class="mut">compra única, 30 dias</small><h2>Pacto do Sobrevivente</h2><p>10 ${diamante('')} na hora e mais 10 por dia, chegando mesmo sem entrar.</p></div>
+      <div class="lado"><p class="preco grande">R$ 19,90</p>${breve}</div></section>
+    <section class="vitrine diamantes"><div><h2>Diamantes</h2><p class="mut">Pix ou cartão</p></div><div class="pilhas">${LOJA_DIAMANTES.map(([n, r, extra]) => `<button type="button" disabled>${extra ? `<i>+${extra}</i>` : ''}${diamante(n)}<small>${r}</small></button>`).join('')}</div></section>
+  </div>`
+}
+
 const ABAS = {
   equipe: ['Ao vivo', () => 0, () => {
     const time = M.membros(e)
@@ -452,7 +525,8 @@ const ABAS = {
 
   saquear: ['Saquear', () => (M.saqueAberto(e) && podeExpedicao() ? e.saque.cargas : 0), abaSaque],
   pvp: ['PVP', () => 0, abaPvp],
-  mercado: ['Mercado', () => 0, () => '<h2>Mercado</h2><p class="mut">Em breve.</p>', true],
+  mercado: ['Mercado', () => (M.abrigoAberto(e) ? e.mercado.ofertas.filter((o) => o.resta > 0 && podeNegociar(o)).length : 0), abaMercado],
+  loja: ['Loja', () => 0, abaLoja],
 
   baus: ['Baús', () => e.baus.length, () => {
     const pct = (v) => `${fmt(v * 100)}%`
@@ -516,6 +590,10 @@ const ACOES = {
   abrirBau: ({ r }) => {
     const b = e.baus.filter((x) => x.r === r).sort((x, y) => y.nv - x.nv)[0] // primeiro o de fase mais alta
     if (b) mostrarBau(agir('abrirBau', b.id), 1)
+  },
+  negociar: ({ i }) => {
+    const o = agir('mercado', Number(i))
+    if (o) recado(o.k === 'venda' ? `Vendeu ${fmt(o.q)} de ${NOME_REC[o.r]} por ${fmt(o.preco)} de sucata` : o.k === 'bau' ? `${M.BAUS[o.r].nome} comprado: está na aba Baús` : `Comprou ${fmt(o.q)} de ${NOME_REC[o.r]}`)
   },
   abrirBaus: ({ r }) => { const n = e.baus.filter((b) => b.r === r).length; const res = agir('abrirBaus', r); if (res) mostrarBau(res, n) },
   entrar: ({ id }) => { if (!agir('escalar', Number(id))) abrirTroca(Number(id)) },
@@ -776,8 +854,8 @@ function recado(s) {
 // o menu em seções, cada uma com sua cor
 // Ícone de cada aba do menu (public/menu)
 const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', abrigo: 'seu-abrigo', mercado: 'mercado' }
-const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo', 'mercado']]]
+const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : k === 'loja' ? '<canvas class="icone arte" width="96" height="96" data-menu="loja" aria-hidden="true"></canvas>' : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo']], ['Comércio', '#e07ad0', ['mercado', 'loja']]]
 
 // ---------- Redesenho do painel ----------
 

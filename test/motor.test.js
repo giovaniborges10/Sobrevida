@@ -243,7 +243,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [15, e.recorde, 0, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [16, e.recorde, 0, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -768,4 +768,41 @@ test('resgates só no chefão: garantido na primeira vitória, nunca em fase com
   M.avancar(e, 600)
   assert.ok(e.recorde > 10, e.recorde)
   assert.equal(e.resgates, Math.floor((e.recorde - 1) / 10)) // um por chefão vencido
+})
+
+test('mercado: o comerciante chega com ofertas, cada uma tem poucos usos, e volta com outras depois de 24 h', () => {
+  const e = comAbrigo()
+  assert.equal(M.negociar(e, 0), null) // ainda não chegou
+  segundos(e, 2)
+  const m = e.mercado
+  assert.equal(m.ofertas.length, 7)
+  assert.deepEqual(m.ofertas.map((o) => o.k), ['compra', 'compra', 'compra', 'venda', 'venda', 'venda', 'bau'])
+  const compra = m.ofertas[0], venda = m.ofertas[3], bau = m.ofertas[6]
+  e.sucata = 0
+  assert.equal(M.negociar(e, 0), null) // sem sucata
+  e.sucata = compra.preco * 10 + bau.preco
+  const antes = e.abrigo.rec[compra.r]
+  assert.ok(M.negociar(e, 0))
+  assert.equal(e.abrigo.rec[compra.r], antes + compra.q)
+  e.abrigo.rec[venda.r] = venda.q * 10
+  const sucata = e.sucata
+  assert.ok(M.negociar(e, 3))
+  assert.equal(e.sucata, sucata + venda.preco)
+  for (let i = 0; i < M.MERCADO_VEZES; i++) M.negociar(e, 3)
+  assert.equal(venda.resta, 0)
+  assert.equal(M.negociar(e, 3), null) // acabou nesta visita
+  const baus = e.baus.length
+  assert.ok(M.negociar(e, 6))
+  assert.equal(e.baus.length, baus + 1)
+  assert.equal(M.negociar(e, 6), null)
+  assert.ok(venda.preco < Math.round(venda.q * M.PRECO[venda.r] * M.escalaSucata(e.recorde))) // paga menos do que cobra
+  assert.equal(M.negociar(e, 99), null)
+  assert.equal(M.negociar(e, '0'), null)
+  const dia = m.dia
+  assert.ok(m.renova > M.MERCADO_RENOVA - 10)
+  assert.ok(M.carregar(M.salvar(e)), 'save com o mercado')
+  m.renova = 1 // pula para o fim das 24 h
+  segundos(e, 2)
+  assert.equal(e.mercado.dia, dia + 1)
+  assert.ok(e.mercado.ofertas.every((o) => o.resta >= 1))
 })

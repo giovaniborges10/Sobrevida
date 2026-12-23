@@ -113,7 +113,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 15, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 16, mercado: novoMercado(), garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -568,6 +568,7 @@ function horda(e) {
 function abrigoSegundo(e) {
   const a = e.abrigo
   if (S.saqueAberto(a)) saqueSegundo(e)
+  mercadoSegundo(e)
   if (A.hordasAtivas(a) && --a.horda <= 0) { a.horda = A.HORDA; horda(e) }
   const obra = a.obras[0]
   if (obra && --obra.resta <= 0) {
@@ -964,6 +965,57 @@ export function ausentar(e, passos, fator) {
 // ---------- Passe de temporada ----------
 // O servidor põe o prêmio do dia na partida (ação "premio"). Só aceita prêmios que existem no passe.
 const PREMIOS_VALIDOS = new Set(PREMIOS.flatMap((d) => [JSON.stringify(d.gratis), JSON.stringify(d.vip)]))
+// ---------- Mercado: o comerciante que passa no abrigo ----------
+// A cada 24 h de abrigo ele chega com ofertas novas: vende e compra recursos por sucata e traz um baú.
+// Cada oferta pode ser usada poucas vezes por visita. Os preços crescem com o setor, como o resto da sucata.
+export const MERCADO_RENOVA = 24 * 3600
+export const PRECO = { comida: 1.2, agua: 1, remedios: 4, combustivel: 2, energia: 2, pecas: 3 } // sucata por unidade, antes do crescimento
+export const MERCADO_VENDA = 0.6 // quando ele compra, paga 60% do que cobraria
+export const MERCADO_VEZES = 3 // usos de cada oferta de recurso por visita
+const BAU_DO_MERCADO = 3 // o baú custa 3 vezes o que ele vale em sucata
+export const novoMercado = () => ({ dia: 0, renova: 0, ofertas: [] })
+function novasOfertas(e) {
+  const m = e.mercado, rnd = S.sorteio(e.sementes.item ^ Math.imul(m.dia + 1, 2654435761))
+  const central = A.nivel(e.abrigo, A.CENTRAL), esc = escalaSucata(e.recorde)
+  const tira = (lista) => lista.splice(Math.floor(rnd() * lista.length), 1)[0]
+  const qtd = () => Math.max(10, Math.round((30 * central * (0.7 + 0.6 * rnd())) / 10) * 10)
+  const ofertas = []
+  for (const [k, fator] of [['compra', 1], ['venda', MERCADO_VENDA]]) {
+    const recursos = Object.keys(PRECO)
+    for (let i = 0; i < 3; i++) { const r = tira(recursos), q = qtd(); ofertas.push({ k, r, q, preco: Math.max(1, Math.round(q * PRECO[r] * fator * esc)), resta: MERCADO_VEZES }) }
+  }
+  const x = rnd(), r = x < 0.05 ? 'raro' : x < 0.3 ? 'incomum' : 'comum'
+  ofertas.push({ k: 'bau', r, q: 1, preco: valorBau(e, r) * BAU_DO_MERCADO, resta: 1 })
+  m.ofertas = ofertas
+}
+function mercadoSegundo(e) {
+  const m = e.mercado
+  if (--m.renova <= 0) { m.renova = MERCADO_RENOVA; m.dia++; novasOfertas(e); e.rev++ }
+}
+// k 'compra': o jogador compra o recurso; 'venda': o jogador vende; 'bau': compra o baú. Devolve a oferta ou null.
+export function negociar(e, i) {
+  const a = e.abrigo, o = Number.isInteger(i) ? e.mercado.ofertas[i] : null
+  if (!abrigoAberto(e) || !o || o.resta <= 0) return null
+  if (o.k === 'compra') {
+    if (e.sucata < o.preco || a.rec[o.r] + o.q > A.estoqueMax(a)) return null
+    e.sucata -= o.preco; a.rec[o.r] += o.q
+  } else if (o.k === 'venda') {
+    if (a.rec[o.r] < o.q) return null
+    a.rec[o.r] -= o.q; e.sucata += o.preco
+  } else {
+    if (e.sucata < o.preco || e.baus.length >= BAUS_MAX) return null
+    e.sucata -= o.preco; e.baus.push({ id: e.prox++, r: o.r, nv: e.recorde })
+  }
+  o.resta--
+  e.rev++
+  atualizar(e)
+  return o
+}
+const ofertaValida = (o) => o && typeof o === 'object' && Object.keys(o).length === 5 && conta(o.preco, 1e15) && o.preco >= 1 &&
+  (o.k === 'bau' ? Object.hasOwn(BAUS, o.r) && o.q === 1 && conta(o.resta, 1) : (o.k === 'compra' || o.k === 'venda') && Object.hasOwn(PRECO, o.r) && conta(o.q, 1e12) && o.q >= 1 && conta(o.resta, MERCADO_VEZES))
+const mercadoValido = (m) => m && typeof m === 'object' && Object.keys(m).length === 3 && conta(m.dia) && entre(m.renova, -1, MERCADO_RENOVA) &&
+  Array.isArray(m.ofertas) && m.ofertas.length <= 7 && m.ofertas.every(ofertaValida)
+
 export function premiar(e, p) {
   if (!p || typeof p !== 'object' || !PREMIOS_VALIDOS.has(JSON.stringify(p))) return null
   e.rev++
@@ -1394,7 +1446,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 15 && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 16 && mercadoValido(e.mercado) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1421,6 +1473,8 @@ export function restaurar(e) {
     if (e.v === 13) e = { ...e, v: 14, sucata: 0, saque: { ...e.saque, alvos: [], renova: 0, registro: [], exp: null, ultima: null } }
     // v15: o mapa de saque virou o estado. Os acampamentos se refazem nas vilas da arte nova; uma expedição em andamento continua.
     if (e.v === 14) e = { ...e, v: 15, saque: { ...e.saque, alvos: [], renova: 0 } }
+    // v16: o comerciante do Mercado. Ele chega no primeiro segundo de abrigo.
+    if (e.v === 15) e = { ...e, v: 16, mercado: novoMercado() }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null
