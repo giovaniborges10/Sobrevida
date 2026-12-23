@@ -40,7 +40,8 @@ const agir = (nome, ...args) => P.agir(partida, nome, ...args)
 let aba = 'equipe'
 let escolhido = null // sobrevivente aberto na aba Equipe
 let filtro = ''
-const forja = { modo: 'combinar', rar: 'comum', sel: [] } // aba Forja: parte aberta, raridade e os itens escolhidos
+const forja = { modo: 'combinar', rar: 'comum', sel: [], cat: '' } // aba Forja: parte aberta, raridade, os itens escolhidos e o filtro por tipo
+const filtroPets = { raridade: '', familia: '' } // aba Pets: filtro do canil
 let filtroGente = { funcao: '', raridade: '', situacao: '', ordem: 'poder' } // filtros da aba Sobreviventes
 let velocidade = 1
 let ultimo = Date.now()
@@ -159,6 +160,11 @@ function abaForja() {
   const modos = `<div class="filtros">${botao('forjaModo', 'Combinar', { v: 'combinar' }, `aria-pressed="${forja.modo === 'combinar'}"`)}${botao('forjaModo', 'Refinar', { v: 'refinar' }, `aria-pressed="${forja.modo === 'refinar'}"`)}</div>`
   return `<h2>Forja</h2>${modos}${forja.modo === 'refinar' ? forjaRefinar() : forjaCombinar()}`
 }
+const doFiltroDaForja = (it) => !forja.cat || I.CATALOGO.get(it.nome).categoria === forja.cat
+function filtrosDaForja(lista) {
+  const n = (k) => lista.filter((it) => !k || I.CATALOGO.get(it.nome).categoria === k).length
+  return `<div class="filtros">${botao('forjaFiltro', `Tudo <span class="mut">${n('')}</span>`, { v: '' }, `aria-pressed="${!forja.cat}"`)}${Object.entries(CATEGORIAS).map(([k, nome]) => botao('forjaFiltro', `${nome} <span class="mut">${n(k)}</span>`, { v: k }, `aria-pressed="${forja.cat === k}"`)).join('')}</div>`
+}
 function forjaCombinar() {
   const r = forja.rar
   const x = I.RARIDADES.get(r), cima = I.RARIDADES.get(M.acimaDe(r))
@@ -188,23 +194,41 @@ function forjaCombinar() {
     <div class="acoes">${botao('forjaFracos', 'Escolher os 4 mais fracos', {}, livres.length >= 4 ? '' : 'disabled')}${botao('forjaCombinar', 'Combinar', {}, `class="forte" ${escolhidos.length === 4 ? '' : 'disabled'}`)}${botao('forjaIguais', 'Combinar 4 iguais', {}, iguais ? `title="${iguais}"` : 'disabled')}${botao('forjaTodos', 'Combinar todos', {}, livres.length >= 4 ? '' : 'disabled')}</div>
     <p class="mut">Os 4 somem e viram 1 item, com o maior nível entre eles. Com 4 do mesmo item, o resultado é desse item (ou do mesmo tipo, se subir); misturados, é do tipo de um dos 4. Não entram itens equipados nem refinados. Relíquia é a raridade mais alta e não combina.</p>
     <h3>${x.name} na mochila <small class="mut">${livres.length} ${livres.length === 1 ? 'item' : 'itens'}</small></h3>
-    ${livres.length ? `<div class="lista">${livres.map((it) => item(it, botao('forjaItem', forja.sel.includes(it.id) ? 'Tirar' : 'Escolher', { id: it.id }, forja.sel.includes(it.id) ? 'class="forte"' : forja.sel.length >= 4 ? 'disabled' : ''))).join('')}</div>` : `<p class="mut">Nenhum item ${x.name} na mochila pode combinar agora.</p>`}`
+    ${livres.length ? filtrosDaForja(livres) : ''}
+    ${livres.filter(doFiltroDaForja).length ? `<div class="lista">${livres.filter(doFiltroDaForja).map((it) => item(it, botao('forjaItem', forja.sel.includes(it.id) ? 'Tirar' : 'Escolher', { id: it.id }, forja.sel.includes(it.id) ? 'class="forte"' : forja.sel.length >= 4 ? 'disabled' : ''))).join('')}</div>` : livres.length ? '<p class="mut">Nenhum item desse tipo nesta raridade.</p>' : `<p class="mut">Nenhum item ${x.name} na mochila pode combinar agora.</p>`}`
 }
 function forjaRefinar() {
   const equipados = e.grupo.flatMap((h) => Object.values(h.equip).map((it) => [it, h]))
   const lista = [...equipados, ...e.mochila.map((it) => [it, null])].sort((a, b) => !!b[1] - !!a[1] || I.forcaItem(b[0]) - I.forcaItem(a[0]))
   return `<p class="mut">Cada refino dá +${fmt(I.REFINO_GANHO * 100)}% nos atributos base do item (os afixos não mudam). Do +1 ao +${I.REFINO_SUCATA} usa sucata, e o custo dobra a cada nível. Do +${I.REFINO_SUCATA + 1} ao +${I.REFINO_MAX} também gasta peças, que só a Fábrica do abrigo produz (${fmt(I.pecasDoRefino(I.REFINO_SUCATA))} no +${I.REFINO_SUCATA + 1}, dobrando a cada nível). Você tem ${fmt(e.abrigo.rec.pecas)} peças.</p>
-    <div class="lista">${lista.map(([it, h]) => item(it, `${h ? `<span class="mut">Com ${h.nome}</span><br>` : ''}${refino(it)}`)).join('')}</div>`
+    ${filtrosDaForja(lista.map(([it]) => it))}
+    <div class="lista">${lista.filter(([it]) => doFiltroDaForja(it)).map(([it, h]) => item(it, `${h ? `<span class="mut">Com ${h.nome}</span><br>` : ''}${refino(it)}`)).join('') || '<p class="mut">Nenhum item desse tipo.</p>'}</div>`
 }
 // Mostra o resultado de uma ou mais combinações.
-function mostrarCombinacao(resultados) {
+// usados: os 4 itens que entraram, quando foi uma combinação só.
+function mostrarCombinacao(resultados, usados = []) {
   const feitos = (resultados ?? []).filter(Boolean)
   if (!feitos.length) return
-  if (feitos.length === 1) { const { subiu, item: it } = feitos[0]; return recado(subiu ? `Subiu! Saiu ${it.nome} (${rar(it).name})` : `Não subiu. Voltou ${it.nome} (${rar(it).name})`) }
+  if (feitos.length === 1) {
+    const { subiu, item: it } = feitos[0]
+    const antes = usados[0] ? I.RARIDADES.get(usados[0].raridade) : rar(it)
+    const erros = e.garantia[antes.id] ?? 0
+    const entrada = usados.length ? `<div class="forjou">${usados.map((u) => `<span class="usado" style="--c:${rar(u).color}" title="${u.nome}">${desenho(iconeDoItem(u))}<small>${u.nome}</small></span>`).join('')}<b class="seta" aria-hidden="true">→</b></div>` : ''
+    return abrirCaixa(`<div class="combinou ${subiu ? 'subiu' : 'falhou'}"><h2>${subiu ? 'Deu certo: subiu de raridade!' : 'Não subiu desta vez'}</h2>
+      <p>${subiu ? `Os 4 itens ${antes.name} viraram um item novo ${rar(it).name}.` : `Os 4 itens ${antes.name} viraram 1 item ${rar(it).name}. Garantia: ${erros} de ${M.GARANTIA}${erros >= M.GARANTIA ? ', a próxima sobe com certeza' : ''}.`}</p>
+      ${entrada}<div class="lista">${item(it, subiu ? '<span class="mais">Item novo</span>' : '<span class="mut">Voltou</span>')}</div></div>`)
+  }
   const subiram = feitos.filter((r) => r.subiu).length
   abrirCaixa(`<h2>${feitos.length} combinações</h2><p>${subiram ? `${subiram} ${subiram > 1 ? 'subiram' : 'subiu'} de raridade.` : 'Nenhuma subiu de raridade desta vez.'}</p>
     <div class="lista">${feitos.map((r) => item(r.item, r.subiu ? '<span class="mais">Subiu</span>' : '<span class="mut">Não subiu</span>')).join('')}</div>`)
 }
+// Combina 4 itens e mostra a janela do resultado com os 4 que entraram.
+function combinarEMostrar(ids) {
+  const usados = ids.map((id) => e.mochila.find((it) => it.id === id)).filter(Boolean).map((it) => ({ ...it }))
+  mostrarCombinacao([agir('combinar', ids)], usados)
+}
+const doFiltroDePets = (p) => (!filtroPets.raridade || p.raridade === filtroPets.raridade) && (!filtroPets.familia || Pt.PETS.get(p.nome).familia === filtroPets.familia)
+let soltarOpcoes = [] // ids de cada opção da janela Soltar em massa
 
 function abaPvp() {
   if (!M.saqueAberto(e)) return `<h2>PVP</h2><p class="mut">Com a Central de Comando no nível ${S.SAQUE_CENTRAL}, sua equipe pode atacar abrigos de outros jogadores. Eles também podem atacar o seu.</p>`
@@ -548,6 +572,8 @@ const ABAS = {
         const iguais = M.copias(e, h).length
         const entrar = h.fora ? '<span class="mut">Em saque</span>' : h.ferido ? (A.nivel(e.abrigo, 'Enfermaria') ? botao('tratar', `Tratar <span class="custo">${custos({ remedios: A.CURATIVO })}</span>`, { id: h.id }, e.abrigo.rec.remedios >= A.CURATIVO ? 'class="forte"' : 'disabled') : '') : dentro ? botao('tirar', 'Tirar', { id: h.id }, e.equipe.length < 2 ? 'disabled' : '') : botao('entrar', e.equipe.length < M.EQUIPE_MAX ? 'Colocar na equipe' : 'Trocar por alguém', { id: h.id })
         return `<article class="cartao" style="--c:${rar(h).color}">${retrato(h)}<div><h3>${h.nome}</h3><p class="mut">${M.FUNCOES[M.funcao(h)]} · ${rar(h).name}<br>Poder ${fmt(M.poder(e, h))} · nível ${h.nivel} · Qualidade ${h.qualidade}${M.podeSubir(h) && iguais > 1 ? `<br>${Math.min(iguais, M.copiasPara(h))} de ${M.copiasPara(h)} cópias para ascender` : ''}${trabalhoDo(h) ? `<br>Trabalha: ${trabalhoDo(h)}` : ''}${h.fora ? `<br><span class="mut">Numa expedição de saque</span>` : ''}${h.ferido ? `<br><span class="menos ferido">Ferido: volta em <span data-ferido="${h.id}">${tempo(h.ferido / M.ritmoCura(e))}</span>${e.voltam.includes(h.id) ? ', direto para a equipe' : ''}</span>` : ''}</p>
+          <p class="habilidade"><b>${M.ficha(h).skill.split(':')[0]}:</b> ${HABILIDADES[h.nome].efeito}.</p>
+          ${h.pet ? `<p class="leva-pet" style="--c:${rar(h.pet).color}">${fotoPet(h.pet.nome)}<span>Leva <b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span><br><span class="mut">${Pt.textoPet(h.pet)}.</span></span></p>` : ''}
           <div class="acoes">${entrar}${M.podeSubir(h) && iguais >= M.copiasPara(h) ? botao('ascender', 'Ascender', { id: h.id }, 'class="forte"') : ''}${dentro ? '' : botao('dispensar', 'Dispensar', { id: h.id })}</div></div></article>`
       }).join('')}</div>`
   }],
@@ -569,13 +595,19 @@ const ABAS = {
     if (!M.oficinaAberta(e)) return `<h2>Pets</h2><p class="mut">Cães, gatos, pássaros, robôs e uns bichos estranhos andam pelas ruas. O primeiro aparece quando a equipe vence o Blindado do setor 1 (fase ${M.nomeFase(M.OFICINA)}).</p>`
     const ativos = Pt.bonusDaEquipe(M.petsDaEquipe(e)).familias
     const ordem = [...e.pets].sort((a, b) => rar(b).i - rar(a).i || Pt.forcaPet(b) - Pt.forcaPet(a))
+    const vistos = ordem.filter(doFiltroDePets)
+    const escolha = (k, lista) => `<select data-petf="${k}" data-k="petf${k}" aria-label="${k === 'raridade' ? 'Raridade' : 'Família'}">${lista.map(([v, n]) => `<option value="${v}" ${filtroPets[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select>`
+    const filtros = `<div class="filtros selecoes"><label>Raridade ${escolha('raridade', [['', 'Todas'], ...[...I.RARIDADES.values()].filter((r) => r.rate && e.pets.some((p) => p.raridade === r.id)).map((r) => [r.id, r.name])])}</label>
+      <label>Família ${escolha('familia', [['', 'Todas'], ...Object.entries(Pt.FAMILIAS).map(([k, f]) => [k, f.nome])])}</label>
+      ${filtroPets.raridade || filtroPets.familia ? botao('limparPets', 'Limpar filtros') : ''}<span class="mut">Mostrando ${vistos.length} de ${ordem.length}</span>${ordem.length ? botao('soltarEmMassa', 'Soltar em massa') : ''}</div>`
     const vagas = M.membros(e).map((h) => `<button type="button" data-a="petDe" data-k="petDe${h.id}" data-id="${h.id}" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${retrato(h)}<span><b>${h.nome}</b><br>${h.pet ? `<span class="mut">com</span> ${h.pet.nome}` : '<span class="mut">sem pet</span>'}</span>${h.pet ? fotoPet(h.pet.nome) : '<span></span>'}</button>`).join('')
     return `<h2>Pets</h2><p class="mut">Cada sobrevivente da equipe leva um pet. O efeito do pet vale para a equipe toda, e o dono ganha um bônus a mais. Cópias do mesmo pet não somam. Todo Blindado vencido pela primeira vez traz um pet.</p>
       <div class="vagas">${vagas}</div>
       <h3>Famílias</h3><p class="mut">Três pets diferentes da mesma família na equipe dão um bônus extra.</p>
       <ul class="familias">${Object.entries(Pt.FAMILIAS).map(([k, f]) => `<li class="${ativos.includes(k) ? 'ativa' : ''}"><b>${f.nome}</b> ${f.texto}${ativos.includes(k) ? ' <span class="mais">ativo</span>' : ''}</li>`).join('')}</ul>
       <div class="linha"><h3>Canil</h3><p class="mut">${e.pets.length} de ${M.canilMax(e)}. Com o canil cheio, um pet novo vira sucata.</p></div>
-      ${ordem.length ? `<div class="lista">${ordem.map((p) => cartaoPet(p, treino(p) + botao('soltarPet', `Soltar<br><span class="mut">+${fmt(Pt.valorPet(p, e.recorde))}</span>`, { id: p.id }))).join('')}</div>` : '<p class="mut">Todos os pets estão com a equipe.</p>'}
+      ${ordem.length ? filtros : ''}
+      ${vistos.length ? `<div class="lista">${vistos.map((p) => cartaoPet(p, treino(p) + botao('soltarPet', `Soltar<br><span class="mut">+${fmt(Pt.valorPet(p, e.recorde))}</span>`, { id: p.id }))).join('')}</div>` : ordem.length ? '<p class="mut">Nenhum pet do canil com esses filtros.</p>' : '<p class="mut">Todos os pets estão com a equipe.</p>'}
       ${M.petsDaEquipe(e).length ? `<h3>Com a equipe</h3><div class="lista">${M.petsDaEquipe(e).map((p) => cartaoPet(p, `<span class="mut">Com ${donoDe(p).nome}</span>` + treino(p))).join('')}</div>` : ''}`
   }],
 
@@ -746,8 +778,9 @@ const ACOES = {
   forjaRar: ({ v }) => { forja.rar = v; forja.sel = [] },
   forjaItem: ({ id }) => { const n = Number(id); forja.sel = forja.sel.includes(n) ? forja.sel.filter((x) => x !== n) : forja.sel.length < 4 ? [...forja.sel, n] : forja.sel },
   forjaFracos: () => { forja.sel = M.quatroMaisFracos(e, forja.rar) ?? [] },
-  forjaCombinar: () => { if (forja.sel.length === 4) mostrarCombinacao([agir('combinar', forja.sel)]); forja.sel = [] },
-  forjaIguais: () => { const nome = M.itemComQuatro(e, forja.rar); if (nome) mostrarCombinacao([agir('combinar', M.quatroMaisFracos(e, forja.rar, nome))]); forja.sel = [] },
+  forjaCombinar: () => { if (forja.sel.length === 4) combinarEMostrar(forja.sel); forja.sel = [] },
+  forjaIguais: () => { const nome = M.itemComQuatro(e, forja.rar); if (nome) combinarEMostrar(M.quatroMaisFracos(e, forja.rar, nome)); forja.sel = [] },
+  forjaFiltro: ({ v }) => { forja.cat = v },
   forjaTodos: async () => {
     const n = e.mochila.filter((it) => it.raridade === forja.rar && M.podeCombinar(it)).length
     if (!(await perguntar(`Combinar todos os ${I.RARIDADES.get(forja.rar).name}?`, `${n} itens da mochila entram, de 4 em 4, os mais fracos primeiro, até sobrarem menos de 4. Equipados e refinados ficam de fora.`, 'Combinar todos'))) return
@@ -799,6 +832,26 @@ const ACOES = {
   darPet: ({ h, id }) => { agir('darPet', Number(h), Number(id)); $('caixa').close() },
   tirarPet: ({ h }) => { agir('tirarPet', Number(h)); $('caixa').close() },
   treinarPet: ({ id }) => agir('treinarPet', Number(id)),
+  limparPets: () => { filtroPets.raridade = filtroPets.familia = '' },
+  soltarEmMassa: () => {
+    const opcoes = [['comum', 'Comuns'], ['incomum', 'Comuns e Incomuns'], ['raro', 'até Raros']].map(([r, nome]) => [nome, e.pets.filter((p) => rar(p).i <= I.RARIDADES.get(r).i)])
+    const vistos = e.pets.filter(doFiltroDePets)
+    if (filtroPets.raridade || filtroPets.familia) opcoes.push(['os do filtro atual', vistos])
+    const linha = ([nome, lista], i) => `<li><span><b>Soltar ${nome}</b><br><span class="mut">${lista.length} ${lista.length === 1 ? 'pet' : 'pets'}, +${fmt(lista.reduce((s, p) => s + Pt.valorPet(p, e.recorde), 0))} de sucata</span></span>${botao('soltarVarios', 'Soltar', { i }, lista.length ? 'class="forte"' : 'disabled')}</li>`
+    soltarOpcoes = opcoes.map(([, l]) => l.map((p) => p.id))
+    abrirCaixa(`<h2>Soltar em massa</h2><p class="mut">Só pets do canil; os que estão com a equipe ficam. Cada pet solto vira sucata e não dá para desfazer.</p><ul class="emmassa">${opcoes.map(linha).join('')}</ul>`)
+  },
+  soltarVarios: async ({ i }) => {
+    const ids = soltarOpcoes[Number(i)] ?? []
+    $('caixa').close()
+    const lista = ids.map((id) => e.pets.find((p) => p.id === id)).filter(Boolean)
+    if (!lista.length) return
+    const total = lista.reduce((s, p) => s + Pt.valorPet(p, e.recorde), 0)
+    if (!(await perguntar(`Soltar ${lista.length} ${lista.length === 1 ? 'pet' : 'pets'}?`, `Você recebe ${fmt(total)} de sucata e não dá para desfazer.`, 'Soltar todos'))) return
+    let ganho = 0
+    for (const p of lista) ganho += agir('soltarPet', p.id) || 0
+    recado(`${lista.length} ${lista.length === 1 ? 'pet solto' : 'pets soltos'}: +${fmt(ganho)} de sucata`)
+  },
   soltarPet: async ({ id }) => {
     const p = e.pets.find((x) => x.id === Number(id))
     if (p && (await perguntar(`Soltar ${p.nome}?`, `Você recebe ${fmt(Pt.valorPet(p, e.recorde))} de sucata e não dá para desfazer.`, 'Soltar'))) agir('soltarPet', p.id)
@@ -827,6 +880,7 @@ document.addEventListener('change', (ev) => {
   if (e && ev.target.matches('[data-descartar]')) { agir('descartar', ev.target.value); guardar() }
   if (e && ev.target.id === 'recuo') { agir('recuo', ev.target.value); guardar() }
   if (e && ev.target.dataset.gente) { filtroGente[ev.target.dataset.gente] = ev.target.value; painel(true) }
+  if (e && ev.target.dataset.petf) { filtroPets[ev.target.dataset.petf] = ev.target.value; painel(true) }
 })
 // O anúncio novo da troca: guarda o que foi digitado (o painel é refeito) e mostra a faixa de preço.
 document.addEventListener('input', (ev) => {
