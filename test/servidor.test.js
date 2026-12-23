@@ -7,6 +7,7 @@ import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
 import * as I from '../src/itens.js'
+import * as Pt from '../src/pets.js'
 import { atender as publicado } from '../supabase/functions/jogo/regras.gen.js'
 
 const versao = P.VERSAO
@@ -268,4 +269,32 @@ test('troca de itens: anunciar tira da mochila, comprar põe com id novo, e o it
   assert.equal(partida(t).mochila.length, e.mochila.length + 1)
   // o navegador não pode pôr a ação sozinho
   assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'comprarItem', { item: it, preco: 1 }]], passos: linha.passos }, linha, T).status, 400)
+})
+
+test('troca de pets: anunciar tira do canil, comprar põe com id novo, e precisa de lugar no canil', () => {
+  const e = Object.assign(M.novoJogo('Xande', { luta: 1, item: 1, grupo: 1 }), { sucata: 50000, recorde: Math.max(A.ABRIGO, M.OFICINA) + 1 })
+  const pet = Pt.criarPet(e.prox++, () => 0.6)
+  e.pets.push(pet)
+  const linha = atender({ versao, op: 'importar', estado: JSON.parse(M.serializar(e)) }, null, T).linha
+  const partida = (r) => P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e
+  const [min, max] = M.faixaDoPet(e, pet)
+  const pede = (x) => ({ versao, rev: linha.rev, ...x })
+  const quem = { apelido: 'Eu', abertos: 0 }
+  for (const errado of [{ id: 999 }, { preco: min - 1 }, { preco: max + 1 }])
+    assert.equal(trocar(pede({ op: 'anunciarPet', id: pet.id, preco: min, ...errado }), linha, quem, 'eu').status, 400, JSON.stringify(errado))
+  const a = trocar(pede({ op: 'anunciarPet', id: pet.id, preco: min }), linha, quem, 'eu')
+  assert.equal(a.status, 200)
+  assert.equal(partida(a).pets.length, 0)
+  assert.deepEqual(a.corpo.resultado.pet, pet)
+  const dele = { id: 9, vendedor: 'outro', recurso: null, item: null, pet: { ...pet, id: 77, nv: 4 }, quantidade: 1, preco: 400, estado: 'aberto' }
+  const c = trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: dele }, 'eu')
+  assert.equal(c.status, 200)
+  const comprado = partida(c).pets.at(-1)
+  assert.equal(partida(c).sucata, 50000 - 400)
+  assert.equal(comprado.nv, 4) // chega treinado como estava
+  assert.notEqual(comprado.id, 77)
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: { ...dele, pet: { ...pet, nome: 'Inventado' } } }, 'eu').corpo.erro, 'compraPet')
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: { ...dele, pet: { ...pet, nv: 99 } } }, 'eu').corpo.erro, 'compraPet')
+  assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 9 }), linha, { anuncio: { ...dele, vendedor: 'eu' } }, 'eu').status, 200)
+  assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'comprarPet', { pet, preco: 1 }]], passos: linha.passos }, linha, T).status, 400)
 })

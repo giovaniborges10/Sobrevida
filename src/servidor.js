@@ -138,7 +138,7 @@ function doServidor(linha, nome, arg, motivo) {
 // ---------- Troca entre jogadores ----------
 export const TROCA_ANUNCIOS = M.TROCA_ANUNCIOS
 // linha: a partida de quem pede; eu: o user_id dele. x: o que o banco sabe:
-// { apelido, abertos } ao anunciar (recurso ou item), { anuncio } ao comprar ou retirar, { liquido } ao receber as vendas.
+// { apelido, abertos } ao anunciar (recurso, item ou pet), { anuncio } ao comprar ou retirar, { liquido } ao receber as vendas.
 // Devolve { status, corpo } e, quando dá certo, a nova linha (e o líquido do anúncio novo).
 export function trocar(p, linha, x, eu) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
@@ -150,16 +150,17 @@ export function trocar(p, linha, x, eu) {
     const r = doServidor(linha, 'anunciar', { r: p.r, q: p.q, preco: p.preco }, 'anuncio')
     return r.status === 200 ? { ...r, liquido: M.liquidoDaTroca(p.preco) } : r
   }
-  if (p.op === 'anunciarItem') {
+  if (p.op === 'anunciarItem' || p.op === 'anunciarPet') {
     if (!x?.apelido) return erro(403, 'apelido')
     if (!(x.abertos < M.TROCA_ANUNCIOS)) return erro(409, 'cheio')
-    const r = doServidor(linha, 'anunciarItem', { id: p.id, preco: p.preco }, 'anuncio')
+    const r = doServidor(linha, p.op, { id: p.id, preco: p.preco }, 'anuncio')
     return r.status === 200 ? { ...r, liquido: M.liquidoDaTroca(p.preco) } : r
   }
   if (p.op === 'comprarAnuncio' || p.op === 'retirarAnuncio') {
     const a = x?.anuncio
     if (!a || a.estado !== 'aberto' || (a.vendedor === eu) !== (p.op === 'retirarAnuncio')) return erro(404, 'anuncio')
     const compra = p.op === 'comprarAnuncio'
+    if (a.pet) return compra ? doServidor(linha, 'comprarPet', { pet: a.pet, preco: a.preco }, 'compraPet') : doServidor(linha, 'retirarPet', a.pet, 'canil')
     if (a.item) return compra ? doServidor(linha, 'comprarItem', { item: a.item, preco: a.preco }, 'compraItem') : doServidor(linha, 'retirarItem', a.item, 'mochila')
     return doServidor(linha, p.op, { r: a.recurso, q: a.quantidade, ...(compra ? { preco: a.preco } : {}) }, compra ? 'compra' : 'deposito')
   }
