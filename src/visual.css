@@ -417,3 +417,9 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 .chat .anunciar input{flex:1;min-width:0}.chefe-cla .barra.vida i{background:#b8392f}
 @media (max-width:900px){.cla-grade{grid-template-columns:1fr}}
 .doados{list-style:none;margin:6px 0 10px;padding:0;display:grid;gap:6px}.doados li{display:flex;align-items:center;gap:8px}.doados .icone{width:28px;height:28px}
+.guia{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--ouro);border-radius:var(--raio);background:#2a2614}
+.guia p{flex:1 1 300px;margin:0;font:600 14px/1.45 var(--n);color:var(--osso)}.guia .acoes{display:flex;flex-wrap:wrap;gap:6px}
+#abas button.travada{opacity:.45}
+#abas button.guia{animation:guia 1.4s ease-in-out infinite;box-shadow:0 0 0 2px var(--ouro)}
+@keyframes guia{50%{box-shadow:0 0 0 4px var(--ouro),0 0 14px var(--ouro)}}
+@media (prefers-reduced-motion:reduce){#abas button.guia{animation:none}}
