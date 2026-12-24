@@ -388,3 +388,5 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 .presenca .dias li.feito{opacity:.5}.presenca .dias li.hoje{border-color:var(--ouro);box-shadow:0 0 0 1px var(--ouro)}
 .presenca .dias .icone,.presenca .dias .bau-arte{width:36px;height:36px}
 @media (max-width:700px){.presenca .dias{grid-template-columns:repeat(4,1fr)}.missao{grid-template-columns:1fr auto;}.missao>.bau-arte{display:none}}
+.slots .hab.trancada{opacity:.55;border-left-color:var(--borda)}.slots .hab.trancada b{color:var(--mut)}
+.slots.habs>p.mut{text-transform:none;letter-spacing:0;font:600 13px/1.4 var(--n)}
