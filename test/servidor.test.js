@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, nomeValidoDeCla, mensagemValida, pegarPresente, apelidoNeutro } from '../src/servidor.js'
+import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, nomeValidoDeCla, mensagemValida, pegarPresente, apelidoNeutro, podeNegociar, censurar } from '../src/servidor.js'
 import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
@@ -220,6 +220,7 @@ test('troca entre jogadores: anunciar tira o recurso, comprar paga, retirar devo
   assert.equal(trocar(pede(anuncio), linha, { apelido: null, abertos: 0 }, 'eu').status, 403) // sem apelido
   assert.equal(trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: M.TROCA_ANUNCIOS }, 'eu').corpo.erro, 'cheio')
   assert.equal(trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: 0, importada: true }, 'eu').corpo.erro, 'importada')
+  assert.equal(trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: 0, novata: true }, 'eu').corpo.erro, 'nova') // conta nova não vende
   for (const errado of [{ preco: min - 1 }, { preco: teto + 1 }, { q: M.TROCA_MIN - 1 }, { q: max + 1 }, { r: 'sucata' }, { q: 10.5 }])
     assert.equal(trocar(pede({ ...anuncio, ...errado }), linha, { apelido: 'Eu', abertos: 0 }, 'eu').status, 400, JSON.stringify(errado))
   const a = trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: 2 }, 'eu')
@@ -232,6 +233,8 @@ test('troca entre jogadores: anunciar tira o recurso, comprar paga, retirar devo
   const dele = { id: 7, vendedor: 'outro', recurso: 'agua', quantidade: 50, preco: 300, estado: 'aberto' }
   assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: dele, importada: true }, 'eu').corpo.erro, 'importada')
   assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 7 }), linha, { anuncio: { ...dele, vendedor: 'eu' }, importada: true }, 'eu').status, 200) // o que é dele volta
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: dele, novata: true }, 'eu').corpo.erro, 'nova') // nem compra
+  assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 7 }), linha, { anuncio: { ...dele, vendedor: 'eu' }, novata: true }, 'eu').status, 200)
   const c = trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: dele }, 'eu')
   assert.equal(c.status, 200)
   assert.equal(partida(c).sucata, 5000 - 300)
@@ -336,6 +339,7 @@ test('clãs: doar tira o recurso só para alguém do clã e com limite por dia; 
   assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: false, hoje: 0 }).status, 404)
   assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: M.DOACOES_DIA }).status, 429)
   assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: 0, importada: true }).corpo.erro, 'importada')
+  assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: 0, novata: true }).corpo.erro, 'nova')
   for (const errado of [{ q: 5 }, { q: 2000 }, { r: 'sucata' }, { q: M.DOACAO_MAX + 1 }]) assert.equal(doarNoCla(pede({ r: 'agua', q: 100, ...errado }), linha, { mesmoCla: true, hoje: 0 }).status, 400, JSON.stringify(errado))
   const d = doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: 0 })
   assert.equal(d.status, 200)
@@ -391,4 +395,18 @@ test('presentes da administração: entram na partida n vezes, e só prêmios co
     assert.equal(pegarPresente({ versao, rev: linha.rev }, linha, premio, n).status, 400)
   assert.equal(pegarPresente({ versao, rev: linha.rev + 1 }, linha, { bau: 'raro' }, 1).status, 409)
   assert.equal(apelidoNeutro('ab12cd34-0000-0000-0000-000000000000'), 'Sobrevivente AB12')
+})
+
+test('contas secundárias: negociar e doar só com 3 dias de conta e a Central no nível 3', () => {
+  const DIA = 24 * HORA
+  assert.equal(podeNegociar(T - 3 * DIA, 3, T), true)
+  assert.equal(podeNegociar(T - 3 * DIA + 1, 3, T), false) // falta um instante para os 3 dias
+  assert.equal(podeNegociar(T - 30 * DIA, 2, T), false) // conta velha, abrigo no começo
+})
+
+test('chat: palavrões viram asteriscos, palavras comuns passam', () => {
+  assert.equal(mensagemValida('  que merdaaa  '), 'que *******')
+  assert.equal(censurar('seu p0rr4 vai no cu'), 'seu ***** vai no **')
+  for (const ok of ['meu computador travou', 'cuidado com a horda', 'disputa boa', 'escuta aqui']) assert.equal(censurar(ok), ok)
+  assert.equal(mensagemValida('x'.repeat(201)), null)
 })

@@ -27,6 +27,20 @@
       <p id="erroentrar" class="erro" role="alert"></p>
     </form>
   </section>
+  <section id="duas" class="entrar" hidden>
+    <h1>Verificação em duas etapas</h1>
+    <div id="duasnovo" hidden>
+      <p>Contas de administração precisam de um código do celular, além da senha. Abra um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy ou 2FAS), adicione uma conta e leia este código.</p>
+      <img id="duasqr" class="qr" alt="Código QR para o aplicativo autenticador" width="200" height="200">
+      <p class="miudo">Sem câmera? Digite esta chave no aplicativo: <code id="duaschave"></code></p>
+    </div>
+    <p id="duasvelho" hidden>Digite o código de 6 dígitos que aparece no seu aplicativo autenticador.</p>
+    <form id="formduas">
+      <label>Código<input name="codigo" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <button type="submit" class="forte">Confirmar</button>
+      <p id="erroduas" class="erro" role="alert"></p>
+    </form>
+  </section>
   <div id="mesa" class="mesa" hidden>
     <nav class="abas" aria-label="Seções">
       <a href="#painel">Painel</a>

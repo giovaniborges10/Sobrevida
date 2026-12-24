@@ -18,6 +18,7 @@ import { cenario } from './cenario.js'
 import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
 import { auth, pedir, criarEnvio, contarOnline, lerAvisos } from './nuvem.js'
 import { criarCaptcha, ERRO_CAPTCHA } from './captcha.js'
+import { senhaVazada, ERRO_VAZADA } from './senhaVazada.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const AJUDA = 'sobrevida-ajuda' // já viu o Como jogar
@@ -440,10 +441,11 @@ async function buscarAnuncios(forcar = false) {
     : { ...bolsa, em: Date.now(), erro: 'Não deu para carregar os anúncios agora.', lendo: false }
   desenhado = ''
 }
+const NOVA = 'O Mercado entre jogadores e as doações abrem 3 dias depois de criar a conta, com a Central de Comando no nível 3.'
 const PEDIDOS = 'Pedidos demais seguidos. Espere um minuto e tente de novo.'
 const IMPORTADA = 'Sua partida veio do navegador já avançada e o servidor não viu como ela foi jogada. Por isso ela não negocia, não doa, não saqueia e não golpeia o chefão. Para jogar com tudo, comece uma partida nova na conta.'
 const MOTIVO_TROCA = {
-  apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, pedidos: PEDIDOS, cheio: `Você já tem ${M.TROCA_ANUNCIOS} anúncios abertos.`, anuncio: 'Esse anúncio já foi vendido ou retirado.',
+  apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, pedidos: PEDIDOS, nova: NOVA, cheio: `Você já tem ${M.TROCA_ANUNCIOS} anúncios abertos.`, anuncio: 'Esse anúncio já foi vendido ou retirado.',
   compra: 'Falta sucata ou espaço no Depósito.', deposito: 'Sem espaço no Depósito para receber de volta.',
   compraItem: 'Falta sucata, lugar na mochila ou recorde para usar esse item.', mochila: 'Sem lugar na mochila para receber de volta.',
   compraPet: 'Falta sucata ou lugar no canil.', canil: 'Sem lugar no canil para receber de volta.', nada: 'Nenhuma venda para receber.', rev: 'A partida mudou. Tente de novo.',
@@ -594,7 +596,7 @@ function caixaDoGuia() {
 
 // ---------- Clã: chat, doações e o chefão da semana. Só com conta: o servidor guarda tudo. ----------
 let cla = { em: 0, lendo: false, erro: '', dados: null, nome: '', texto: '', para: '', r: 'comida', q: '' }
-const ERRO_CLA = { apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, pedidos: PEDIDOS, nome: 'Use de 3 a 20 letras, números ou espaços.', nome_em_uso: 'Já existe um clã com esse nome.', membro: 'Essa pessoa não está no seu clã.', cheio: 'Esse clã está cheio.', limite: `Você já fez ${M.DOACOES_DIA} doações hoje.`, doacao: 'Falta esse recurso no abrigo, ou a quantidade não vale.', deposito: 'Sem espaço no Depósito para receber.', rapido: 'Muitas mensagens seguidas. Espere um pouco.', texto: 'Escreva de 1 a 200 letras.', premio: 'O prêmio não está disponível.', rev: 'A partida mudou. Tente de novo.' }
+const ERRO_CLA = { apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, pedidos: PEDIDOS, nova: NOVA, mensagem: 'Essa mensagem não está mais no chat.', nome: 'Use de 3 a 20 letras, números ou espaços.', nome_em_uso: 'Já existe um clã com esse nome.', membro: 'Essa pessoa não está no seu clã.', cheio: 'Esse clã está cheio.', limite: `Você já fez ${M.DOACOES_DIA} doações hoje.`, doacao: 'Falta esse recurso no abrigo, ou a quantidade não vale.', deposito: 'Sem espaço no Depósito para receber.', rapido: 'Muitas mensagens seguidas. Espere um pouco.', texto: 'Escreva de 1 a 200 letras.', premio: 'O prêmio não está disponível.', rev: 'A partida mudou. Tente de novo.' }
 async function lerCla(forcar = false) {
   if (!conta || cla.lendo || (!forcar && Date.now() - cla.em < 20000)) return
   cla.lendo = true
@@ -640,7 +642,7 @@ function abaCla() {
       <label>Quantidade<input type="number" inputmode="numeric" min="${M.TROCA_MIN}" max="${M.DOACAO_MAX}" data-cla="q" data-k="claq" value="${esc(String(cla.q))}"></label>
       ${botao('doarCla', 'Doar', {}, d.doacoesHoje < d.doacoesDia ? 'class="forte"' : 'disabled')}</div><p class="mut">${d.doacoesHoje} de ${d.doacoesDia} doações hoje. De ${M.TROCA_MIN} a ${fmt(M.DOACAO_MAX)} por doação; o recurso sai do seu abrigo na hora.</p>`
   const membros = d.membros.map((m) => `<li class="${m.eu ? 'meu' : ''}"><b>${esc(m.apelido)}</b>${m.dono ? ' <small class="mut">líder</small>' : ''}<span class="mut">Setor ${M.nomeFase(m.recorde)} · ${fmt(m.poder)} de poder</span></li>`).join('')
-  const chat = d.mensagens.map((m) => `<li class="${m.eu ? 'meu' : ''}"><b>${esc(m.apelido)}</b> <small class="mut">${new Date(m.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small><p>${esc(m.texto)}</p></li>`).join('')
+  const chat = d.mensagens.map((m) => `<li class="${m.eu ? 'meu' : ''}"><b>${esc(m.apelido)}</b> <small class="mut">${new Date(m.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>${m.eu ? '' : botao('denunciarMsg', 'Denunciar', { id: m.id }, 'class="denunciar" title="Mandar esta mensagem para a moderação"')}<p>${esc(m.texto)}</p></li>`).join('')
   return `<div class="linha"><div><h2>${esc(d.cla.nome)}</h2><p class="mut">${d.membros.length} de ${d.limite} membros${d.cla.dono ? ' · você é o líder' : ''}</p></div>${botao('atualizarCla', cla.lendo ? 'Carregando…' : 'Atualizar')}</div>
     <div class="cla-grade"><div>${chefe}
       <section class="balcao"><h3>Doações</h3><h4>Para você</h4>${receber}<h4>Doar para alguém</h4>${doar}</section>
@@ -1002,6 +1004,7 @@ const ACOES = {
   fecharGuia: ({ passo }) => { marcarGuia(passo); painel(true) },
   pularGuia: () => { localStorage.setItem(GUIA, JSON.stringify(PASSOS.map((p) => p.k))); desenhado = ''; painel(true) },
   atualizarCla: () => lerCla(true),
+  denunciarMsg: async ({ id }) => { if (!(await perguntar('Denunciar mensagem?', 'A moderação do jogo vai ler esta mensagem e decidir se ela sai do chat. Quem escreveu não fica sabendo quem denunciou.', 'Denunciar'))) return; const r = await pedirCla({ op: 'denunciar', id: Number(id) }); if (r) recado('Mensagem denunciada') },
   criarCla: () => pedirCla({ op: 'criarCla', nome: cla.nome }),
   entrarCla: ({ id }) => pedirCla({ op: 'entrarCla', id: Number(id) }),
   sairCla: async () => { if (await perguntar('Sair do clã?', 'Você deixa o chat, as doações e o chefão desta semana. Dá para entrar de novo depois, se houver vaga.', 'Sair')) pedirCla({ op: 'sairCla' }) },
@@ -1794,6 +1797,7 @@ formulario('entrar', async (f, acao) => {
   const password = f.senha.value
   const redirectTo = location.origin + location.pathname
   if (acao === 'esqueci' && (!email || !f.email.checkValidity())) return 'Digite seu e-mail acima e toque de novo em Esqueci a senha.'
+  if (acao === 'criar' && await senhaVazada(password)) return ERRO_VAZADA
   let captchaToken
   try { captchaToken = await captcha.token() } catch { return ERRO_CAPTCHA }
   if (acao === 'esqueci') {
@@ -1807,6 +1811,7 @@ formulario('entrar', async (f, acao) => {
   await entrou(data.session, true)
 })
 formulario('novasenha', async (f) => {
+  if (await senhaVazada(f.senha.value)) return ERRO_VAZADA
   const { error } = await auth.updateUser({ password: f.senha.value })
   if (error) return explicar(error)
   f.reset()
