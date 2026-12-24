@@ -24,7 +24,7 @@ function recado(t, erro = false) {
   recadoFim = setTimeout(() => { r.textContent = '' }, 4000)
 }
 const ERROS = {
-  admin: 'Esta conta não é de administração.', login: 'A sessão terminou. Entre de novo.', aviso: 'Escreva o aviso (até 200 letras) e a duração.',
+  admin: 'Esta conta não é de administração.', mfa: 'Confirme o código do aplicativo autenticador.', login: 'A sessão terminou. Entre de novo.', aviso: 'Escreva o aviso (até 200 letras) e a duração.',
   evento: 'Escolha o evento, o começo e a duração (1 a 336 h).', presente: 'Confira o prêmio, a quantidade (1 a 10), o motivo e a validade.',
   para: 'Conta não encontrada (ou sem partida).', suspensao: 'Diga quantos dias e o motivo.', voce: 'Você não pode suspender a própria conta.',
   em_uso: 'O apelido neutro já está em uso.', rev: 'A partida da pessoa mudou nesse instante. Tente de novo.', versao: 'O jogo foi atualizado. Recarregue a página.',
@@ -34,12 +34,14 @@ async function admin(acao, dados = {}) {
   const r = await pedir({ op: 'admin', acao, ...dados })
   if (r.status === 200) return r
   if (r.status === 401) mostrarEntrar()
+  if (r.erro === 'mfa') mostrarDuas()
   recado(r.status === 0 ? 'Sem conexão com o servidor.' : ERROS[r.erro] ?? `O servidor recusou (${r.erro ?? r.status}).`, true)
   return null
 }
 
 // ---------- Entrar ----------
 function mostrarEntrar(msg = '') {
+  $('duas').hidden = true
   $('entrar').hidden = false
   $('mesa').hidden = true
   $('sair').hidden = true
@@ -62,14 +64,48 @@ async function iniciar() {
   const { data: { session } } = await auth.getSession()
   if (!session) return mostrarEntrar()
   const r = await pedir({ op: 'admin', acao: 'numeros' })
+  if (r.status === 403 && r.erro === 'mfa') return mostrarDuas()
   if (r.status === 403) return mostrarEntrar('Esta conta não é de administração. Entre com outra.')
   if (r.status !== 200) return mostrarEntrar(r.status === 0 ? 'Sem conexão com o servidor.' : 'O servidor não respondeu. Tente de novo.')
   $('entrar').hidden = true
+  $('duas').hidden = true
   $('mesa').hidden = false
   $('sair').hidden = false
   $('quem').textContent = session.user.email ?? ''
   cache.numeros = r
   ir()
+}
+
+// ---------- Verificação em duas etapas ----------
+// Quem é admin precisa de um código de aplicativo autenticador (TOTP). Na primeira vez, cadastra o aplicativo.
+let fator = null
+async function mostrarDuas() {
+  $('entrar').hidden = true
+  $('mesa').hidden = true
+  $('duas').hidden = false
+  $('sair').hidden = false
+  $('erroduas').textContent = ''
+  const { data, error } = await auth.mfa.listFactors()
+  if (error) { $('erroduas').textContent = 'Não deu para ler a verificação da conta. Recarregue a página.'; return }
+  const pronto = data.totp.find((f) => f.status === 'verified')
+  $('duasvelho').hidden = !pronto
+  $('duasnovo').hidden = !!pronto
+  if (pronto) { fator = pronto.id; $('formduas').codigo.focus(); return }
+  for (const f of data.all.filter((f) => f.factor_type === 'totp' && f.status !== 'verified')) await auth.mfa.unenroll({ factorId: f.id }) // cadastro que ficou pela metade
+  const novo = await auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Sobrevida administração' })
+  if (novo.error) { $('erroduas').textContent = 'Não deu para começar o cadastro do aplicativo. Recarregue a página.'; return }
+  fator = novo.data.id
+  $('duasqr').src = novo.data.totp.qr_code
+  $('duaschave').textContent = novo.data.totp.secret
+  $('formduas').codigo.focus()
+}
+$('formduas').onsubmit = async (ev) => {
+  ev.preventDefault()
+  const f = ev.currentTarget
+  const { error } = await auth.mfa.challengeAndVerify({ factorId: fator, code: f.codigo.value.trim() })
+  if (error) { $('erroduas').textContent = 'Código errado ou vencido. Use o que está no aplicativo agora.'; f.codigo.select(); return }
+  f.reset()
+  iniciar()
 }
 
 // ---------- Navegação ----------

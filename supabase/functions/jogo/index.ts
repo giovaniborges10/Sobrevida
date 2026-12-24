@@ -556,6 +556,10 @@ function ipDemais(req: Request) {
   porIp.set(ip, n)
   return n > PEDIDOS_IP_MINUTO
 }
+// Nível do login, lido do token que o Auth acabou de conferir: 'aal2' quando a pessoa também passou o código do aplicativo.
+function nivelDoLogin(token: string): string {
+  try { return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal ?? 'aal1' } catch { return 'aal1' }
+}
 const demais = () => Response.json({ erro: 'pedidos' }, { status: 429, headers: { ...cors, 'Retry-After': '60' } })
 
 Deno.serve(async (req) => {
@@ -579,7 +583,11 @@ Deno.serve(async (req) => {
     const { admin, suspensao, config } = sit.data as any
     if ((conta.data as number) > PEDIDOS_MINUTO && !admin) return demais()
     const publica = configPublica(config)
-    if (pedido?.op === 'admin') return admin ? responder(...await painel(pedido, user_id)) : responder(403, { erro: 'admin' })
+    if (pedido?.op === 'admin') { // admin só age com a verificação em duas etapas: a senha sozinha não basta
+      if (!admin) return responder(403, { erro: 'admin' })
+      if (nivelDoLogin(token) !== 'aal2') return responder(403, { erro: 'mfa' })
+      return responder(...await painel(pedido, user_id))
+    }
     if (pedido?.op === 'perfil') { // junto do perfil vão o aviso, a manutenção, o evento, a suspensão e os presentes
       const [r, pres] = await Promise.all([social(pedido, user_id), banco.rpc('presentes_abertos', { eu: user_id })])
       if (pres.error) throw pres.error
