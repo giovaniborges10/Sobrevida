@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido, saquear, pegarPremio, trocar } from '../src/servidor.js'
+import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana } from '../src/servidor.js'
 import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
@@ -297,4 +297,22 @@ test('troca de pets: anunciar tira do canil, comprar põe com id novo, e precisa
   assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 9 }), linha, { anuncio: { ...dele, pet: { ...pet, nv: 99 } } }, 'eu').corpo.erro, 'compraPet')
   assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 9 }), linha, { anuncio: { ...dele, vendedor: 'eu' } }, 'eu').status, 200)
   assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'comprarPet', { pet, preco: 1 }]], passos: linha.passos }, linha, T).status, 400)
+})
+
+test('ranking semanal: semanas a partir da temporada 1, prêmio pela posição e entrega na partida', () => {
+  assert.equal(semanaDe(PS.EPOCA), 0)
+  assert.equal(semanaDe(PS.EPOCA + 7 * PS.DIA_MS - 1), 0)
+  assert.equal(semanaDe(PS.EPOCA + 7 * PS.DIA_MS), 1)
+  assert.equal(fimDaSemana(PS.EPOCA + HORA), PS.EPOCA + 7 * PS.DIA_MS)
+  assert.deepEqual([1, 3, 4, 10, 11, 50, 51, null].map((p) => premioDaPosicao(p)?.bau ?? null), ['lendario', 'lendario', 'epico', 'epico', 'raro', 'raro', null, null])
+  const agora = PS.EPOCA + 8 * PS.DIA_MS
+  const linha = { ...criar(agora), marco_em: agora }
+  const antes = abrir(atender({ versao, op: 'abrir', rev: linha.rev }, linha, agora)).e.baus.length
+  const r = pegarPremioSemanal({ versao, rev: linha.rev }, linha, premioDaPosicao(2))
+  assert.equal(r.status, 200)
+  const s = P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos)
+  assert.equal(s.e.baus.length, antes + 1)
+  assert.equal(s.e.baus.at(-1).r, 'lendario')
+  assert.equal(pegarPremioSemanal({ versao, rev: linha.rev }, linha, null).status, 403)
+  assert.equal(pegarPremioSemanal({ versao, rev: linha.rev + 1 }, linha, premioDaPosicao(2)).status, 409)
 })

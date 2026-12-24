@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -68,6 +68,31 @@ async function saques(pedido: { op: string, alvo?: unknown, rev?: unknown, versa
   })
   if (error?.code === 'P0001' || (!error && !gravou)) return [409, { erro: 'rev' }]
   if (error) throw error
+  if ((r.corpo as any).resultado?.vitoria) { const m = await banco.rpc('marcar_pvp', { dono: user_id }); if (m.error) console.error(m.error) } // o saque já está gravado: o ranking não o desfaz
+  return [200, r.corpo]
+}
+
+// Ranking semanal: as listas da semana e o prêmio da semana passada. Devolve [status, corpo].
+async function semanal(pedido: { op: string, tipo?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const agora = Date.now()
+  const passada = await banco.rpc('minha_semana_passada', { eu: user_id })
+  if (passada.error) throw passada.error
+  const { posicao, pego } = passada.data?.[0] ?? { posicao: null, pego: false }
+  const premio = premioDaPosicao(posicao)
+  if (pedido.op === 'semanal') {
+    const { data, error } = await banco.rpc('ranking_semanal', { tipo: pedido.tipo === 'pvp' ? 'pvp' : 'fases', eu: user_id, sem: semanaDe(agora) })
+    if (error) throw error
+    return [200, { linhas: data, fim: fimDaSemana(agora), passada: { posicao, pego, premio } }]
+  }
+  if (pego) return [409, { erro: 'pegou' }]
+  const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
+  if (meu.error) throw meu.error
+  const r: any = pegarPremioSemanal(pedido, lerLinha(meu.data), premio)
+  if (r.status !== 200) return [r.status, r.corpo]
+  const { data: gravou, error } = await banco.rpc('pegar_premio_semanal', { dono: user_id, rev_antes: meu.data!.rev, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } })
+  if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+  if (error) throw error
+  if (!gravou) return [409, { erro: 'pegou' }]
   return [200, r.corpo]
 }
 
@@ -170,6 +195,7 @@ Deno.serve(async (req) => {
     if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
+    if (pedido?.op === 'semanal' || pedido?.op === 'premioSemanal') return responder(...await semanal(pedido, user_id))
     if (OPS_TROCA.has(pedido?.op)) return responder(...await troca(pedido, user_id))
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error

@@ -173,6 +173,29 @@ export const momentoDoPasse = PS.momento
 
 // Prêmio do dia numa trilha. linha: a partida no banco; pegos: { gratis, vip } em bits, desta temporada.
 // Devolve { status, corpo } e, quando dá certo, a nova linha, a temporada e o bit do dia.
+// Ranking semanal: semana corrente (a 0 começou com a temporada 1 do passe), quando acaba e o prêmio de cada posição.
+export const SEMANA_MS = 7 * PS.DIA_MS
+export const semanaDe = (agora) => Math.floor((agora - PS.EPOCA) / SEMANA_MS)
+export const fimDaSemana = (agora) => PS.EPOCA + (semanaDe(agora) + 1) * SEMANA_MS
+export const premioDaPosicao = (pos) => (!pos || pos > 50 ? null : pos <= 3 ? { bau: 'lendario' } : pos <= 10 ? { bau: 'epico' } : { bau: 'raro' })
+// O prêmio da semana passada entra na partida como os do passe.
+export function pegarPremioSemanal(p, linha, premio) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!linha) return erro(404, 'vazio')
+  if (p.rev !== linha.rev) return erro(409, 'rev')
+  if (!premio) return erro(403, 'posicao')
+  const s = P.refazer(M.restaurar(JSON.parse(linha.estado)), linha.acoes, linha.passos)
+  if (!s) return erro(400, 'save')
+  const r = P.agir(s, 'premio', premio)
+  if (!r) return erro(400, 'premio')
+  const rev = linha.rev + 1
+  return {
+    status: 200,
+    corpo: { rev, premio: r },
+    linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: linha.passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS, ...pontos(s.e) },
+  }
+}
+
 export function pegarPremio(p, linha, agora, vip, pegos) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
   if (!linha) return erro(404, 'vazio')

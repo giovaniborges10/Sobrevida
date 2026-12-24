@@ -402,3 +402,5 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 .evento small{font:800 11px var(--n);letter-spacing:.08em;color:#e0a8f0}.evento h3{margin:2px 0 4px}.evento .meta{margin-top:6px}.evento .meta b{color:var(--ouro)}
 .evento .lado{display:flex;align-items:center;gap:10px}.evento .bau-arte{width:44px;height:44px}.evento.fora{border-color:var(--borda);background:var(--cartao)}
 @media (max-width:700px){.evento{flex-direction:column;align-items:stretch}}
+.semanal-premio{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0;padding:12px;border:1px solid #5a4a26;border-radius:var(--raio);background:#22281f}
+#ranking .filtros{flex-wrap:wrap}
