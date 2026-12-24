@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, DOACOES_DIA, PREMIO_CHEFE_CLA, nomeValidoDeCla, mensagemValida } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -94,6 +94,133 @@ async function semanal(pedido: { op: string, tipo?: unknown, rev?: unknown, vers
   if (error) throw error
   if (!gravou) return [409, { erro: 'pegou' }]
   return [200, r.corpo]
+}
+
+// Clãs: o estado do clã (ou a lista para entrar), criar, entrar, sair, chat, chefão e doações. Devolve [status, corpo].
+const CLA_MAX = 20
+const DIA_MS = 24 * 3600 * 1000
+const OPS_CLA = new Set(['cla', 'criarCla', 'entrarCla', 'sairCla', 'mensagem', 'golpearChefe', 'premioCla', 'doar', 'receberDoacoes'])
+async function estadoDoCla(user_id: string, cla_id: number): Promise<unknown> {
+  const sem = semanaDe(Date.now())
+  const [cla, membros, msgs, chefe, golpes, premio, pendentes, hoje] = await Promise.all([
+    banco.from('clas').select('id, nome, dono').eq('id', cla_id).single(),
+    banco.rpc('membros_do_cla', { cla: cla_id }),
+    banco.from('cla_mensagens').select('id, user_id, texto, criado_em').eq('cla_id', cla_id).order('id', { ascending: false }).limit(50),
+    banco.from('cla_chefes').select('vida, dano').eq('cla_id', cla_id).eq('semana', sem).maybeSingle(),
+    banco.from('cla_golpes').select('dia').eq('cla_id', cla_id).eq('semana', sem).eq('user_id', user_id),
+    banco.from('cla_premios').select('user_id').eq('cla_id', cla_id).eq('semana', sem).eq('user_id', user_id).maybeSingle(),
+    banco.from('doacoes').select('id, de, recurso, quantidade, criado_em').eq('para', user_id).eq('estado', 'pendente').order('id').limit(50),
+    banco.from('doacoes').select('id', { count: 'exact', head: true }).eq('de', user_id).gte('criado_em', new Date(Date.now() - DIA_MS).toISOString()),
+  ])
+  for (const r of [cla, membros, msgs, chefe, golpes, premio, pendentes, hoje]) if (r.error) throw r.error
+  const nomes = new Map((membros.data ?? []).map((m: any) => [m.user_id, m.apelido]))
+  const hojeDia = Math.floor((Date.now() - Date.UTC(2026, 11, 21, 3)) / DIA_MS)
+  const nomeDe = async (ids: string[]) => { // quem doou e já saiu do clã ainda aparece pelo apelido
+    const faltam = ids.filter((id) => id && !nomes.has(id))
+    if (faltam.length) { const r = await banco.from('perfis').select('user_id, apelido').in('user_id', faltam); for (const p of r.data ?? []) nomes.set(p.user_id, p.apelido) }
+  }
+  await nomeDe([...(msgs.data ?? []).map((m: any) => m.user_id), ...(pendentes.data ?? []).map((d: any) => d.de)])
+  return {
+    cla: { nome: cla.data!.nome, dono: cla.data!.dono === user_id },
+    membros: (membros.data ?? []).map((m: any) => ({ apelido: m.apelido, poder: m.poder, recorde: m.recorde, eu: m.user_id === user_id, dono: m.user_id === cla.data!.dono })),
+    mensagens: (msgs.data ?? []).reverse().map((m: any) => ({ apelido: nomes.get(m.user_id) ?? 'Ex-membro', texto: m.texto, em: m.criado_em, eu: m.user_id === user_id })),
+    chefe: { vida: chefe.data?.vida ?? null, dano: chefe.data?.dano ?? 0, bateuHoje: (golpes.data ?? []).some((g: any) => g.dia === hojeDia), bateu: (golpes.data ?? []).length > 0, premioPego: !!premio.data, fim: fimDaSemana(Date.now()) },
+    pendentes: (pendentes.data ?? []).map((d: any) => ({ id: d.id, de: nomes.get(d.de) ?? 'Ex-membro', recurso: d.recurso, quantidade: d.quantidade })),
+    doacoesHoje: hoje.count ?? 0, limite: CLA_MAX, doacoesDia: DOACOES_DIA,
+  }
+}
+async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: unknown, para?: unknown, r?: unknown, q?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
+  if (perfil.error) throw perfil.error
+  const membro = await banco.from('cla_membros').select('cla_id').eq('user_id', user_id).maybeSingle()
+  if (membro.error) throw membro.error
+  const cla_id = membro.data?.cla_id ?? null
+  const listar = async (): Promise<[number, unknown]> => {
+    const { data, error } = await banco.rpc('clas_abertos', { limite: CLA_MAX })
+    if (error) throw error
+    return [200, { cla: null, abertos: data, apelido: perfil.data?.apelido ?? null }]
+  }
+  if (pedido.op === 'cla') return cla_id ? [200, await estadoDoCla(user_id, cla_id)] : await listar()
+  if (!perfil.data?.apelido) return [403, { erro: 'apelido' }]
+  if (pedido.op === 'criarCla') {
+    const nome = nomeValidoDeCla(pedido.nome)
+    if (!nome) return [400, { erro: 'nome' }]
+    const { data, error } = await banco.rpc('criar_cla', { eu: user_id, nome_cla: nome })
+    if (error) throw error
+    if (!data) return [409, { erro: cla_id ? 'membro' : 'nome_em_uso' }]
+    return [200, await estadoDoCla(user_id, data)]
+  }
+  if (pedido.op === 'entrarCla') {
+    if (!Number.isSafeInteger(pedido.id)) return [400, { erro: 'cla' }]
+    const { data, error } = await banco.rpc('entrar_cla', { eu: user_id, cla: pedido.id, limite: CLA_MAX })
+    if (error) throw error
+    if (!data) return [409, { erro: 'cheio' }]
+    return [200, await estadoDoCla(user_id, pedido.id as number)]
+  }
+  if (!cla_id) return [404, { erro: 'sem_cla' }]
+  if (pedido.op === 'sairCla') {
+    const { error } = await banco.rpc('sair_cla', { eu: user_id })
+    if (error) throw error
+    return await listar()
+  }
+  if (pedido.op === 'mensagem') {
+    const texto = mensagemValida(pedido.texto)
+    if (!texto) return [400, { erro: 'texto' }]
+    const recentes = await banco.from('cla_mensagens').select('id', { count: 'exact', head: true }).eq('user_id', user_id).gte('criado_em', new Date(Date.now() - 60e3).toISOString())
+    if (recentes.error) throw recentes.error
+    if ((recentes.count ?? 0) >= 10) return [429, { erro: 'rapido' }]
+    const { error } = await banco.from('cla_mensagens').insert({ cla_id, user_id, texto })
+    if (error) throw error
+    return [200, await estadoDoCla(user_id, cla_id)]
+  }
+  if (pedido.op === 'golpearChefe') {
+    const { data, error } = await banco.rpc('golpear_chefe_cla', { eu: user_id })
+    if (error) throw error
+    return [200, { ...(await estadoDoCla(user_id, cla_id) as object), golpe: data }]
+  }
+  const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
+  if (meu.error) throw meu.error
+  const linha = lerLinha(meu.data)
+  const gravar = (r: any) => ({ dono: user_id, rev_antes: meu.data!.rev, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } })
+  if (pedido.op === 'premioCla') {
+    const r: any = pegarPremioSemanal(pedido, linha, PREMIO_CHEFE_CLA)
+    if (r.status !== 200) return [r.status, r.corpo]
+    const { data, error } = await banco.rpc('pegar_premio_cla', gravar(r))
+    if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+    if (error) throw error
+    if (!data) return [409, { erro: 'premio' }]
+    return [200, { ...r.corpo, ...(await estadoDoCla(user_id, cla_id) as object) }]
+  }
+  if (pedido.op === 'doar') {
+    if (typeof pedido.para !== 'string' || pedido.para.length > 16) return [400, { erro: 'membro' }]
+    const alvo = await banco.from('perfis').select('user_id').ilike('apelido', pedido.para.replace(/[\\%_]/g, '\\$&')).maybeSingle()
+    if (alvo.error) throw alvo.error
+    const dele = alvo.data ? await banco.from('cla_membros').select('cla_id').eq('user_id', alvo.data.user_id).maybeSingle() : { data: null, error: null }
+    if (dele.error) throw dele.error
+    const hoje = await banco.from('doacoes').select('id', { count: 'exact', head: true }).eq('de', user_id).gte('criado_em', new Date(Date.now() - DIA_MS).toISOString())
+    if (hoje.error) throw hoje.error
+    const mesmoCla = !!alvo.data && alvo.data.user_id !== user_id && dele.data?.cla_id === cla_id
+    const r: any = doarNoCla(pedido, linha, { mesmoCla, hoje: hoje.count ?? 0 })
+    if (r.status !== 200) return [r.status, r.corpo]
+    const { data, error } = await banco.rpc('doar_cla', { ...gravar(r), para_quem: alvo.data!.user_id, rec: r.corpo.resultado.r, qtd: r.corpo.resultado.q })
+    if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+    if (error) throw error
+    if (!data) return [404, { erro: 'membro' }]
+    return [200, { ...r.corpo, ...(await estadoDoCla(user_id, cla_id) as object) }]
+  }
+  if (pedido.op === 'receberDoacoes') {
+    const pend = await banco.from('doacoes').select('id, recurso, quantidade').eq('para', user_id).eq('estado', 'pendente').order('id').limit(50)
+    if (pend.error) throw pend.error
+    if (!pend.data.length) return [404, { erro: 'nada' }]
+    const r: any = receberDoacoes(pedido, linha, pend.data)
+    if (r.status !== 200) return [r.status, r.corpo]
+    const { data, error } = await banco.rpc('receber_doacoes', { ...gravar(r), ids: r.ids })
+    if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+    if (error) throw error
+    if (!data) return [409, { erro: 'nada' }]
+    return [200, { ...r.corpo, ...(await estadoDoCla(user_id, cla_id) as object) }]
+  }
+  return [400, { erro: 'op' }]
 }
 
 // Passe de temporada: o que já foi pego e o resgate do prêmio do dia. Devolve [status, corpo].
@@ -198,6 +325,7 @@ Deno.serve(async (req) => {
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
     if (pedido?.op === 'semanal' || pedido?.op === 'premioSemanal') return responder(...await semanal(pedido, user_id))
+    if (OPS_CLA.has(pedido?.op)) return responder(...await clas(pedido, user_id))
     if (OPS_TROCA.has(pedido?.op)) return responder(...await troca(pedido, user_id))
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error

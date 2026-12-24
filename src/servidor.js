@@ -168,11 +168,45 @@ export function trocar(p, linha, x, eu) {
   return erro(400, 'op')
 }
 
+// ---------- Clãs ----------
+export const DOACOES_DIA = M.DOACOES_DIA
+// Doação para outro membro do clã. x: { mesmoCla, hoje } (doações feitas hoje).
+export function doarNoCla(p, linha, x) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!linha) return erro(404, 'vazio')
+  if (p.rev !== linha.rev) return erro(409, 'rev')
+  if (!x?.mesmoCla) return erro(404, 'membro')
+  if (!(x.hoje < M.DOACOES_DIA)) return erro(429, 'limite')
+  return doServidor(linha, 'doar', { r: p.r, q: p.q }, 'doacao')
+}
+// Recebe as doações pendentes que couberem no Depósito, na ordem. Devolve também os ids recebidos.
+export function receberDoacoes(p, linha, pendentes) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!linha) return erro(404, 'vazio')
+  if (p.rev !== linha.rev) return erro(409, 'rev')
+  const s = P.refazer(M.restaurar(JSON.parse(linha.estado)), linha.acoes, linha.passos)
+  if (!s) return erro(400, 'save')
+  const ids = [], recebido = {}
+  for (const d of pendentes ?? []) {
+    const r = P.agir(s, 'receberDoacao', { r: d.recurso, q: d.quantidade })
+    if (r) { ids.push(d.id); recebido[r.r] = (recebido[r.r] ?? 0) + r.q }
+  }
+  if (!ids.length) return erro(409, 'deposito')
+  const rev = linha.rev + 1
+  return {
+    status: 200, ids,
+    corpo: { rev, recebido },
+    linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: linha.passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS, ...pontos(s.e) },
+  }
+}
+// Chefão do clã: a vida é 4 vezes a soma do poder dos membros quando ele aparece; cada golpe tira o poder de quem bate.
+export const PREMIO_CHEFE_CLA = { bau: 'epico' }
+export const nomeValidoDeCla = (n) => (typeof n === 'string' && /^[\p{L}\p{N} ]{3,20}$/u.test(n.trim()) ? n.trim().replace(/\s+/g, ' ') : null)
+export const mensagemValida = (t) => (typeof t === 'string' && t.trim().length >= 1 && t.trim().length <= 200 ? t.trim() : null)
+
 // ---------- Passe de temporada ----------
 export const momentoDoPasse = PS.momento
 
-// Prêmio do dia numa trilha. linha: a partida no banco; pegos: { gratis, vip } em bits, desta temporada.
-// Devolve { status, corpo } e, quando dá certo, a nova linha, a temporada e o bit do dia.
 // Ranking semanal: semana corrente (a 0 começou com a temporada 1 do passe), quando acaba e o prêmio de cada posição.
 export const SEMANA_MS = 7 * PS.DIA_MS
 export const semanaDe = (agora) => Math.floor((agora - PS.EPOCA) / SEMANA_MS)
@@ -196,6 +230,8 @@ export function pegarPremioSemanal(p, linha, premio) {
   }
 }
 
+// Prêmio do dia numa trilha. linha: a partida no banco; pegos: { gratis, vip } em bits, desta temporada.
+// Devolve { status, corpo } e, quando dá certo, a nova linha, a temporada e o bit do dia.
 export function pegarPremio(p, linha, agora, vip, pegos) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
   if (!linha) return erro(404, 'vazio')
