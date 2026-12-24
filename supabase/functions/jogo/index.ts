@@ -542,9 +542,26 @@ async function painel(pedido: any, admin: string): Promise<[number, unknown]> {
   return [400, { erro: 'acao' }]
 }
 
+// Limite de pedidos. Por conta, no banco (vale em todas as cópias da função): o jogo manda uns 12 por minuto.
+// Por endereço, na memória desta cópia: segura quem martela sem conta ou com login falso antes de chegar ao Auth.
+const PEDIDOS_MINUTO = 120
+const PEDIDOS_IP_MINUTO = 300
+let ipMinuto = 0
+const porIp = new Map<string, number>()
+function ipDemais(req: Request) {
+  const minuto = Math.floor(Date.now() / 60e3)
+  if (minuto !== ipMinuto) { ipMinuto = minuto; porIp.clear() }
+  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || req.headers.get('cf-connecting-ip') || '?'
+  const n = (porIp.get(ip) ?? 0) + 1
+  porIp.set(ip, n)
+  return n > PEDIDOS_IP_MINUTO
+}
+const demais = () => Response.json({ erro: 'pedidos' }, { status: 429, headers: { ...cors, 'Retry-After': '60' } })
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
+    if (ipDemais(req)) return demais()
     if (new URL(req.url).searchParams.get('avisos') !== null) return responder(200, configPublica(await configSemConta())) // sem conta também
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
     const { data } = token ? await banco.auth.getUser(token) : { data: { user: null } }
@@ -556,9 +573,11 @@ Deno.serve(async (req) => {
     try { pedido = JSON.parse(texto) } catch { return responder(400, { erro: 'pedido' }) }
 
     const user_id = data.user.id
-    const sit = await banco.rpc('situacao', { eu: user_id })
+    const [sit, conta] = await Promise.all([banco.rpc('situacao', { eu: user_id }), banco.rpc('contar_pedido', { eu: user_id })])
     if (sit.error) throw sit.error
+    if (conta.error) throw conta.error
     const { admin, suspensao, config } = sit.data as any
+    if ((conta.data as number) > PEDIDOS_MINUTO && !admin) return demais()
     const publica = configPublica(config)
     if (pedido?.op === 'admin') return admin ? responder(...await painel(pedido, user_id)) : responder(403, { erro: 'admin' })
     if (pedido?.op === 'perfil') { // junto do perfil vão o aviso, a manutenção, o evento, a suspensão e os presentes

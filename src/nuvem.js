@@ -67,6 +67,7 @@ export function criarEnvio(p, rev) {
         if (r.status === 401) return 'login'
         if (r.status === 503 && r.erro === 'manutencao') return 'manutencao' // o jogo segue; grava quando acabar
         if (r.status === 403 && r.erro === 'suspenso') return 'suspenso'
+        if (r.status === 429) return 'depois' // pedidos demais neste minuto: nada foi gravado, tenta de novo daqui a pouco
         if (r.status === 0 || r.status >= 500) { duvida = true; return 'depois' }
         if (r.status !== 200) return 'reabrir'
         duvida = false

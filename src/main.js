@@ -339,7 +339,7 @@ async function saquearJogador(apelido) {
   if ((await conta.enviar()) !== 'ok') return recado('Sem conexão com o servidor. Tente de novo.')
   const r = await pedir({ op: 'saquear', alvo: apelido, rev: conta.enviar.rev() })
   if (r.status === 200) { await abrirNuvem(false, true); if (r.resultado?.luta) await mostrarLuta(r.resultado); contarSaque(r.resultado); jogadores.em = 0; return buscarJogadores() }
-  const motivo = { importada: IMPORTADA, escudo: 'Esse abrigo está protegido de saques agora.', alvo: 'Esse abrigo não existe ou não está ao seu alcance (Central de Comando com mais de 2 níveis de diferença).', apelido: 'Escolha um apelido no Ranking primeiro.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não aceitou o saque. Tente de novo.'
+  const motivo = { importada: IMPORTADA, pedidos: PEDIDOS, escudo: 'Esse abrigo está protegido de saques agora.', alvo: 'Esse abrigo não existe ou não está ao seu alcance (Central de Comando com mais de 2 níveis de diferença).', apelido: 'Escolha um apelido no Ranking primeiro.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não aceitou o saque. Tente de novo.'
   recado(motivo)
   jogadores.em = 0
   buscarJogadores(true)
@@ -439,9 +439,10 @@ async function buscarAnuncios(forcar = false) {
     : { ...bolsa, em: Date.now(), erro: 'Não deu para carregar os anúncios agora.', lendo: false }
   desenhado = ''
 }
+const PEDIDOS = 'Pedidos demais seguidos. Espere um minuto e tente de novo.'
 const IMPORTADA = 'Sua partida veio do navegador já avançada e o servidor não viu como ela foi jogada. Por isso ela não negocia, não doa, não saqueia e não golpeia o chefão. Para jogar com tudo, comece uma partida nova na conta.'
 const MOTIVO_TROCA = {
-  apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, cheio: `Você já tem ${M.TROCA_ANUNCIOS} anúncios abertos.`, anuncio: 'Esse anúncio já foi vendido ou retirado.',
+  apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, pedidos: PEDIDOS, cheio: `Você já tem ${M.TROCA_ANUNCIOS} anúncios abertos.`, anuncio: 'Esse anúncio já foi vendido ou retirado.',
   compra: 'Falta sucata ou espaço no Depósito.', deposito: 'Sem espaço no Depósito para receber de volta.',
   compraItem: 'Falta sucata, lugar na mochila ou recorde para usar esse item.', mochila: 'Sem lugar na mochila para receber de volta.',
   compraPet: 'Falta sucata ou lugar no canil.', canil: 'Sem lugar no canil para receber de volta.', nada: 'Nenhuma venda para receber.', rev: 'A partida mudou. Tente de novo.',
@@ -592,7 +593,7 @@ function caixaDoGuia() {
 
 // ---------- Clã: chat, doações e o chefão da semana. Só com conta: o servidor guarda tudo. ----------
 let cla = { em: 0, lendo: false, erro: '', dados: null, nome: '', texto: '', para: '', r: 'comida', q: '' }
-const ERRO_CLA = { apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, nome: 'Use de 3 a 20 letras, números ou espaços.', nome_em_uso: 'Já existe um clã com esse nome.', membro: 'Essa pessoa não está no seu clã.', cheio: 'Esse clã está cheio.', limite: `Você já fez ${M.DOACOES_DIA} doações hoje.`, doacao: 'Falta esse recurso no abrigo, ou a quantidade não vale.', deposito: 'Sem espaço no Depósito para receber.', rapido: 'Muitas mensagens seguidas. Espere um pouco.', texto: 'Escreva de 1 a 200 letras.', premio: 'O prêmio não está disponível.', rev: 'A partida mudou. Tente de novo.' }
+const ERRO_CLA = { apelido: 'Escolha um apelido no Ranking primeiro.', importada: IMPORTADA, pedidos: PEDIDOS, nome: 'Use de 3 a 20 letras, números ou espaços.', nome_em_uso: 'Já existe um clã com esse nome.', membro: 'Essa pessoa não está no seu clã.', cheio: 'Esse clã está cheio.', limite: `Você já fez ${M.DOACOES_DIA} doações hoje.`, doacao: 'Falta esse recurso no abrigo, ou a quantidade não vale.', deposito: 'Sem espaço no Depósito para receber.', rapido: 'Muitas mensagens seguidas. Espere um pouco.', texto: 'Escreva de 1 a 200 letras.', premio: 'O prêmio não está disponível.', rev: 'A partida mudou. Tente de novo.' }
 async function lerCla(forcar = false) {
   if (!conta || cla.lendo || (!forcar && Date.now() - cla.em < 20000)) return
   cla.lendo = true
