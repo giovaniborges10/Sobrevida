@@ -1,0 +1,11 @@
+# Avisa e abre PR quando uma biblioteca do jogo tiver atualização de segurança (e as outras, uma vez por semana).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      bibliotecas:
+        patterns: ['*']
