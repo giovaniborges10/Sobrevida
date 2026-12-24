@@ -938,3 +938,26 @@ test('zumbis especiais: aparecem nos setores altos e cada um tem seu jeito', () 
   segundos(e, 900)
   assert.ok(e.abates + e.quedas > antes)
 })
+
+test('eventos: 2 dias no fim da semana, bônus valendo e meta de chefões com baú lendário uma vez', () => {
+  const e = M.novoJogo('Xande', sementes(13))
+  assert.equal(M.eventoAtivo(e), null)
+  e.missoes.dia = 5
+  const ev = M.eventoAtivo(e)
+  assert.ok(ev && M.EVENTOS[ev.k])
+  e.missoes.ev = M.META_EVENTO - 1
+  assert.equal(M.pegarEvento(e), null)
+  e.missoes.ev = M.META_EVENTO
+  assert.equal(M.pegarEvento(e).bau, M.PREMIO_EVENTO)
+  assert.equal(M.pegarEvento(e), null)
+  e.missoes.t = M.DIA_MISSAO - 1
+  segundos(e, 2) // dia 6: ainda é o mesmo evento e o prêmio continua pego
+  assert.ok(M.eventoAtivo(e))
+  assert.equal(M.pegarEvento(e), null)
+  e.missoes.t = M.DIA_MISSAO - 1
+  segundos(e, 2) // semana nova: acabou, e o próximo é outro
+  assert.equal(M.eventoAtivo(e), null)
+  assert.equal(e.missoes.ev, 0)
+  assert.notEqual(M.proximoEvento(e).k, ev.k)
+  assert.ok(M.restaurar(JSON.parse(M.serializar(e))))
+})

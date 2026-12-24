@@ -398,3 +398,7 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 .slots .conj .efeito{display:block;margin-top:3px;font:600 13px/1.4 var(--n);color:var(--osso)}
 .slots .conj .pecas{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font:600 12px var(--n);color:var(--mut)}.slots .conj .pecas .tem{color:#8fd88a}
 .efeitos .conjunto,.item .conjunto{color:#8fd88a}
+.evento{display:flex;justify-content:space-between;gap:14px;align-items:center;margin:12px 0;padding:14px;border:1px solid #c86ae0;border-radius:var(--raio);background:linear-gradient(90deg,#2c1838,#1d2328)}
+.evento small{font:800 11px var(--n);letter-spacing:.08em;color:#e0a8f0}.evento h3{margin:2px 0 4px}.evento .meta{margin-top:6px}.evento .meta b{color:var(--ouro)}
+.evento .lado{display:flex;align-items:center;gap:10px}.evento .bau-arte{width:44px;height:44px}.evento.fora{border-color:var(--borda);background:var(--cartao)}
+@media (max-width:700px){.evento{flex-direction:column;align-items:stretch}}
