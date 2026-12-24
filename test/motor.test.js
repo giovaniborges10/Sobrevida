@@ -253,7 +253,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [17, e.recorde, 0, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [18, e.recorde, 0, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })
@@ -845,4 +845,50 @@ test('loja: compra com sucata, uma oferta da semana por dia do comerciante e o F
   const volta = M.restaurar(JSON.parse(M.serializar(e)))
   assert.deepEqual(volta.loja, e.loja)
   assert.equal(M.restaurar({ ...JSON.parse(M.serializar(e)), loja: { dia: 0, hoje: ['fundador'], unicos: [] } }), null) // compra única não entra no "hoje"
+})
+
+test('missões: contam no dia, dão baú uma vez, viram com o dia e a semana; presença em sequência', () => {
+  const e = M.novoJogo('Xande', sementes(7))
+  e.missoes.d.abates = 299
+  assert.equal(M.podePegarMissao(e, 'd:abates'), false)
+  e.missoes.d.abates = 300
+  const baus = e.baus.length
+  assert.ok(M.pegarMissao(e, 'd:abates'))
+  assert.equal(e.baus.at(-1).r, M.PREMIO_MISSAO.d)
+  assert.equal(e.baus.length, baus + 1)
+  assert.equal(M.pegarMissao(e, 'd:abates'), null) // uma vez só
+  assert.equal(M.pegarMissao(e, 'd:tudo'), null) // faltam as outras
+  assert.equal(M.pegarMissao(e, 'd:forja'), null) // a forja ainda está fechada
+  for (const k of M.missoesAbertas(e, 'd')) { e.missoes.d[k] = M.MISSOES.d[k].meta; M.pegarMissao(e, `d:${k}`) }
+  assert.ok(M.pegarMissao(e, 'd:tudo'))
+  e.missoes.s.chefes = 5
+  assert.ok(M.pegarMissao(e, 's:chefes'))
+  // presença: dia 1, depois o dia vira e a sequência sobe
+  const r1 = M.pegarPresenca(e)
+  assert.equal(r1.n, 1)
+  assert.equal(M.pegarPresenca(e), null)
+  e.missoes.t = M.DIA_MISSAO - 1
+  segundos(e, 2)
+  assert.equal(e.missoes.dia, 1)
+  assert.deepEqual(e.missoes.d, {}) // as diárias recomeçam
+  assert.ok(M.pegouMissao(e, 's:chefes')) // a semanal fica até a semana virar
+  assert.equal(M.pegarPresenca(e).n, 2)
+  // pula um dia: volta para 1
+  e.missoes.dia += 2
+  assert.equal(M.proximaPresenca(e), 1)
+  e.missoes.dia = 6; e.missoes.t = M.DIA_MISSAO - 1
+  segundos(e, 2)
+  assert.equal(e.missoes.dia, 7)
+  assert.deepEqual(e.missoes.pegas, []) // semana nova
+  const volta = M.restaurar(JSON.parse(M.serializar(e)))
+  assert.deepEqual(volta.missoes, e.missoes)
+  assert.equal(M.restaurar({ ...JSON.parse(M.serializar(e)), missoes: { ...e.missoes, d: { abates: 999 } } }), null)
+})
+
+test('missões: abater zumbis e vencer fases contam sozinhos', () => {
+  const e = M.novoJogo('Xande', sementes(3))
+  segundos(e, 600)
+  assert.ok(e.missoes.d.abates > 0)
+  assert.ok(e.missoes.d.vitorias > 0)
+  assert.equal(e.missoes.d.abates, Math.min(e.abates, 300))
 })

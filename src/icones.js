@@ -131,6 +131,18 @@ DESENHOS.loja = (c) => {
   c.lineWidth = 3; c.strokeStyle = '#1b4f86'; c.beginPath(); c.moveTo(36, 40); c.lineTo(48, 82); c.lineTo(60, 40); c.moveTo(28, 22); c.lineTo(36, 40); c.lineTo(48, 22); c.lineTo(60, 40); c.lineTo(68, 22); c.stroke()
   c.fillStyle = '#ffffff'; c.fillRect(30, 27, 6, 4); c.fillRect(74, 14, 4, 10); c.fillRect(71, 17, 10, 4)
 }
+// Prancheta com a lista marcada (Missões).
+DESENHOS.missoes = (c) => {
+  forma(c, caixa(18, 14, 60, 72, 6), tom(c, 14, 86, '#c8865a', '#7a4a2a'))
+  forma(c, caixa(26, 24, 44, 56, 2), '#f4ecd8', 4)
+  forma(c, caixa(36, 8, 24, 14, 4), tom(c, 8, 22, '#d8dce8', '#8a90a8'), 4)
+  c.lineWidth = 5; c.lineCap = 'round'; c.lineJoin = 'round'
+  for (const [y, feito] of [[36, 1], [50, 1], [64, 0]]) {
+    c.strokeStyle = feito ? '#3a9a2a' : '#b0a890'
+    c.beginPath(); if (feito) { c.moveTo(31, y); c.lineTo(35, y + 4); c.lineTo(42, y - 4) } else { c.moveTo(31, y); c.lineTo(42, y) } c.stroke()
+    c.strokeStyle = '#6a5a48'; c.lineWidth = 3; c.beginPath(); c.moveTo(48, y); c.lineTo(64, y); c.stroke(); c.lineWidth = 5
+  }
+}
 DESENHOS.baus = (c) => bau(c, METAIS.comum)
 for (const [r, m] of Object.entries(METAIS)) DESENHOS[`bau-${r}`] = (c) => bau(c, m, r === 'comum' ? null : m[0] + '66')
 

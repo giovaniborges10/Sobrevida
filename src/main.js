@@ -523,6 +523,35 @@ function secaoHabilidades(h) {
     : M.oficinaAberta(e) ? '<p class="mut">Sem pet: ele não soma outra habilidade. Escolha um no espaço Pet acima.</p>' : ''}</div>`
 }
 
+// ---------- Missões e presença ----------
+const NOME_BAU = (r) => M.BAUS[r].nome
+const prontasMissoes = () => ['d', 's'].reduce((n, t) => n + [...M.missoesAbertas(e, t), 'tudo'].filter((k) => M.podePegarMissao(e, `${t}:${k}`)).length, 0) + (M.podePegarPresenca(e) ? 1 : 0)
+function listaDeMissoes(t) {
+  const abertas = M.missoesAbertas(e, t)
+  const linhas = abertas.map((k) => {
+    const x = M.MISSOES[t][k], n = M.progressoMissao(e, t, k), ch = `${t}:${k}`, pegou = M.pegouMissao(e, ch)
+    return `<li class="missao${pegou ? ' feita' : ''}"><div><b>${x.nome}</b><div class="barra"><i style="width:${(100 * n) / x.meta}%"></i></div><small class="mut">${fmt(n)} de ${fmt(x.meta)}</small></div>
+      ${arteBau(M.PREMIO_MISSAO[t])}${pegou ? '<span class="mut">Pego</span>' : botao('pegarMissao', 'Pegar', { ch }, M.podePegarMissao(e, ch) ? 'class="forte"' : 'disabled')}</li>`
+  }).join('')
+  const ch = `${t}:tudo`, pegou = M.pegouMissao(e, ch), feitas = abertas.filter((k) => M.pegouMissao(e, `${t}:${k}`)).length
+  return `<ul class="missoes">${linhas}<li class="missao tudo${pegou ? ' feita' : ''}"><div><b>Feche todas as ${t === 'd' ? 'diárias' : 'semanais'}</b><small class="mut">${feitas} de ${abertas.length} pegas</small></div>
+    ${arteBau(M.PREMIO_TUDO[t])}${pegou ? '<span class="mut">Pego</span>' : botao('pegarMissao', 'Pegar', { ch }, M.podePegarMissao(e, ch) ? 'class="forte"' : 'disabled')}</li></ul>`
+}
+function abaMissoes() {
+  const prox = M.proximaPresenca(e), pode = M.podePegarPresenca(e), seq = e.missoes.pres.seq
+  const dias = Array.from({ length: M.PRESENCA_CICLO }, (_, i) => {
+    const n = i + 1, p = M.premioPresenca(e, n)
+    const feito = pode ? n < prox : n <= seq
+    return `<li class="${feito ? 'feito' : ''}${pode && n === prox ? ' hoje' : ''}"><small>Dia ${n}</small>${p.bau ? arteBau(p.bau) : desenho('sucata')}<span>${p.bau ? NOME_BAU(p.bau) : fmt(p.sucata)}</span></li>`
+  }).join('')
+  return `<div class="linha"><div><h2>Missões</h2><p class="mut">Cumpra as metas e pegue os baús. O dia de missões tem 24 h de jogo e vira daqui a ${tempo(M.fimDoDiaMissao(e))}; a semana vira daqui a ${((s) => (s >= 86400 ? `${Math.floor(s / 86400)} d ${tempo(s % 86400 || 60)}` : tempo(s)))(M.fimDaSemanaMissao(e))}.</p></div></div>
+    <section class="presenca"><div class="linha"><div><h3>Presença</h3><p class="mut">Um prêmio por dia. Dias seguidos sobem a sequência; pular um dia volta ao dia 1.</p></div>
+      ${botao('pegarPresenca', pode ? `Pegar o dia ${prox}` : 'Já pego hoje', {}, pode ? 'class="forte"' : 'disabled')}</div><ol class="dias">${dias}</ol></section>
+    <section><h3>Diárias</h3>${listaDeMissoes('d')}</section>
+    <section><h3>Semanais</h3>${listaDeMissoes('s')}</section>`
+}
+const textoGanho = (r) => (r.bau ? `${NOME_BAU(r.bau)}: está na aba Baús.` : `${fmt(r.sucata)} de sucata${r.chave ? ' (sem lugar para baús)' : ''}.`)
+
 // ---------- Loja: por enquanto, tudo é pago com sucata ----------
 const COR_LOJA = { kit: '#f2b544', saqueador: '#ef6a5a', forja: '#4fd1e0', muro: '#b48cff', fundador: '#f2b544', pacto: '#7cc85a' }
 function brindesDaLoja(p) {
@@ -678,6 +707,7 @@ const ABAS = {
   pvp: ['PVP', () => 0, abaPvp],
   mercado: ['Mercado', () => (M.abrigoAberto(e) ? e.mercado.ofertas.filter((o) => o.resta > 0 && podeNegociar(o)).length + (conta ? bolsa.meus.filter((a) => a.estado === 'vendido').length : 0) : 0), abaMercado],
   loja: ['Loja', () => 0, abaLoja],
+  missoes: ['Missões', prontasMissoes, abaMissoes],
 
   baus: ['Baús', () => e.baus.length, () => {
     const pct = (v) => `${fmt(v * 100)}%`
@@ -780,6 +810,8 @@ const ACOES = {
     await pedirTroca({ op: 'anunciar', r, q, preco }, () => { anuncioNovo.q = anuncioNovo.preco = ''; return `Anúncio publicado: ${fmt(q)} de ${NOME_REC[r]} por ${fmt(preco)} de sucata` })
   },
   verAnuncios: ({ id }) => verAnunciosDe(id),
+  pegarMissao: ({ ch }) => { const r = agir('missao', ch); if (r) avisar(ch.endsWith(':tudo') ? 'Todas fechadas!' : 'Missão cumprida', textoGanho(r), 'Ótimo') },
+  pegarPresenca: () => { const r = agir('presenca'); if (r) avisar(`Presença: dia ${r.n}`, textoGanho(r), 'Ótimo') },
   comprarLoja: async ({ pac: k }) => {
     if (!M.podeComprarNaLoja(e, k)) return
     if (!(await perguntar(`Comprar ${M.LOJA[k].nome}?`, `Custa ${fmt(M.precoDaLoja(e, k))} de sucata.`, 'Comprar'))) return
@@ -1108,8 +1140,8 @@ function recado(s) {
 // o menu em seções, cada uma com sua cor
 // Ícone de cada aba do menu (public/menu)
 const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', abrigo: 'seu-abrigo', mercado: 'mercado' }
-const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : k === 'loja' ? '<canvas class="icone arte" width="96" height="96" data-menu="loja" aria-hidden="true"></canvas>' : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo']], ['Comércio', '#e07ad0', ['mercado', 'loja']]]
+const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : k === 'loja' || k === 'missoes' ? `<canvas class="icone arte" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas>` : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo']], ['Comércio', '#e07ad0', ['mercado', 'loja']], ['Diário', '#f2b544', ['missoes']]]
 
 // ---------- Redesenho do painel ----------
 
