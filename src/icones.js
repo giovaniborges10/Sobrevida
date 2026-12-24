@@ -143,6 +143,13 @@ DESENHOS.missoes = (c) => {
     c.strokeStyle = '#6a5a48'; c.lineWidth = 3; c.beginPath(); c.moveTo(48, y); c.lineTo(64, y); c.stroke(); c.lineWidth = 5
   }
 }
+// Bandeira num mastro (Clã).
+DESENHOS.cla = (c) => {
+  forma(c, caixa(20, 10, 8, 78, 3), tom(c, 10, 88, '#d8dce8', '#8a90a8'), 4)
+  forma(c, (k) => { k.moveTo(28, 14); k.lineTo(80, 14); k.lineTo(68, 32); k.lineTo(80, 50); k.lineTo(28, 50); k.closePath() }, tom(c, 14, 50, '#ef6a5a', '#a02a20'))
+  forma(c, elipse(48, 32, 8, 8), '#ffd36a', 3)
+  forma(c, elipse(24, 9, 6, 6), '#ffd36a', 3)
+}
 DESENHOS.baus = (c) => bau(c, METAIS.comum)
 for (const [r, m] of Object.entries(METAIS)) DESENHOS[`bau-${r}`] = (c) => bau(c, m, r === 'comum' ? null : m[0] + '66')
 

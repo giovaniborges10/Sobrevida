@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana } from '../src/servidor.js'
+import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, nomeValidoDeCla, mensagemValida } from '../src/servidor.js'
 import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
@@ -315,4 +315,30 @@ test('ranking semanal: semanas a partir da temporada 1, prêmio pela posição e
   assert.equal(s.e.baus.at(-1).r, 'lendario')
   assert.equal(pegarPremioSemanal({ versao, rev: linha.rev }, linha, null).status, 403)
   assert.equal(pegarPremioSemanal({ versao, rev: linha.rev + 1 }, linha, premioDaPosicao(2)).status, 409)
+})
+
+test('clãs: doar tira o recurso só para alguém do clã e com limite por dia; receber põe o que cabe no Depósito', () => {
+  const e = Object.assign(M.novoJogo('Xande', { luta: 1, item: 1, grupo: 1 }), { recorde: A.ABRIGO + 1 })
+  e.abrigo.rec.agua = 1000
+  const linha = atender({ versao, op: 'importar', estado: JSON.parse(M.serializar(e)) }, null, T).linha
+  const partida = (r) => P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e
+  const pede = (x) => ({ versao, rev: linha.rev, ...x })
+  assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: false, hoje: 0 }).status, 404)
+  assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: M.DOACOES_DIA }).status, 429)
+  for (const errado of [{ q: 5 }, { q: 2000 }, { r: 'sucata' }, { q: M.DOACAO_MAX + 1 }]) assert.equal(doarNoCla(pede({ r: 'agua', q: 100, ...errado }), linha, { mesmoCla: true, hoje: 0 }).status, 400, JSON.stringify(errado))
+  const d = doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: 0 })
+  assert.equal(d.status, 200)
+  assert.equal(partida(d).abrigo.rec.agua, 900)
+  // o navegador não pode doar nem receber por conta própria
+  assert.notEqual(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'receberDoacao', { r: 'agua', q: 100 }]], passos: linha.passos }, linha, T).status, 200)
+  const max = A.estoqueMax(e.abrigo)
+  const r = receberDoacoes(pede({}), linha, [{ id: 7, recurso: 'comida', quantidade: 100 }, { id: 8, recurso: 'agua', quantidade: max }, { id: 9, recurso: 'pecas', quantidade: 50 }])
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.ids, [7, 9]) // a água não cabe: fica pendente
+  assert.equal(partida(r).abrigo.rec.pecas, e.abrigo.rec.pecas + 50)
+  assert.equal(receberDoacoes(pede({}), linha, [{ id: 8, recurso: 'agua', quantidade: max }]).status, 409)
+  assert.equal(nomeValidoDeCla('  Os  Vivos '), 'Os Vivos')
+  assert.equal(nomeValidoDeCla('<b>'), null)
+  assert.equal(mensagemValida(' oi '), 'oi')
+  assert.equal(mensagemValida('x'.repeat(201)), null)
 })

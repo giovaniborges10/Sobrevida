@@ -1136,6 +1136,23 @@ export function retirarPet(e, pet) {
   if (!petDeTroca(pet) || !podeReceberPet(e)) return null
   return { pet: guardarPetDaTroca(e, pet) }
 }
+// ---------- Clãs: doação de recursos entre membros ----------
+// O recurso sai de quem doa na hora; quem recebe pega no clã, se couber no Depósito. Só o servidor põe na partida.
+export const DOACOES_DIA = 5 // por jogador, por dia
+export const DOACAO_MAX = 5000 // por doação
+export function doar(e, d) {
+  if (!abrigoAberto(e) || !troca(d) || d.q > DOACAO_MAX || e.abrigo.rec[d.r] < d.q) return null
+  e.abrigo.rec[d.r] -= d.q
+  e.rev++
+  return { r: d.r, q: d.q }
+}
+export function receberDoacao(e, d) {
+  if (!abrigoAberto(e) || !troca(d) || !cabeNoDeposito(e, d.r, d.q)) return null
+  e.abrigo.rec[d.r] += d.q
+  e.rev++
+  return { r: d.r, q: d.q }
+}
+
 export function receberVendas(e, v) {
   if (!Number.isInteger(v) || v < 1 || v > 1e15) return null
   e.sucata += v

@@ -549,6 +549,65 @@ function secaoHabilidades(h) {
     : M.oficinaAberta(e) ? '<p class="mut">Sem pet: ele não soma outra habilidade. Escolha um no espaço Pet acima.</p>' : ''}</div>`
 }
 
+// ---------- Clã: chat, doações e o chefão da semana. Só com conta: o servidor guarda tudo. ----------
+let cla = { em: 0, lendo: false, erro: '', dados: null, nome: '', texto: '', para: '', r: 'comida', q: '' }
+const ERRO_CLA = { apelido: 'Escolha um apelido no Ranking primeiro.', nome: 'Use de 3 a 20 letras, números ou espaços.', nome_em_uso: 'Já existe um clã com esse nome.', membro: 'Essa pessoa não está no seu clã.', cheio: 'Esse clã está cheio.', limite: `Você já fez ${M.DOACOES_DIA} doações hoje.`, doacao: 'Falta esse recurso no abrigo, ou a quantidade não vale.', deposito: 'Sem espaço no Depósito para receber.', rapido: 'Muitas mensagens seguidas. Espere um pouco.', texto: 'Escreva de 1 a 200 letras.', premio: 'O prêmio não está disponível.', rev: 'A partida mudou. Tente de novo.' }
+async function lerCla(forcar = false) {
+  if (!conta || cla.lendo || (!forcar && Date.now() - cla.em < 20000)) return
+  cla.lendo = true
+  const r = await pedir({ op: 'cla' })
+  cla = r.status === 200 ? { ...cla, dados: r, em: Date.now(), erro: '', lendo: false } : { ...cla, em: Date.now(), erro: 'Não deu para carregar o clã agora.', lendo: false }
+  desenhado = ''
+}
+// Pede ao servidor e, se mexeu na partida, recarrega ela da nuvem.
+async function pedirCla(corpo, mexePartida = false) {
+  if (mexePartida && (await conta.enviar()) !== 'ok') { recado('Sem conexão com o servidor. Tente de novo.'); return null }
+  const r = await pedir(mexePartida ? { ...corpo, rev: conta.enviar.rev() } : corpo)
+  if (r.status !== 200) { recado(ERRO_CLA[r.erro] ?? 'O servidor não respondeu. Tente de novo.'); return null }
+  if (mexePartida) await abrirNuvem(false, true)
+  if (r.membros || r.abertos) cla = { ...cla, dados: r, em: Date.now() }
+  desenhado = ''
+  painel(true)
+  return r
+}
+function abaCla() {
+  if (!conta) return '<h2>Clã</h2><p class="mut">Entre numa conta para criar ou entrar num clã: o chat, as doações e o chefão ficam no servidor.</p>'
+  lerCla()
+  const d = cla.dados
+  if (!d) return `<h2>Clã</h2><p class="mut">${cla.erro || 'Carregando…'}</p>`
+  if (!d.cla) {
+    const lista = d.abertos.map((c) => `<li><b>${esc(c.nome)}</b><span class="mut">${c.membros} de 20 membros · ${fmt(Number(c.poder))} de poder</span>${botao('entrarCla', 'Entrar', { id: c.id }, d.apelido ? '' : 'disabled')}</li>`).join('')
+    return `<h2>Clã</h2><p class="mut">Um clã junta até 20 sobreviventes: chat, doação de recursos entre membros e um chefão por semana, que cai com os golpes de todos.</p>
+      ${d.apelido ? '' : '<p class="menos">Escolha um apelido no Ranking para criar ou entrar num clã.</p>'}
+      <section class="balcao"><h3>Criar um clã</h3><div class="anunciar"><label>Nome<input data-cla="nome" data-k="clanome" maxlength="20" value="${esc(cla.nome)}"></label>${botao('criarCla', 'Criar clã', {}, d.apelido ? 'class="forte"' : 'disabled')}</div></section>
+      <section class="balcao"><h3>Clãs com vaga</h3>${lista ? `<ul class="clas">${lista}</ul>` : '<p class="mut">Nenhum clã ainda. Crie o primeiro.</p>'}</section>`
+  }
+  const ch = d.chefe, vida = ch.vida ?? 0, caiu = ch.vida !== null && ch.dano >= ch.vida
+  const chefe = `<section class="balcao chefe-cla"><h3>Chefão da semana</h3>
+    ${ch.vida === null ? '<p class="mut">O chefão aparece no primeiro golpe da semana. A vida dele é 4 vezes o poder somado dos membros.</p>'
+      : `<div class="barra vida"><i style="width:${Math.max(0, 100 - (100 * ch.dano) / vida)}%"></i></div><p class="mut">${caiu ? 'Caiu! Quem bateu nele nesta semana pega um Baú Épico.' : `Vida: ${fmt(Math.max(0, vida - ch.dano))} de ${fmt(vida)}.`} Um novo chega daqui a ${prazo(Math.max(60, (ch.fim - Date.now()) / 1000))}.</p>`}
+    <div class="acoes">${caiu ? (ch.bateu ? (ch.premioPego ? '<span class="mut">Prêmio pego</span>' : botao('premioCla', 'Pegar o Baú Épico', {}, 'class="forte"')) : '<span class="mut">Você não bateu nele nesta semana.</span>')
+      : botao('golpearChefe', ch.bateuHoje ? 'Já bateu hoje' : 'Golpear (1 por dia)', {}, ch.bateuHoje ? 'disabled' : 'class="forte"')}</div>
+    <p class="mut">Cada golpe tira o poder da sua equipe.</p></section>`
+  const outros = d.membros.filter((m) => !m.eu)
+  const receber = d.pendentes.length ? `<ul class="doados">${d.pendentes.map((p) => `<li>${desenho(p.recurso)}<span>${fmt(p.quantidade)} de ${NOME_REC[p.recurso]} <span class="mut">de ${esc(p.de)}</span></span></li>`).join('')}</ul>${botao('receberDoacoes', 'Receber doações', {}, 'class="forte"')}` : '<p class="mut">Nenhuma doação esperando.</p>'
+  const doar = !M.abrigoAberto(e) ? '<p class="mut">As doações abrem junto com o abrigo.</p>' : !outros.length ? '<p class="mut">Chame mais gente para o clã para poder doar.</p>'
+    : `<div class="anunciar"><label>Para<select data-cla="para" data-k="clapara">${outros.map((m) => `<option ${cla.para === m.apelido ? 'selected' : ''}>${esc(m.apelido)}</option>`).join('')}</select></label>
+      <label>Recurso<select data-cla="r" data-k="clar">${Object.keys(M.PRECO).map((k) => `<option value="${k}" ${cla.r === k ? 'selected' : ''}>${A.RECURSOS[k]} (${fmt(Math.floor(e.abrigo.rec[k]))})</option>`).join('')}</select></label>
+      <label>Quantidade<input type="number" inputmode="numeric" min="${M.TROCA_MIN}" max="${M.DOACAO_MAX}" data-cla="q" data-k="claq" value="${esc(String(cla.q))}"></label>
+      ${botao('doarCla', 'Doar', {}, d.doacoesHoje < d.doacoesDia ? 'class="forte"' : 'disabled')}</div><p class="mut">${d.doacoesHoje} de ${d.doacoesDia} doações hoje. De ${M.TROCA_MIN} a ${fmt(M.DOACAO_MAX)} por doação; o recurso sai do seu abrigo na hora.</p>`
+  const membros = d.membros.map((m) => `<li class="${m.eu ? 'meu' : ''}"><b>${esc(m.apelido)}</b>${m.dono ? ' <small class="mut">líder</small>' : ''}<span class="mut">Setor ${M.nomeFase(m.recorde)} · ${fmt(m.poder)} de poder</span></li>`).join('')
+  const chat = d.mensagens.map((m) => `<li class="${m.eu ? 'meu' : ''}"><b>${esc(m.apelido)}</b> <small class="mut">${new Date(m.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small><p>${esc(m.texto)}</p></li>`).join('')
+  return `<div class="linha"><div><h2>${esc(d.cla.nome)}</h2><p class="mut">${d.membros.length} de ${d.limite} membros${d.cla.dono ? ' · você é o líder' : ''}</p></div>${botao('atualizarCla', cla.lendo ? 'Carregando…' : 'Atualizar')}</div>
+    <div class="cla-grade"><div>${chefe}
+      <section class="balcao"><h3>Doações</h3><h4>Para você</h4>${receber}<h4>Doar para alguém</h4>${doar}</section>
+      <section class="balcao"><h3>Membros</h3><ul class="membros">${membros}</ul>${botao('sairCla', 'Sair do clã', {}, 'class="perigo"')}</section></div>
+      <section class="balcao chat"><h3>Chat</h3><ol class="mensagens">${chat || '<li class="mut">Nenhuma mensagem ainda.</li>'}</ol>
+        <div class="anunciar"><input data-cla="texto" data-k="clatexto" maxlength="200" placeholder="Escreva para o clã" aria-label="Mensagem para o clã" value="${esc(cla.texto)}">${botao('mensagemCla', 'Enviar', {}, 'class="forte"')}</div></section></div>`
+}
+document.addEventListener('input', (ev) => { const k = ev.target.dataset?.cla; if (k) cla[k] = ev.target.value })
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset?.cla === 'texto') ACOES.mensagemCla() })
+
 // ---------- Missões e presença ----------
 const NOME_BAU = (r) => M.BAUS[r].nome
 const prontasMissoes = () => ['d', 's'].reduce((n, t) => n + [...M.missoesAbertas(e, t), 'tudo'].filter((k) => M.podePegarMissao(e, `${t}:${k}`)).length, 0) + (M.podePegarPresenca(e) ? 1 : 0) + (M.podePegarEvento(e) ? 1 : 0)
@@ -744,6 +803,7 @@ const ABAS = {
   mercado: ['Mercado', () => (M.abrigoAberto(e) ? e.mercado.ofertas.filter((o) => o.resta > 0 && podeNegociar(o)).length + (conta ? bolsa.meus.filter((a) => a.estado === 'vendido').length : 0) : 0), abaMercado],
   loja: ['Loja', () => 0, abaLoja],
   missoes: ['Missões', prontasMissoes, abaMissoes],
+  cla: ['Clã', () => (cla.dados?.pendentes?.length ?? 0) + (cla.dados?.chefe && !cla.dados.chefe.bateuHoje && !(cla.dados.chefe.vida !== null && cla.dados.chefe.dano >= cla.dados.chefe.vida) ? 1 : 0), abaCla],
 
   baus: ['Baús', () => e.baus.length, () => {
     const pct = (v) => `${fmt(v * 100)}%`
@@ -847,6 +907,21 @@ const ACOES = {
   },
   verAnuncios: ({ id }) => verAnunciosDe(id),
   pegarMissao: ({ ch }) => { const r = agir('missao', ch); if (r) avisar(ch.endsWith(':tudo') ? 'Todas fechadas!' : 'Missão cumprida', textoGanho(r), 'Ótimo') },
+  atualizarCla: () => lerCla(true),
+  criarCla: () => pedirCla({ op: 'criarCla', nome: cla.nome }),
+  entrarCla: ({ id }) => pedirCla({ op: 'entrarCla', id: Number(id) }),
+  sairCla: async () => { if (await perguntar('Sair do clã?', 'Você deixa o chat, as doações e o chefão desta semana. Dá para entrar de novo depois, se houver vaga.', 'Sair')) pedirCla({ op: 'sairCla' }) },
+  mensagemCla: async () => { if (!cla.texto.trim()) return; const r = await pedirCla({ op: 'mensagem', texto: cla.texto }); if (r) { cla.texto = ''; painel(true) } },
+  golpearChefe: async () => { const r = await pedirCla({ op: 'golpearChefe' }); if (r?.golpe) avisar('Golpe no chefão', `Você tirou ${fmt(r.golpe)} de vida dele.`, 'Ótimo') },
+  premioCla: async () => { const r = await pedirCla({ op: 'premioCla' }, true); if (r) avisar('Chefão do clã', `Você ganhou um ${M.BAUS[r.premio.bau].nome}. Ele está na aba Baús.`, 'Ótimo') },
+  doarCla: async () => {
+    const para = cla.para || cla.dados?.membros.find((m) => !m.eu)?.apelido, q = Math.floor(Number(cla.q))
+    if (!para || !(q >= M.TROCA_MIN)) return recado(`Escolha para quem e uma quantidade de pelo menos ${M.TROCA_MIN}.`)
+    if (!(await perguntar(`Doar ${fmt(q)} de ${NOME_REC[cla.r]} para ${para}?`, 'O recurso sai do seu abrigo agora e fica esperando no clã até a pessoa receber.', 'Doar'))) return
+    const r = await pedirCla({ op: 'doar', para, r: cla.r, q }, true)
+    if (r) { cla.q = ''; avisar('Doação feita', `${fmt(q)} de ${NOME_REC[cla.r]} foram para ${para}.`, 'Ótimo') }
+  },
+  receberDoacoes: async () => { const r = await pedirCla({ op: 'receberDoacoes' }, true); if (r) avisar('Doações recebidas', Object.entries(r.recebido).map(([k, q]) => `${fmt(q)} de ${NOME_REC[k]}`).join(', ') + '.', 'Ótimo') },
   pegarEvento: () => { const r = agir('evento'); if (r) avisar('Meta do evento cumprida', textoGanho(r), 'Ótimo') },
   pegarPresenca: () => { const r = agir('presenca'); if (r) avisar(`Presença: dia ${r.n}`, textoGanho(r), 'Ótimo') },
   comprarLoja: async ({ pac: k }) => {
@@ -1177,8 +1252,8 @@ function recado(s) {
 // o menu em seções, cada uma com sua cor
 // Ícone de cada aba do menu (public/menu)
 const ICONE_ABA = { equipe: 'ao-vivo', mapa: 'mapa', pvp: 'pvp', saquear: 'saquear', grupo: 'equipe', mochila: 'mochila', baus: 'baus', pets: 'pets', abrigo: 'seu-abrigo', mercado: 'mercado' }
-const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : k === 'loja' || k === 'missoes' ? `<canvas class="icone arte" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas>` : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
-const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo']], ['Comércio', '#e07ad0', ['mercado', 'loja']], ['Diário', '#f2b544', ['missoes']]]
+const iconeAba = (k) => (k === 'forja' ? desenho('oficina') : k === 'loja' || k === 'missoes' || k === 'cla' ? `<canvas class="icone arte" width="96" height="96" data-menu="${k}" aria-hidden="true"></canvas>` : `<img class="icone arte" src="/menu/${ICONE_ABA[k]}.png" width="48" height="48" alt="" aria-hidden="true" draggable="false">`)
+const SECOES = [['Combate', '#e2a83a', ['equipe', 'mapa', 'pvp', 'saquear']], ['Sobreviventes', '#5aa8e0', ['grupo', 'mochila', 'forja', 'baus', 'pets']], ['Abrigo', '#7cc85a', ['abrigo']], ['Comércio', '#e07ad0', ['mercado', 'loja']], ['Diário', '#f2b544', ['missoes', 'cla']]]
 
 // ---------- Redesenho do painel ----------
 
