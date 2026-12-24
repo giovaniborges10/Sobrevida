@@ -423,3 +423,10 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 #abas button.guia{animation:guia 1.4s ease-in-out infinite;box-shadow:0 0 0 2px var(--ouro)}
 @keyframes guia{50%{box-shadow:0 0 0 4px var(--ouro),0 0 14px var(--ouro)}}
 @media (prefers-reduced-motion:reduce){#abas button.guia{animation:none}}
+/* aviso da administração no topo; em manutenção fica em vermelho e não fecha */
+.faixa-aviso{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;justify-content:center;padding:8px 44px 8px 14px;background:linear-gradient(90deg,#5a3a0a,#3c2608);border-bottom:2px solid var(--ouro);color:var(--ouro3);font:800 14px/1.35 var(--n);text-align:center}
+.faixa-aviso[hidden]{display:none}
+.faixa-aviso.manutencao{background:linear-gradient(90deg,#5a1414,#3a0c10);border-color:var(--sangue);color:#ffd8d0}
+.faixa-aviso button{position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:2px 9px;font-size:18px;line-height:1}
+.presentes{margin:12px 0;padding:12px 14px;border:1px solid var(--ouro);border-radius:var(--raio);background:linear-gradient(90deg,#3a2a10,#22202a)}
+.presentes h3{margin:0 0 6px;color:var(--ouro3)}

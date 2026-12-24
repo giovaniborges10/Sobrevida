@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as M from '../src/motor.js'
 import * as P from '../src/partida.js'
-import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, nomeValidoDeCla, mensagemValida } from '../src/servidor.js'
+import { atender, apelidoValido, saquear, pegarPremio, trocar, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, nomeValidoDeCla, mensagemValida, pegarPresente, apelidoNeutro } from '../src/servidor.js'
 import * as PS from '../src/passe.js'
 import * as A from '../src/abrigo.js'
 import * as S from '../src/saque.js'
@@ -194,9 +194,11 @@ test('passe: o prêmio do dia entra na partida pelo servidor, uma vez por trilha
   // o navegador não pode mandar o prêmio por conta própria
   const salvo = atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'premio', PS.PREMIOS[0].vip]], passos: linha.passos }, linha, agora)
   assert.equal(salvo.status, 400)
-  // prêmio que não existe no passe é recusado pelo motor
+  // prêmio que não existe no passe nem nos presentes é recusado pelo motor
   const e = M.novoJogo('Xande', { luta: 1, item: 1, grupo: 1 })
-  assert.equal(M.premiar(e, { bau: 'lendario', pet: 1 }), null)
+  assert.equal(M.premiar(e, { bau: 'reliquia' }), null)
+  assert.equal(M.premiar(e, { gente: 'reliquia' }), null)
+  assert.equal(M.premiar(e, { bau: 'raro', pet: 2 }), null)
   assert.equal(M.premiar(e, { sucata: 999 }), null)
   assert.deepEqual(M.premiar(e, { gente: 'raro' }).gente !== undefined, true)
 })
@@ -341,4 +343,43 @@ test('clãs: doar tira o recurso só para alguém do clã e com limite por dia; 
   assert.equal(nomeValidoDeCla('<b>'), null)
   assert.equal(mensagemValida(' oi '), 'oi')
   assert.equal(mensagemValida('x'.repeat(201)), null)
+})
+
+test('evento global: o servidor põe na partida ao abrir, vale no lugar do da semana e acaba no prazo', () => {
+  const linha = criar()
+  const ev = { k: 'xp', inicio: T, fim: T + 3 * HORA }
+  const r = atender({ versao, op: 'abrir' }, linha, T + 30e3, false, ev)
+  assert.deepEqual(r.corpo.acoes.at(-1), [0, 'global', 'xp', Math.round(3 * HORA / 1000 / M.PASSO)]) // vale desde a última gravação
+  const p = abrir(r)
+  assert.equal(M.eventoAtivo(p.e).k, 'xp')
+  assert.equal(M.eventoAtivo(p.e).global, true)
+  // reabrir com o mesmo evento não muda nada; desligado, o servidor tira
+  assert.equal(atender({ versao, op: 'abrir' }, r.linha, T + 40e3, false, ev).corpo.acoes.length, r.corpo.acoes.length)
+  assert.deepEqual(atender({ versao, op: 'abrir' }, r.linha, T + 40e3, false, null).corpo.acoes.at(-1), [0, 'global', null, 0])
+  // marcado para depois: ainda não entra
+  assert.equal(atender({ versao, op: 'abrir' }, linha, T + 30e3, false, { k: 'xp', inicio: T + HORA, fim: T + 2 * HORA }).corpo.acoes.length, 0)
+  // com o jogo fechado, vale desde a última gravação, se já tinha começado
+  const fora = atender({ versao, op: 'abrir' }, linha, T + 2 * HORA, false, { k: 'sucata', inicio: T + HORA, fim: T + 3 * HORA })
+  assert.deepEqual(fora.corpo.acoes.find((a) => a[1] === 'global'), [0, 'global', 'sucata', Math.round(2 * HORA / 1000 / M.PASSO)])
+  // acaba sozinho quando os passos passam
+  P.andar(p, p.passos + Math.round(3 * HORA / 1000 / M.PASSO))
+  assert.equal(p.e.global, null)
+  assert.equal(M.eventoAtivo(p.e)?.global, undefined)
+  // o navegador não pode ligar
+  assert.equal(atender({ versao, op: 'salvar', rev: r.linha.rev, acoes: [[0, 'global', 'xp', 100]], passos: 0 }, r.linha, T + 40e3).status, 400)
+  assert.equal(M.definirGlobal(p.e, 'inventado', 10), false)
+})
+
+test('presentes da administração: entram na partida n vezes, e só prêmios conhecidos', () => {
+  const linha = criar()
+  const r = pegarPresente({ versao, rev: linha.rev }, linha, { bau: 'epico' }, 3)
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.corpo.ganhos, [{ bau: 'epico' }, { bau: 'epico' }, { bau: 'epico' }])
+  assert.equal(P.refazer(M.restaurar(JSON.parse(r.linha.estado)), r.linha.acoes, r.linha.passos).e.baus.filter((b) => b.r === 'epico').length, 3)
+  assert.equal(pegarPresente({ versao, rev: linha.rev }, linha, { gente: 'lendario' }, 1).corpo.ganhos[0].raridade, 'lendario')
+  assert.ok(pegarPresente({ versao, rev: linha.rev }, linha, { sucata: 20 }, 1).corpo.ganhos[0].sucata > 0)
+  for (const [premio, n] of [[{ bau: 'reliquia' }, 1], [{ sucata: 101 }, 1], [{ gente: 'comum' }, 1], [{ bau: 'raro' }, 11], [{ bau: 'raro' }, 0], [{ bau: 'raro', extra: 1 }, 1]])
+    assert.equal(pegarPresente({ versao, rev: linha.rev }, linha, premio, n).status, 400)
+  assert.equal(pegarPresente({ versao, rev: linha.rev + 1 }, linha, { bau: 'raro' }, 1).status, 409)
+  assert.equal(apelidoNeutro('ab12cd34-0000-0000-0000-000000000000'), 'Sobrevivente AB12')
 })

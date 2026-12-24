@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, DOACOES_DIA, PREMIO_CHEFE_CLA, nomeValidoDeCla, mensagemValida } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, DOACOES_DIA, PREMIO_CHEFE_CLA, nomeValidoDeCla, mensagemValida, pegarPresente, presenteValido, apelidoNeutro, EVENTOS } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -303,9 +303,246 @@ async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unkno
 }
 const OPS_TROCA = new Set(['anuncios', 'anunciar', 'anunciarItem', 'anunciarPet', 'comprarAnuncio', 'retirarAnuncio', 'receberVendas'])
 
+// ---------- Configuração da administração: aviso, manutenção e evento global ----------
+// O que os jogadores veem: o aviso (se não venceu), a manutenção e o evento (se não acabou).
+function configPublica(config: any, agora = Date.now()) {
+  const aviso = config?.aviso?.texto && config.aviso.ate > agora ? config.aviso : null
+  const evento = config?.evento && config.evento.fim > agora && Object.hasOwn(EVENTOS, config.evento.k) ? config.evento : null
+  return { aviso, manutencao: config?.manutencao?.ligada ? { texto: config.manutencao.texto ?? '' } : null, evento }
+}
+let configLida: { em: number, valor: any } | null = null // sem conta: a configuração lida há até 30 s
+async function configSemConta() {
+  if (configLida && Date.now() - configLida.em < 30e3) return configLida.valor
+  const { data, error } = await banco.from('config').select('chave, valor')
+  if (error) throw error
+  configLida = { em: Date.now(), valor: Object.fromEntries(data.map((c: any) => [c.chave, c.valor])) }
+  return configLida.valor
+}
+
+// Presentes da administração: os que a conta pode pegar e o resgate de um. Devolve [status, corpo].
+async function presentes(pedido: { op: string, id?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+  const { data, error } = await banco.rpc('presentes_abertos', { eu: user_id })
+  if (error) throw error
+  if (pedido.op === 'presentes') return [200, { presentes: data }]
+  const presente = (data ?? []).find((x: any) => x.id === pedido.id)
+  if (!presente) return [404, { erro: 'presente' }]
+  const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
+  if (meu.error) throw meu.error
+  const r: any = pegarPresente(pedido, lerLinha(meu.data), presente.premio, presente.n)
+  if (r.status !== 200) return [r.status, r.corpo]
+  const { data: gravou, error: e2 } = await banco.rpc('pegar_presente', { dono: user_id, presente: presente.id, rev_antes: meu.data!.rev, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } })
+  if (e2?.code === 'P0001') return [409, { erro: 'rev' }]
+  if (e2) throw e2
+  if (!gravou) return [409, { erro: 'pegou' }]
+  return [200, { ...r.corpo, motivo: presente.motivo }]
+}
+
+// ---------- Painel da administração (/admin) ----------
+// Só contas da tabela admins chegam aqui. Toda mudança fica em admin_log.
+const HORA_MS = 3600e3
+const texto = (t: unknown, max: number) => (typeof t === 'string' && t.trim().length >= 1 && t.trim().length <= max ? t.trim() : null)
+const inteiro = (n: unknown, min: number, max: number) => (Number.isInteger(n) && (n as number) >= min && (n as number) <= max ? n as number : null)
+const ehId = (id: unknown) => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)
+async function registrar(admin: string, acao: string, alvo: string | null, dados: unknown) {
+  const { error } = await banco.from('admin_log').insert({ admin, acao, alvo, dados })
+  if (error) throw error
+}
+async function apelidos(ids: string[]): Promise<Map<string, string>> {
+  const unicos = [...new Set(ids.filter(Boolean))]
+  if (!unicos.length) return new Map()
+  const { data, error } = await banco.from('perfis').select('user_id, apelido').in('user_id', unicos)
+  if (error) throw error
+  return new Map(data.map((p: any) => [p.user_id, p.apelido]))
+}
+async function mudarConfig(admin: string, chave: string, valor: unknown) {
+  const { error } = await banco.from('config').upsert({ chave, valor, mudou_em: new Date().toISOString(), mudou_por: admin })
+  if (error) throw error
+  await registrar(admin, chave, null, valor)
+}
+async function painel(pedido: any, admin: string): Promise<[number, unknown]> {
+  const agora = Date.now()
+  const a = pedido.acao
+  if (a === 'numeros') {
+    const [n, cfg, log] = await Promise.all([banco.rpc('admin_numeros'), banco.from('config').select('chave, valor, mudou_em'), banco.from('admin_log').select('id, admin, acao, alvo, dados, criado_em').order('id', { ascending: false }).limit(15)])
+    for (const r of [n, cfg, log]) if (r.error) throw r.error
+    const nomes = await apelidos((log.data ?? []).flatMap((l: any) => [l.admin, l.alvo]))
+    return [200, {
+      numeros: n.data, agora, eventos: EVENTOS,
+      config: Object.fromEntries((cfg.data ?? []).map((c: any) => [c.chave, { ...c.valor, mudou_em: c.mudou_em }])),
+      log: (log.data ?? []).map((l: any) => ({ ...l, admin: nomes.get(l.admin) ?? 'Admin', alvo_nome: l.alvo ? nomes.get(l.alvo) ?? null : null })),
+    }]
+  }
+  if (a === 'aviso') {
+    if (pedido.texto === '') { await mudarConfig(admin, 'aviso', { texto: '', ate: 0 }); return [200, { ok: true }] }
+    const t = texto(pedido.texto, 200), horas = inteiro(pedido.horas, 1, 720)
+    if (!t || !horas) return [400, { erro: 'aviso' }]
+    await mudarConfig(admin, 'aviso', { texto: t, ate: agora + horas * HORA_MS })
+    return [200, { ok: true }]
+  }
+  if (a === 'manutencao') {
+    if (typeof pedido.ligada !== 'boolean') return [400, { erro: 'manutencao' }]
+    await mudarConfig(admin, 'manutencao', { ligada: pedido.ligada, texto: pedido.ligada ? texto(pedido.texto, 200) ?? '' : '' })
+    return [200, { ok: true }]
+  }
+  if (a === 'evento') {
+    if (pedido.k === null) { await mudarConfig(admin, 'evento', { k: null, inicio: 0, fim: 0 }); return [200, { ok: true }] }
+    const horas = inteiro(pedido.horas, 1, 336)
+    const inicio = pedido.inicio === undefined ? agora : inteiro(pedido.inicio, agora - 60e3, agora + 30 * 24 * HORA_MS)
+    if (typeof pedido.k !== 'string' || !Object.hasOwn(EVENTOS, pedido.k) || !horas || inicio === null) return [400, { erro: 'evento' }]
+    await mudarConfig(admin, 'evento', { k: pedido.k, inicio, fim: inicio + horas * HORA_MS })
+    return [200, { ok: true }]
+  }
+  if (a === 'presente') {
+    const n = inteiro(pedido.n, 1, 10), dias = inteiro(pedido.dias, 1, 30), motivo = texto(pedido.motivo, 120)
+    if (!presenteValido(pedido.premio) || !n || !dias || !motivo) return [400, { erro: 'presente' }]
+    let para: string | null = null
+    if (pedido.para) {
+      if (!ehId(pedido.para)) return [400, { erro: 'para' }]
+      const s = await banco.from('saves').select('user_id').eq('user_id', pedido.para).maybeSingle()
+      if (s.error) throw s.error
+      if (!s.data) return [404, { erro: 'para' }]
+      para = pedido.para
+    }
+    const { data, error } = await banco.from('presentes').insert({ para, premio: pedido.premio, n, motivo, ate: new Date(agora + dias * 24 * HORA_MS).toISOString(), criado_por: admin }).select('id').single()
+    if (error) throw error
+    await registrar(admin, 'presente', para, { id: data.id, premio: pedido.premio, n, motivo, dias })
+    return [200, { id: data.id }]
+  }
+  if (a === 'presentes') {
+    const { data, error } = await banco.from('presentes').select('id, para, premio, n, motivo, ate, criado_em').order('id', { ascending: false }).limit(30)
+    if (error) throw error
+    const ids = data.map((p: any) => p.id)
+    const pegos = ids.length ? await banco.from('presentes_pegos').select('presente_id').in('presente_id', ids) : { data: [], error: null }
+    if (pegos.error) throw pegos.error
+    const conta = new Map<number, number>()
+    for (const g of pegos.data ?? []) conta.set(g.presente_id, (conta.get(g.presente_id) ?? 0) + 1)
+    const nomes = await apelidos(data.map((p: any) => p.para))
+    return [200, { presentes: data.map((p: any) => ({ ...p, para_nome: p.para ? nomes.get(p.para) ?? apelidoNeutro(p.para) : null, pegos: conta.get(p.id) ?? 0 })) }]
+  }
+  if (a === 'encerrarPresente') {
+    const id = inteiro(pedido.id, 1, Number.MAX_SAFE_INTEGER)
+    if (!id) return [400, { erro: 'presente' }]
+    const { error } = await banco.from('presentes').update({ ate: new Date(agora).toISOString() }).eq('id', id)
+    if (error) throw error
+    await registrar(admin, 'encerrarPresente', null, { id })
+    return [200, { ok: true }]
+  }
+  if (a === 'buscar') {
+    const q = typeof pedido.q === 'string' ? pedido.q.trim().slice(0, 36) : ''
+    const { data, error } = await banco.rpc('admin_buscar', { q })
+    if (error) throw error
+    return [200, { contas: (data ?? []).map((c: any) => ({ ...c, apelido: c.apelido ?? apelidoNeutro(c.user_id) })) }]
+  }
+  if (!ehId(pedido.id) && ['jogador', 'renomear', 'suspender', 'liberar'].includes(a)) return [400, { erro: 'conta' }]
+  if (a === 'jogador') {
+    const id = pedido.id as string
+    const [u, perfil, save, vip, susp, membro, anuncios, msgs, log, pegos] = await Promise.all([
+      banco.auth.admin.getUserById(id),
+      banco.from('perfis').select('apelido, mudou_em').eq('user_id', id).maybeSingle(),
+      banco.from('saves').select('recorde, poder, central, importada, marco_em, passos, recorde_em').eq('user_id', id).maybeSingle(),
+      banco.from('vips').select('ate').eq('user_id', id).maybeSingle(),
+      banco.from('suspensoes').select('ate, motivo').eq('user_id', id).maybeSingle(),
+      banco.from('cla_membros').select('cla_id, clas(nome)').eq('user_id', id).maybeSingle(),
+      banco.from('anuncios').select('id, recurso, item, pet, quantidade, preco, criado_em').eq('vendedor', id).eq('estado', 'aberto').order('id', { ascending: false }).limit(20),
+      banco.from('cla_mensagens').select('id, texto, criado_em').eq('user_id', id).order('id', { ascending: false }).limit(10),
+      banco.from('admin_log').select('id, admin, acao, dados, criado_em').eq('alvo', id).order('id', { ascending: false }).limit(20),
+      banco.from('presentes_pegos').select('presente_id', { count: 'exact', head: true }).eq('user_id', id),
+    ])
+    if (u.error) return [404, { erro: 'conta' }]
+    for (const r of [perfil, save, vip, susp, membro, anuncios, msgs, log, pegos]) if (r.error) throw r.error
+    const nomes = await apelidos((log.data ?? []).map((l: any) => l.admin))
+    const s: any = save.data
+    return [200, {
+      id, apelido: perfil.data?.apelido ?? null, neutro: apelidoNeutro(id),
+      criado_em: u.data.user.created_at, entrou_em: u.data.user.last_sign_in_at ?? null,
+      partida: s && { recorde: s.recorde, poder: s.poder, central: s.central, importada: s.importada, recorde_em: s.recorde_em, ultima: Date.parse(s.marco_em) + s.passos * 50 },
+      vip_ate: vip.data?.ate ?? null, suspensao: susp.data && Date.parse(susp.data.ate) > agora ? susp.data : null,
+      cla: (membro.data as any)?.clas?.nome ?? null, anuncios: anuncios.data, mensagens: msgs.data, presentes: pegos.count ?? 0,
+      admin: !!(await banco.from('admins').select('user_id').eq('user_id', id).maybeSingle()).data,
+      log: (log.data ?? []).map((l: any) => ({ ...l, admin: nomes.get(l.admin) ?? 'Admin' })),
+    }]
+  }
+  if (a === 'renomear') {
+    const antes = await banco.from('perfis').select('apelido').eq('user_id', pedido.id).maybeSingle()
+    if (antes.error) throw antes.error
+    if (!antes.data) return [404, { erro: 'apelido' }]
+    const { error } = await banco.from('perfis').update({ apelido: apelidoNeutro(pedido.id), mudou_em: '2000-01-01T00:00:00Z' }).eq('user_id', pedido.id) // pode escolher outro na hora
+    if (error?.code === '23505') return [409, { erro: 'em_uso' }]
+    if (error) throw error
+    await registrar(admin, 'renomear', pedido.id, { antes: antes.data.apelido })
+    return [200, { ok: true }]
+  }
+  if (a === 'suspender') {
+    const dias = inteiro(pedido.dias, 1, 3650), motivo = texto(pedido.motivo, 200)
+    if (!dias || !motivo) return [400, { erro: 'suspensao' }]
+    if (pedido.id === admin) return [400, { erro: 'voce' }]
+    const adm = await banco.from('admins').select('user_id').eq('user_id', pedido.id).maybeSingle()
+    if (adm.error) throw adm.error
+    if (adm.data) return [400, { erro: 'admin' }]
+    const { error } = await banco.from('suspensoes').upsert({ user_id: pedido.id, ate: new Date(agora + dias * 24 * HORA_MS).toISOString(), motivo, criado_em: new Date(agora).toISOString() })
+    if (error) throw error
+    await registrar(admin, 'suspender', pedido.id, { dias, motivo })
+    return [200, { ok: true }]
+  }
+  if (a === 'liberar') {
+    const { error } = await banco.from('suspensoes').delete().eq('user_id', pedido.id)
+    if (error) throw error
+    await registrar(admin, 'liberar', pedido.id, {})
+    return [200, { ok: true }]
+  }
+  if (a === 'mensagens') {
+    const { data, error } = await banco.from('cla_mensagens').select('id, cla_id, user_id, texto, criado_em, clas(nome)').order('id', { ascending: false }).limit(60)
+    if (error) throw error
+    const nomes = await apelidos(data.map((m: any) => m.user_id))
+    return [200, { mensagens: data.map((m: any) => ({ id: m.id, cla: m.clas?.nome ?? '', user_id: m.user_id, apelido: m.user_id ? nomes.get(m.user_id) ?? apelidoNeutro(m.user_id) : 'Ex-membro', texto: m.texto, criado_em: m.criado_em })) }]
+  }
+  if (a === 'apagarMensagem') {
+    const id = inteiro(pedido.id, 1, Number.MAX_SAFE_INTEGER)
+    if (!id) return [400, { erro: 'mensagem' }]
+    const { data, error } = await banco.from('cla_mensagens').delete().eq('id', id).select('user_id, texto')
+    if (error) throw error
+    if (!data.length) return [404, { erro: 'mensagem' }]
+    await registrar(admin, 'apagarMensagem', data[0].user_id, { texto: data[0].texto })
+    return [200, { ok: true }]
+  }
+  if (a === 'anuncios') {
+    const { data, error } = await banco.from('anuncios').select('id, vendedor, recurso, item, pet, quantidade, preco, criado_em').eq('estado', 'aberto').order('id', { ascending: false }).limit(60)
+    if (error) throw error
+    const nomes = await apelidos(data.map((x: any) => x.vendedor))
+    return [200, { anuncios: data.map((x: any) => ({ ...x, apelido: nomes.get(x.vendedor) ?? apelidoNeutro(x.vendedor) })) }]
+  }
+  if (a === 'tirarAnuncio') { // devolve ao vendedor o que estava anunciado, como se ele retirasse
+    const id = inteiro(pedido.id, 1, Number.MAX_SAFE_INTEGER)
+    if (!id) return [400, { erro: 'anuncio' }]
+    const lido = await banco.from('anuncios').select('id, vendedor, recurso, item, pet, quantidade, preco, estado').eq('id', id).maybeSingle()
+    if (lido.error) throw lido.error
+    if (!lido.data || lido.data.estado !== 'aberto') return [404, { erro: 'anuncio' }]
+    const dono = lido.data.vendedor
+    const dele = await banco.from('saves').select(LINHA).eq('user_id', dono).maybeSingle()
+    if (dele.error) throw dele.error
+    const linha: any = lerLinha(dele.data)
+    const r: any = trocar({ op: 'retirarAnuncio', versao: pedido.versao, rev: linha?.rev, id }, linha, { anuncio: lido.data }, dono)
+    if (r.status !== 200) return [r.status, r.corpo]
+    const { data: gravou, error } = await banco.rpc('retirar_anuncio', { dono, rev_antes: linha.rev, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() }, anuncio: id })
+    if (error?.code === 'P0001') return [409, { erro: 'rev' }]
+    if (error) throw error
+    if (!gravou) return [404, { erro: 'anuncio' }]
+    await registrar(admin, 'tirarAnuncio', dono, { id, recurso: lido.data.recurso, item: lido.data.item?.nome ?? null, pet: lido.data.pet?.nome ?? null, quantidade: lido.data.quantidade, preco: lido.data.preco })
+    return [200, { ok: true }]
+  }
+  if (a === 'log') {
+    const { data, error } = await banco.from('admin_log').select('id, admin, acao, alvo, dados, criado_em').order('id', { ascending: false }).limit(100)
+    if (error) throw error
+    const nomes = await apelidos(data.flatMap((l: any) => [l.admin, l.alvo]))
+    return [200, { log: data.map((l: any) => ({ ...l, admin: nomes.get(l.admin) ?? 'Admin', alvo_nome: l.alvo ? nomes.get(l.alvo) ?? apelidoNeutro(l.alvo) : null })) }]
+  }
+  return [400, { erro: 'acao' }]
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
   try {
+    if (new URL(req.url).searchParams.get('avisos') !== null) return responder(200, configPublica(await configSemConta())) // sem conta também
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '')
     const { data } = token ? await banco.auth.getUser(token) : { data: { user: null } }
     if (!data.user) return responder(401, { erro: 'login' })
@@ -316,12 +553,25 @@ Deno.serve(async (req) => {
     try { pedido = JSON.parse(texto) } catch { return responder(400, { erro: 'pedido' }) }
 
     const user_id = data.user.id
+    const sit = await banco.rpc('situacao', { eu: user_id })
+    if (sit.error) throw sit.error
+    const { admin, suspensao, config } = sit.data as any
+    const publica = configPublica(config)
+    if (pedido?.op === 'admin') return admin ? responder(...await painel(pedido, user_id)) : responder(403, { erro: 'admin' })
+    if (pedido?.op === 'perfil') { // junto do perfil vão o aviso, a manutenção, o evento, a suspensão e os presentes
+      const [r, pres] = await Promise.all([social(pedido, user_id), banco.rpc('presentes_abertos', { eu: user_id })])
+      if (pres.error) throw pres.error
+      return responder(r[0], { ...(r[1] as object), ...publica, suspensao, presentes: (pres.data ?? []).length, admin })
+    }
+    if (suspensao && pedido?.op !== 'apagarConta') return responder(403, { erro: 'suspenso', ...suspensao })
+    if (publica.manutencao && !admin && pedido?.op !== 'apagarConta') return responder(503, { erro: 'manutencao', texto: publica.manutencao.texto })
     if (pedido?.op === 'apagarConta') { // apaga a conta; partida, apelido, VIP e passe vão junto (on delete cascade)
       const { error } = await banco.auth.admin.deleteUser(user_id)
       if (error) throw error
       return responder(200, { apagada: true })
     }
-    if (pedido?.op === 'perfil' || pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
+    if (pedido?.op === 'presentes' || pedido?.op === 'pegarPresente') return responder(...await presentes(pedido, user_id))
+    if (pedido?.op === 'apelido' || pedido?.op === 'ranking') return responder(...await social(pedido, user_id))
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
     if (pedido?.op === 'semanal' || pedido?.op === 'premioSemanal') return responder(...await semanal(pedido, user_id))
@@ -332,7 +582,8 @@ Deno.serve(async (req) => {
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }
 
     const vip = pedido?.op === 'abrir' && antiga ? (await vipAte(user_id)) !== null : false
-    const { status, corpo, linha, pontos, importada } = atender(pedido, antiga, Date.now(), vip)
+    const global = pedido?.op === 'abrir' && publica.evento?.k ? publica.evento : null
+    const { status, corpo, linha, pontos, importada } = atender(pedido, antiga, Date.now(), vip, global)
     if (linha) {
       const nova: Record<string, unknown> = { ...linha, marco_em: new Date(linha.marco_em).toISOString() }
       if (pontos) Object.assign(nova, pontos, !antiga || pontos.recorde > antiga.recorde ? { recorde_em: new Date().toISOString() } : {})

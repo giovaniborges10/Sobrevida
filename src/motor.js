@@ -118,7 +118,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 18, mercado: novoMercado(), loja: novaLoja(), missoes: novasMissoes(), garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 19, mercado: novoMercado(), loja: novaLoja(), missoes: novasMissoes(), global: null, garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -1241,6 +1241,7 @@ export const PREMIO_EVENTO = 'lendario'
 const ORDEM_EVENTOS = Object.keys(EVENTOS)
 export const eventoDaSemana = (e, semana = Math.floor(e.missoes.dia / 7)) => ORDEM_EVENTOS[semana % ORDEM_EVENTOS.length]
 export function eventoAtivo(e) {
+  if (e.global) return { k: e.global[0], ...EVENTOS[e.global[0]], fim: e.global[1] * PASSO, global: true }
   const m = e.missoes
   if (m.dia % 7 < 7 - DIAS_DE_EVENTO) return null
   const k = eventoDaSemana(e)
@@ -1248,6 +1249,16 @@ export function eventoAtivo(e) {
 }
 // Quando começa o próximo (em segundos) e qual será.
 export const proximoEvento = (e) => { const d = e.missoes.dia % 7; return { k: eventoDaSemana(e), em: (7 - DIAS_DE_EVENTO - d - 1) * DIA_MISSAO + fimDoDiaMissao(e) } }
+// Evento global: ligado pela administração, com prazo no calendário real e igual para todos.
+// Só o servidor põe na partida (ação "global"): o evento e quantos passos ainda dura. Enquanto dura, vale no lugar do da semana.
+export const GLOBAL_MAX = Math.round((14 * 24 * 3600) / PASSO)
+const globalValido = (g) => g === null || (Array.isArray(g) && g.length === 2 && Object.hasOwn(EVENTOS, g[0]) && conta(g[1], GLOBAL_MAX) && g[1] > 0)
+export function definirGlobal(e, k, passos) {
+  if (k === null) { e.global = null; return true }
+  if (!Object.hasOwn(EVENTOS, k) || !Number.isInteger(passos) || passos < 1) return false
+  e.global = [k, Math.min(passos, GLOBAL_MAX)]
+  return true
+}
 export const podePegarEvento = (e) => !e.missoes.pegas.includes('e:evento') && e.missoes.ev >= META_EVENTO
 export function pegarEvento(e) {
   if (!podePegarEvento(e)) return null
@@ -1316,8 +1327,17 @@ const missoesValida = (m) => m && typeof m === 'object' && Object.keys(m).length
   Array.isArray(m.pegas) && m.pegas.length <= 20 && new Set(m.pegas).size === m.pegas.length && m.pegas.every((c) => typeof c === 'string' && (c === 'e:evento' || (/^[ds]:\w+$/.test(c) && (c.endsWith(':tudo') || Object.hasOwn(MISSOES[c[0]], c.slice(2)))))) &&
   m.pres && typeof m.pres === 'object' && Object.keys(m.pres).length === 2 && Number.isInteger(m.pres.dia) && m.pres.dia >= -1 && m.pres.dia <= m.dia && conta(m.pres.seq, PRESENCA_CICLO)
 
+// Presentes da administração: um baú (de pet ou não), sucata (n vezes um Baú Comum, até 100) ou um sobrevivente de Raro a Lendário.
+export const PRESENTE_GENTE = ['raro', 'epico', 'lendario']
+export function presenteValido(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false
+  const k = Object.keys(p).sort().join()
+  if (k === 'bau' || k === 'bau,pet') return Object.hasOwn(BAUS, p.bau) && (p.pet === undefined || p.pet === 1)
+  if (k === 'sucata') return Number.isInteger(p.sucata) && p.sucata >= 1 && p.sucata <= 100
+  return k === 'gente' && PRESENTE_GENTE.includes(p.gente)
+}
 export function premiar(e, p) {
-  if (!p || typeof p !== 'object' || !PREMIOS_VALIDOS.has(JSON.stringify(p))) return null
+  if (!p || typeof p !== 'object' || !(PREMIOS_VALIDOS.has(JSON.stringify(p)) || presenteValido(p))) return null
   e.rev++
   if (p.sucata) { const v = valorBau(e, 'comum') * p.sucata; e.sucata += v; return { sucata: v } }
   if (p.bau) {
@@ -1574,6 +1594,7 @@ export function passo(e) {
   const dt = PASSO
   const l = e.luta
   if (e.ausente && --e.ausente[0] <= 0) e.ausente = null
+  if (e.global && --e.global[1] <= 0) e.global = null
   if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; recuperar(e); missoesSegundo(e); if (abrigoAberto(e)) abrigoSegundo(e) }
   // no abrigo ninguém luta; uma luta que começou agora (a equipe saiu do abrigo) só anda no próximo passo
   if (e.local !== 'luta' || e.luta !== l) return
@@ -1767,7 +1788,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 18 && mercadoValido(e.mercado) && lojaValida(e.loja) && missoesValida(e.missoes) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 19 && globalValido(e.global) && mercadoValido(e.mercado) && lojaValida(e.loja) && missoesValida(e.missoes) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1798,6 +1819,7 @@ export function restaurar(e) {
     if (e.v === 15) e = { ...e, v: 16, mercado: novoMercado() }
     if (e.v === 16) e = { ...e, v: 17, loja: novaLoja() }
     if (e.v === 17) e = { ...e, v: 18, missoes: novasMissoes() }
+    if (e.v === 18) e = { ...e, v: 19, global: null }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null
