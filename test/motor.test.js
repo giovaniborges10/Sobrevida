@@ -37,7 +37,7 @@ test('atributos seguem a fórmula da Wiki', () => {
   h.equip = { cabeca: { id: 1, nome: 'x', raridade: 'comum', q: 50, nv: 2, afixos: [] }, botas: { id: 2, nome: 'y', raridade: 'comum', q: 50, nv: 2, afixos: [] } }
   assert.equal(M.poder(e, h), 4 * 4 * 5)
   assert.equal(M.fatorDoPoder(16), 2)
-  assert.equal(Math.round(M.atributos(e, h, {}).ATQ * M.ESCALA), Math.round(90 * M.fatorDoPoder(4 * 1 * 5)))
+  assert.equal(Math.round(M.atributos(e, h, {}).ATQ * M.ESCALA), Math.round(90 * M.fatorDoPoder(4 * 1 * 5) * 1.2)) // Lendário: o talento Munição Pesada do Atirador dá +20% de ataque
 })
 
 test('todas as habilidades rodam em combate sem quebrar os números', () => {
@@ -891,4 +891,20 @@ test('missões: abater zumbis e vencer fases contam sozinhos', () => {
   assert.ok(e.missoes.d.abates > 0)
   assert.ok(e.missoes.d.vitorias > 0)
   assert.equal(e.missoes.d.abates, Math.min(e.abates, 300))
+})
+
+test('talentos: a raridade abre habilidades passivas extras que somam nos atributos', () => {
+  const e = M.novoJogo('Xande', sementes(5))
+  const h = e.grupo[0]
+  assert.equal(M.talentos(h).length, 0) // Comum: só a habilidade dele
+  const antes = M.atributos(e, h)
+  const lend = { ...h, raridade: 'lendario' }
+  assert.equal(M.talentos(lend).length, 2)
+  const raro = { ...h, raridade: 'raro' }
+  assert.equal(M.talentos(raro).length, 1)
+  const t = M.TALENTOS[M.funcao(h)][0].t
+  for (const k of Object.keys(t)) assert.ok(M.atributos(e, raro)[k] > antes[k] * 0.99, k)
+  assert.equal(M.raridadeDoTalento(0), 'raro')
+  assert.equal(M.raridadeDoTalento(1), 'lendario')
+  for (const f of Object.keys(M.FUNCOES)) assert.equal(M.TALENTOS[f].length, 2)
 })

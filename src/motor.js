@@ -152,6 +152,21 @@ export const PESO_RARIDADE = { comum: 1, incomum: 2, raro: 3, epico: 4, lendario
 export const fatorDoPoder = (p) => Math.sqrt(Math.sqrt(p))
 export const nivelDosItens = (equip) => Object.values(equip).reduce((s, it) => s + it.nv, 0)
 export const poder = (e, h, equip = h.equip) => h.nivel * Math.max(1, nivelDosItens(equip)) * (PESO_RARIDADE[h.raridade] ?? 1)
+// Talentos: habilidades passivas extras por função. Raro e Épico abrem o 1º; Lendário e Relíquia, os dois.
+// A raridade diz quantas habilidades o sobrevivente tem (a dele mais os talentos).
+export const TALENTOS = {
+  muralha: [{ nome: 'Couro Grosso', efeito: '+15% de vida', t: { VID: 15 } }, { nome: 'Parede Viva', efeito: '+20% de defesa e +5 de resistência', t: { DEF: 20, RES: 5 } }],
+  medico: [{ nome: 'Mãos Firmes', efeito: '+15% de vida e +10% de defesa', t: { VID: 15, DEF: 10 } }, { nome: 'Triagem Rápida', efeito: '+15% de velocidade e +5 de resistência', t: { VEL: 15, RES: 5 } }],
+  atirador: [{ nome: 'Olho de Águia', efeito: '+8% de crítico', t: { CRT: 8 } }, { nome: 'Munição Pesada', efeito: '+20% de ataque', t: { ATQ: 20 } }],
+  retalhador: [{ nome: 'Fúria', efeito: '+15% de ataque', t: { ATQ: 15 } }, { nome: 'Golpe Largo', efeito: '+10% de velocidade e +6% de crítico', t: { VEL: 10, CRT: 6 } }],
+  engenheiro: [{ nome: 'Gambiarra', efeito: '+10% de ataque e +10% de defesa', t: { ATQ: 10, DEF: 10 } }, { nome: 'Blindagem Caseira', efeito: '+15% de vida e +10 de resistência', t: { VID: 15, RES: 10 } }],
+  batedor: [{ nome: 'Pés Leves', efeito: '+15% de velocidade', t: { VEL: 15 } }, { nome: 'Ponto Fraco', efeito: '+10% de crítico e +10% de ataque', t: { CRT: 10, ATQ: 10 } }],
+}
+export const habilidadesDa = (r) => RARIDADES.get(r).skills ?? 1
+export const talentos = (h) => TALENTOS[funcao(h)].slice(0, Math.max(0, habilidadesDa(h.raridade) - 1))
+// A raridade em que cada talento abre (para mostrar os que faltam).
+export const raridadeDoTalento = (i) => [...RARIDADES.values()].find((r) => (r.skills ?? 0) >= i + 2).id
+
 export function atributos(e, h, equip = h.equip) {
   const f = funcao(h)
   const { mult } = RARIDADES.get(h.raridade)
@@ -161,6 +176,7 @@ export function atributos(e, h, equip = h.equip) {
   const pt = bonusDaEquipe(petsDaEquipe(e))
   const t = { ATQ: pt.atq ?? 0, VID: pt.vid ?? 0, DEF: (pt.def ?? 0) + (f === 'muralha' ? pt.defMuralha ?? 0 : 0), VEL: 0, CRT: pt.critico ?? 0, RES: 0 }
   if (h.pet) t[h.pet.sec[0]] += h.pet.sec[1]
+  for (const x of talentos(h)) for (const k in x.t) t[k] += x.t[k]
   for (const k in e.abrigo.pesq) for (const [g, v] of Object.entries(A.PESQUISAS[k].ganho)) if (g in t) t[g] += v * e.abrigo.pesq[k]
   if (A.comFome(e.abrigo) && abrigoAberto(e)) { t.ATQ -= 10; t.VID -= 10 } // sem comida ou água o grupo enfraquece
   const afixos = {}

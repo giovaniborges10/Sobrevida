@@ -518,7 +518,11 @@ function secaoHabilidades(h) {
   const tipo = hab.recarga ? `Ativa, a cada ${hab.recarga} s` : 'Passiva, sempre ligada'
   const efeito = hab.efeito.replace(/^A cada \d+ s, /, '')
   const cartao = (cor, figura, nome, sub, texto) => `<div class="hab" style="--c:${cor}">${figura}<span><span class="mut">${sub}</span><br><b>${nome}</b><span class="efeito">${texto[0].toUpperCase()}${texto.slice(1)}.</span></span></div>`
-  return `<div class="slots habs">${cartao(rar(h).color, retrato(h), M.ficha(h).skill.split(':')[0], tipo, efeito)}${h.pet
+  const tem = M.talentos(h).length
+  const extras = M.TALENTOS[M.funcao(h)].map((x, i) => i < tem
+    ? cartao(rar(h).color, desenho(FORMAS[M.funcao(h)]), x.nome, `talento ${i + 1}, passivo`, x.efeito)
+    : `<div class="hab trancada">${desenho(FORMAS[M.funcao(h)])}<span><span class="mut">talento ${i + 1}, trancado</span><br><b>${x.nome}</b><span class="efeito">${x.efeito[0].toUpperCase()}${x.efeito.slice(1)}. Abre na raridade ${I.RARIDADES.get(M.raridadeDoTalento(i)).name}: ascenda este sobrevivente.</span></span></div>`).join('')
+  return `<div class="slots habs">${cartao(rar(h).color, retrato(h), M.ficha(h).skill.split(':')[0], tipo, efeito)}${extras}${h.pet
     ? cartao(rar(h.pet).color, fotoPet(h.pet.nome), h.pet.nome, `pet, nível ${h.pet.nv}`, `${Pt.textoPet(h.pet)}. ${Pt.textoSecundario(h.pet)}`)
     : M.oficinaAberta(e) ? '<p class="mut">Sem pet: ele não soma outra habilidade. Escolha um no espaço Pet acima.</p>' : ''}</div>`
 }
