@@ -908,3 +908,17 @@ test('talentos: a raridade abre habilidades passivas extras que somam nos atribu
   assert.equal(M.raridadeDoTalento(1), 'lendario')
   for (const f of Object.keys(M.FUNCOES)) assert.equal(M.TALENTOS[f].length, 2)
 })
+
+test('conjuntos: 2 peças dão o 1º bônus e 4 dão os dois', () => {
+  const e = M.novoJogo('Xande', sementes(9))
+  const h = e.grupo[0]
+  const peca = (nome, id) => ({ id, nome, raridade: I.CATALOGO.get(nome).raridade, q: 50, nv: 1, afixos: [] })
+  const [a, b, c, d] = I.CONJUNTOS.estrada.pecas
+  assert.deepEqual(I.conjuntosAtivos({ cabeca: peca(a, 1) }), [])
+  assert.deepEqual(I.conjuntosAtivos({ cabeca: peca(a, 1), peito: peca(b, 2) }), [{ k: 'estrada', n: 2, t: { VEL: 6 } }])
+  assert.deepEqual(I.conjuntosAtivos({ cabeca: peca(a, 1), peito: peca(b, 2), botas: peca(c, 3), acessorio1: peca(d, 4) })[0].t, { VEL: 14, CRT: 4 })
+  const sem = M.atributos(e, h, { cabeca: peca(a, 1), peito: peca(b, 2), botas: peca(c, 3) })
+  const com = M.atributos(e, h, { cabeca: peca(a, 1), peito: peca(b, 2), botas: peca(c, 3), acessorio1: peca(d, 4) })
+  assert.ok(com.CRT > sem.CRT)
+  for (const cj of Object.values(I.CONJUNTOS)) for (const p of cj.pecas) assert.ok(I.CATALOGO.has(p), p)
+})

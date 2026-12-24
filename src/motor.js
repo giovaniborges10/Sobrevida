@@ -7,7 +7,7 @@ import { PREMIOS } from './passe.js'
 import * as PV from './pvp.js'
 import { CANIL_MAX, NIVEL_MAX, bonusDaEquipe, criarPet, custoTreino, petValido, valorPet } from './pets.js'
 import {
-  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, criarItem, forcaItem, inteiro, limita, montarItem, pecasDoRefino, podeUsar, pot, QUANTOS, REFINO_MAX, sortear, sortearQualidade, valorSucata,
+  AFIXOS, CATALOGO, CATEGORIAS, RARIDADES, SLOTS, TIPOS, bonusItem, categoriaDoSlot, conjuntosAtivos, criarItem, forcaItem, inteiro, limita, montarItem, pecasDoRefino, podeUsar, pot, QUANTOS, REFINO_MAX, sortear, sortearQualidade, valorSucata,
 } from './itens.js'
 
 export const PASSO = 0.05
@@ -185,6 +185,7 @@ export function atributos(e, h, equip = h.equip) {
     for (const k in t) t[k] += b[k]
     for (const k in b.afixos) afixos[k] = (afixos[k] ?? 0) + b.afixos[k]
   }
+  for (const c of conjuntosAtivos(equip)) for (const k in c.t) t[k] += c.t[k]
   const arma = equip.arma ? TIPOS[CATALOGO.get(equip.arma.nome).tipo] : ESTILO[f]
   const perto = arma.alcance < 150
   return {

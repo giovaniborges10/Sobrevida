@@ -110,6 +110,28 @@ export function montarItem(id, fase, rnd, raridade, base) {
 
 const PESO = { Leve: 0.8, Média: 1, Pesada: 1.4 }
 // ATQ, VID, DEF e VEL são % sobre o sobrevivente; RES e CRT somam direto.
+// Conjuntos: peças que combinam. Vestir 2 dá o 1º bônus; vestir as 4, os dois. Contam peças diferentes do mesmo sobrevivente.
+export const CONJUNTOS = {
+  estrada: { nome: 'Pé na Estrada', pecas: ['Capacete de Moto', 'Jaqueta de Couro', 'Tênis de Corrida', 'Mochila de Trilha'], b2: { VEL: 6 }, b4: { VEL: 8, CRT: 4 } },
+  bombeiro: { nome: 'Brigada de Incêndio', pecas: ['Capacete de Bombeiro', 'Traje de Bombeiro', 'Bota de Bombeiro', 'Machado de Bombeiro'], b2: { VID: 10 }, b4: { DEF: 15, RES: 10 } },
+  militar: { nome: 'Tropa de Elite', pecas: ['Capacete Balístico', 'Colete à Prova de Balas', 'Coturno Militar', 'Plaqueta de Identificação'], b2: { DEF: 10 }, b4: { ATQ: 15 } },
+  choque: { nome: 'Tropa de Choque', pecas: ['Escudo Antimotim', 'Armadura Antimotim', 'Máscara de Gás', 'Bota com Biqueira de Aço'], b2: { DEF: 10 }, b4: { VID: 20 } },
+  noturno: { nome: 'Caçador Noturno', pecas: ['Máscara de Hóquei', 'Tênis de Parkour', 'Lanterna de Cabeça', 'Óculos de Visão Noturna'], b2: { CRT: 6 }, b4: { ATQ: 20 } },
+}
+export const conjuntoDoItem = (nome) => Object.keys(CONJUNTOS).find((k) => CONJUNTOS[k].pecas.includes(nome)) ?? null
+// Os conjuntos com 2 peças ou mais neste equipamento: [{ k, n, t }], t com os bônus que valem.
+export function conjuntosAtivos(equip) {
+  const nomes = new Set(Object.values(equip).filter(Boolean).map((it) => it.nome))
+  return Object.entries(CONJUNTOS).map(([k, c]) => {
+    const n = c.pecas.filter((p) => nomes.has(p)).length
+    const t = {}
+    for (const b of n >= 4 ? [c.b2, c.b4] : n >= 2 ? [c.b2] : []) for (const [a, v] of Object.entries(b)) t[a] = (t[a] ?? 0) + v
+    return { k, n, t }
+  }).filter((x) => x.n >= 2)
+}
+const ROTULO_BONUS = { VID: 'de vida', ATQ: 'de ataque', DEF: 'de defesa', VEL: 'de velocidade', CRT: 'de crítico', RES: 'de resistência' }
+export const textoBonus = (b) => Object.entries(b).map(([k, v]) => `+${v}${k === 'RES' ? '' : '%'} ${ROTULO_BONUS[k]}`).join(' e ')
+
 export function bonusItem(it) {
   const b = { ATQ: 0, VID: 0, DEF: 0, VEL: 0, CRT: 0, RES: 0, afixos: {} }
   const { categoria, tipo: t } = CATALOGO.get(it.nome)

@@ -65,7 +65,14 @@ const tipoItem = (it) => { const b = I.CATALOGO.get(it.nome); return b.categoria
 function bonus(it) {
   const b = I.bonusItem({ ...it, afixos: [] })
   const partes = Object.keys(ROTULOS).filter((k) => b[k]).map((k) => `+${Math.round(b[k])}${k === 'RES' ? '' : '%'} ${ROTULOS[k].toLowerCase()}`)
-  return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}`
+  const cj = I.conjuntoDoItem(it.nome)
+  return `<li>${partes.join(', ')}</li>${it.afixos.map(([k, v]) => `<li class="afixo">${I.AFIXOS[k].texto(v)}</li>`).join('')}${cj ? `<li class="conjunto">Conjunto ${I.CONJUNTOS[cj].nome}</li>` : ''}`
+}
+// Conjuntos com alguma peça no equipamento deste sobrevivente, no quadrado do Ao vivo.
+function conjuntosDoHeroi(h) {
+  const nomes = new Set(Object.values(h.equip).filter(Boolean).map((it) => it.nome))
+  return Object.values(I.CONJUNTOS).map((c) => [c, c.pecas.filter((p) => nomes.has(p)).length]).filter(([, n]) => n).map(([c, n]) =>
+    `<div class="conj${n >= 2 ? ' ativo' : ''}"><b>${c.nome}</b> <span class="mut">${n} de 4 peças</span><span class="efeito">2 peças: ${I.textoBonus(c.b2)}${n >= 2 ? ' ✓' : ''}. 4 peças: ${I.textoBonus(c.b4)}${n >= 4 ? ' ✓' : ''}.</span><small class="pecas">${c.pecas.map((p) => `<span class="${nomes.has(p) ? 'tem' : ''}">${p}</span>`).join('')}</small></div>`).join('')
 }
 const item = (it, lado) => `<div class="item" style="--c:${rar(it).color}">${desenho(iconeDoItem(it))}<div><b>${it.nome}${it.rf ? ` <span class="refino">+${it.rf}</span>` : ''}</b><div class="mut">${rar(it).name} · ${tipoItem(it)} · Qualidade ${it.q} · nível ${it.nv}</div><ul>${bonus(it)}</ul></div><div>${lado}</div></div>`
 const ICONE_OBRA = { 'Central de Comando': 'central-comando', Horta: 'horta', Cisterna: 'cisterna', 'Ferro-velho': 'ferro-velho', Alojamento: 'alojamento', Depósito: 'deposito', Enfermaria: 'enfermaria', 'Canil e Gatil': 'canil-gatil', Destilaria: 'destilaria', Gerador: 'gerador', 'Campo de Treino': 'campo-treino', Laboratório: 'laboratorio', Muros: 'muros', 'Torre de Vigia': 'torre-vigia', Armadilhas: 'armadilhas', Fábrica: 'fabrica' }
@@ -623,7 +630,7 @@ const ABAS = {
         <dl class="atributos">${Object.entries(ROTULOS).map(([k, n]) => `<div><dt>${n}</dt><dd>${k === 'CRT' ? pct(a.CRT) : fmtAtributo(a[k])}</dd></div>`).join('')}</dl>
         <p class="mut" style="margin-top:6px">${a.perto ? 'Luta de perto' : 'Ataca de longe'}, acerta ${a.alvos} ${a.alvos > 1 ? 'alvos' : 'alvo'} por golpe. Força na luta ${fmt(M.forca(e, h))}.</p>
         <div class="acoes">${botao('tirar', 'Tirar da equipe', { id: h.id }, time.length < 2 ? 'disabled' : '')}</div>
-      </div><div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}</div>${secaoHabilidades(h)}</div></div>`
+      </div><div><div class="slots">${slots}${M.oficinaAberta(e) ? `<button type="button" data-a="escolherPet" data-k="escolherPet" class="${h.pet ? '' : 'livre'}" ${h.pet ? `style="--c:${rar(h.pet).color}"` : ''}>${h.pet ? fotoPet(h.pet.nome) : desenho('pets')}<span><span class="mut">Pet</span><br>${h.pet ? `<b>${h.pet.nome}</b> <span class="mut">${rar(h.pet).name}, nível ${h.pet.nv}</span>` : '<span class="mut">Nenhum</span>'}</span>${!h.pet && e.pets.length ? '<span class="mais">Há pets livres</span>' : '<span></span>'}</button>` : ''}${conjuntosDoHeroi(h)}</div>${secaoHabilidades(h)}</div></div>`
   }],
 
   grupo: ['Equipe', () => e.resgates, () => {
