@@ -15,10 +15,16 @@ const abrir = (linha, agora) => ({
 })
 const nova = (e, antiga, agora, importada) => ({ ...abrir({ rev: (antiga?.rev ?? 0) + 1, estado: M.serializar(e), acoes: [], passos: 0, marco_em: agora }, agora), pontos: pontos(e), importada })
 
-// Quem joga sem conta e depois cria uma leva a partida junto. Se ela ainda é do começo do jogo, entra no ranking:
-// uma partida editada no navegador ganharia no máximo os primeiros minutos. Depois disso, o servidor não tem como conferir.
+// Quem joga sem conta e depois cria uma leva a partida junto. Se ela ainda é do começo do jogo (os primeiros minutos),
+// vale como as outras. Depois disso o servidor não tem como conferir: ela fica marcada como importada, fora dos rankings
+// e sem nada que passe recursos para outros jogadores (Mercado, doações, saques e chefão do clã).
+// Tudo conta, não só o recorde: um save editado no navegador pode ter recorde 1 e sucata sem fim.
+const ATE_RARO = RARIDADES.get('raro').i
+const ateRaro = (x) => RARIDADES.get(x.raridade).i <= ATE_RARO
 export const importacaoLimpa = (e) => e.recorde <= 10 && Object.values(e.melhorias).every((n) => n <= 30) &&
-  e.grupo.every((h) => h.nivel <= 20 && RARIDADES.get(h.raridade).i <= RARIDADES.get('raro').i)
+  e.grupo.every((h) => h.nivel <= 20 && ateRaro(h) && Object.values(h.equip).every(ateRaro) && (!h.pet || ateRaro(h.pet))) &&
+  e.sucata <= 5000 && e.mochila.length <= 20 && e.mochila.every(ateRaro) && e.pets.length <= 2 && e.pets.every(ateRaro) &&
+  e.baus.length <= 5 && e.baus.every((b) => b.r !== 'lendario') && Object.values(e.abrigo.nv).every((n) => n <= 2)
 
 // O que o ranking ordena. Poder: soma da equipe.
 // Central e defesa: o que o mapa de saques mostra deste abrigo para os outros.
@@ -116,14 +122,15 @@ export function atender(p, linha, agora, vip = false, global = null) {
   }
 }
 
-// Saque contra outro jogador. atacante e defensor: linhas do banco, com apelido, central e escudo_ate (ms ou null).
+// Saque contra outro jogador. atacante e defensor: linhas do banco, com apelido, central, importada e escudo_ate (ms ou null).
 // Devolve { status, corpo } e, quando dá certo, as duas linhas novas (o defensor ganha a ação sofrerSaque no fim).
 export function saquear(p, atacante, defensor, agora) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
   if (!atacante) return erro(404, 'vazio')
   if (p.rev !== atacante.rev) return erro(409, 'rev')
   if (!atacante.apelido) return erro(403, 'apelido')
-  if (!defensor || defensor.user_id === atacante.user_id) return erro(404, 'alvo')
+  if (atacante.importada) return erro(403, 'importada')
+  if (!defensor || defensor.user_id === atacante.user_id || defensor.importada) return erro(404, 'alvo')
   if (defensor.escudo_ate && defensor.escudo_ate > agora) return erro(409, 'escudo')
   const s = P.refazer(M.restaurar(JSON.parse(atacante.estado)), atacante.acoes, atacante.passos)
   const alvo = M.restaurar(JSON.parse(defensor.estado))
@@ -162,12 +169,16 @@ function doServidor(linha, nome, arg, motivo) {
 // ---------- Troca entre jogadores ----------
 export const TROCA_ANUNCIOS = M.TROCA_ANUNCIOS
 // linha: a partida de quem pede; eu: o user_id dele. x: o que o banco sabe:
-// { apelido, abertos } ao anunciar (recurso, item ou pet), { anuncio } ao comprar ou retirar, { liquido } ao receber as vendas.
+// { apelido, abertos } ao anunciar (recurso, item ou pet), { anuncio } ao comprar ou retirar, { liquido } ao receber as vendas,
+// e importada (a partida veio do navegador já avançada).
 // Devolve { status, corpo } e, quando dá certo, a nova linha (e o líquido do anúncio novo).
 export function trocar(p, linha, x, eu) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
   if (!linha) return erro(404, 'vazio')
   if (p.rev !== linha.rev) return erro(409, 'rev')
+  // Partida importada não vende nem compra: seria o caminho de um save editado para a conta de outro jogador.
+  // Retirar os próprios anúncios e receber o que já vendeu continuam valendo.
+  if (x?.importada && ['anunciar', 'anunciarItem', 'anunciarPet', 'comprarAnuncio'].includes(p.op)) return erro(403, 'importada')
   if (p.op === 'anunciar') {
     if (!x?.apelido) return erro(403, 'apelido')
     if (!(x.abertos < M.TROCA_ANUNCIOS)) return erro(409, 'cheio')
@@ -194,11 +205,12 @@ export function trocar(p, linha, x, eu) {
 
 // ---------- Clãs ----------
 export const DOACOES_DIA = M.DOACOES_DIA
-// Doação para outro membro do clã. x: { mesmoCla, hoje } (doações feitas hoje).
+// Doação para outro membro do clã. x: { mesmoCla, hoje, importada } (hoje: doações feitas hoje).
 export function doarNoCla(p, linha, x) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
   if (!linha) return erro(404, 'vazio')
   if (p.rev !== linha.rev) return erro(409, 'rev')
+  if (x?.importada) return erro(403, 'importada')
   if (!x?.mesmoCla) return erro(404, 'membro')
   if (!(x.hoje < M.DOACOES_DIA)) return erro(429, 'limite')
   return doServidor(linha, 'doar', { r: p.r, q: p.q }, 'doacao')

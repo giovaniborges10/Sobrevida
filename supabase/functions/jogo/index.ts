@@ -37,7 +37,7 @@ async function social(pedido: { op: string, apelido?: unknown, tipo?: unknown },
   return [200, { apelido }]
 }
 
-const LINHA = 'user_id, rev, estado, acoes, passos, marco_em, recorde, central, escudo_ate'
+const LINHA = 'user_id, rev, estado, acoes, passos, marco_em, recorde, central, escudo_ate, importada'
 const lerLinha = (d: Record<string, unknown> | null) => d && { ...d, marco_em: Date.parse(d.marco_em as string), escudo_ate: d.escudo_ate ? Date.parse(d.escudo_ate as string) : null }
 
 // Saques entre jogadores: a lista do mapa e o ataque. Devolve [status, corpo].
@@ -174,6 +174,9 @@ async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: 
     return [200, await estadoDoCla(user_id, cla_id)]
   }
   if (pedido.op === 'golpearChefe') {
+    const s = await banco.from('saves').select('importada').eq('user_id', user_id).maybeSingle()
+    if (s.error) throw s.error
+    if (s.data?.importada) return [403, { erro: 'importada' }] // o poder de uma partida importada não foi conferido
     const { data, error } = await banco.rpc('golpear_chefe_cla', { eu: user_id })
     if (error) throw error
     return [200, { ...(await estadoDoCla(user_id, cla_id) as object), golpe: data }]
@@ -200,7 +203,7 @@ async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: 
     const hoje = await banco.from('doacoes').select('id', { count: 'exact', head: true }).eq('de', user_id).gte('criado_em', new Date(Date.now() - DIA_MS).toISOString())
     if (hoje.error) throw hoje.error
     const mesmoCla = !!alvo.data && alvo.data.user_id !== user_id && dele.data?.cla_id === cla_id
-    const r: any = doarNoCla(pedido, linha, { mesmoCla, hoje: hoje.count ?? 0 })
+    const r: any = doarNoCla(pedido, linha, { mesmoCla, hoje: hoje.count ?? 0, importada: !!meu.data?.importada })
     if (r.status !== 200) return [r.status, r.corpo]
     const { data, error } = await banco.rpc('doar_cla', { ...gravar(r), para_quem: alvo.data!.user_id, rec: r.corpo.resultado.r, qtd: r.corpo.resultado.q })
     if (error?.code === 'P0001') return [409, { erro: 'rev' }]
@@ -283,7 +286,7 @@ async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unkno
     if (lido.error) throw lido.error
     anuncio = lido.data
   }
-  const x = { apelido, abertos: meus.data.length - vendidos.length, anuncio, liquido: vendidos.reduce((s, a) => s + a.liquido, 0) }
+  const x = { apelido, abertos: meus.data.length - vendidos.length, anuncio, liquido: vendidos.reduce((s, a) => s + a.liquido, 0), importada: !!meu.data?.importada }
   const r: any = trocar(pedido, linha, x, user_id) // as regras são JS: o tipo não acompanha o status
   if (r.status !== 200) return [r.status, r.corpo]
   const base = { rev_antes: r.linha.rev - 1, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } }
