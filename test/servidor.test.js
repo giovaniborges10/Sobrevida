@@ -103,7 +103,10 @@ test('a função publicada tem as mesmas regras do jogo (senão, rode npm run se
 test('ranking: partida importada fica marcada, e cada gravação leva recorde e poder', () => {
   const comeco = atender({ versao, op: 'importar', estado: estado() }, null, T)
   assert.deepEqual([comeco.importada, comeco.pontos.recorde, comeco.pontos.poder > 0], [false, 1, true]) // começo do jogo: entra
-  for (const muda of [(e) => { e.recorde = e.fase = 11 }, (e) => { e.grupo[0].raridade = 'raro'; e.grupo[0].nivel = 21 }, (e) => { e.grupo[0].raridade = 'epico' }, (e) => { e.melhorias.ATQ = 31 }]) {
+  for (const muda of [(e) => { e.recorde = e.fase = 11 }, (e) => { e.grupo[0].raridade = 'raro'; e.grupo[0].nivel = 21 }, (e) => { e.grupo[0].raridade = 'epico' }, (e) => { e.melhorias.ATQ = 31 },
+    // recorde 1 não basta: um save editado no navegador pode trazer sucata, baús ou prédios que o começo do jogo não dá
+    (e) => { e.sucata = 1e12 }, (e) => { e.baus = [{ id: e.prox++, r: 'lendario', nv: 1 }] }, (e) => { e.abrigo.nv[A.CENTRAL] = 3 },
+    (e) => { e.baus = Array.from({ length: 6 }, () => ({ id: e.prox++, r: 'comum', nv: 1 })) }]) {
     const e = estado()
     muda(e)
     assert.equal(atender({ versao, op: 'importar', estado: e }, null, T).importada, true)
@@ -139,6 +142,8 @@ test('saque entre jogadores: o atacante leva parte do exposto, o defensor perde 
   assert.equal(saquear(pedido, { ...atk, apelido: null }, def, T).corpo.erro, 'apelido')
   assert.equal(saquear(pedido, atk, { ...def, escudo_ate: T + 1 }, T).corpo.erro, 'escudo')
   assert.equal(saquear(pedido, atk, atk, T).corpo.erro, 'alvo')
+  assert.equal(saquear(pedido, { ...atk, importada: true }, def, T).corpo.erro, 'importada') // save que o servidor não conferiu não ataca
+  assert.equal(saquear(pedido, atk, { ...def, importada: true }, T).corpo.erro, 'alvo') // nem é atacado
   assert.equal(saquear(pedido, atk, { ...abrigo(3, { [A.CENTRAL]: 9 }), user_id: 'x', apelido: 'Longe' }, T).corpo.erro, 'alvo')
   const r = saquear(pedido, atk, def, T)
   assert.equal(r.status, 200)
@@ -214,6 +219,7 @@ test('troca entre jogadores: anunciar tira o recurso, comprar paga, retirar devo
   const anuncio = { op: 'anunciar', r: 'comida', q: 100, preco: min }
   assert.equal(trocar(pede(anuncio), linha, { apelido: null, abertos: 0 }, 'eu').status, 403) // sem apelido
   assert.equal(trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: M.TROCA_ANUNCIOS }, 'eu').corpo.erro, 'cheio')
+  assert.equal(trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: 0, importada: true }, 'eu').corpo.erro, 'importada')
   for (const errado of [{ preco: min - 1 }, { preco: teto + 1 }, { q: M.TROCA_MIN - 1 }, { q: max + 1 }, { r: 'sucata' }, { q: 10.5 }])
     assert.equal(trocar(pede({ ...anuncio, ...errado }), linha, { apelido: 'Eu', abertos: 0 }, 'eu').status, 400, JSON.stringify(errado))
   const a = trocar(pede(anuncio), linha, { apelido: 'Eu', abertos: 2 }, 'eu')
@@ -224,6 +230,8 @@ test('troca entre jogadores: anunciar tira o recurso, comprar paga, retirar devo
   // o navegador não pode anunciar nem comprar por conta própria
   assert.equal(atender({ versao, op: 'salvar', rev: linha.rev, acoes: [[linha.passos, 'anunciar', { r: 'comida', q: 100, preco: min }]], passos: linha.passos }, linha, T).status, 400)
   const dele = { id: 7, vendedor: 'outro', recurso: 'agua', quantidade: 50, preco: 300, estado: 'aberto' }
+  assert.equal(trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: dele, importada: true }, 'eu').corpo.erro, 'importada')
+  assert.equal(trocar(pede({ op: 'retirarAnuncio', id: 7 }), linha, { anuncio: { ...dele, vendedor: 'eu' }, importada: true }, 'eu').status, 200) // o que é dele volta
   const c = trocar(pede({ op: 'comprarAnuncio', id: 7 }), linha, { anuncio: dele }, 'eu')
   assert.equal(c.status, 200)
   assert.equal(partida(c).sucata, 5000 - 300)
@@ -327,6 +335,7 @@ test('clãs: doar tira o recurso só para alguém do clã e com limite por dia; 
   const pede = (x) => ({ versao, rev: linha.rev, ...x })
   assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: false, hoje: 0 }).status, 404)
   assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: M.DOACOES_DIA }).status, 429)
+  assert.equal(doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: 0, importada: true }).corpo.erro, 'importada')
   for (const errado of [{ q: 5 }, { q: 2000 }, { r: 'sucata' }, { q: M.DOACAO_MAX + 1 }]) assert.equal(doarNoCla(pede({ r: 'agua', q: 100, ...errado }), linha, { mesmoCla: true, hoje: 0 }).status, 400, JSON.stringify(errado))
   const d = doarNoCla(pede({ r: 'agua', q: 100 }), linha, { mesmoCla: true, hoje: 0 })
   assert.equal(d.status, 200)
