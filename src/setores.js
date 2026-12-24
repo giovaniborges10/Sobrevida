@@ -11,14 +11,18 @@ export const arquivoDoSetor = (i) => `/fundos/${String(i + 1).padStart(2, '0')}.
 
 // Imagem do setor já carregada, ou null enquanto carrega (quem desenha usa o cenário antigo nesse meio tempo).
 const imagens = new Map()
-export function fundoDoSetor(i) {
+function pedir(i) {
   let img = imagens.get(i)
   if (!img) {
     img = new Image()
     img.decoding = 'async'
     img.src = arquivoDoSetor(i)
     imagens.set(i, img)
-    fundoDoSetor((i + 1) % SETORES.length) // o próximo setor já vai carregando
   }
+  return img
+}
+export function fundoDoSetor(i) {
+  const img = pedir(i)
+  if (img.complete && img.naturalWidth) pedir((i + 1) % SETORES.length) // com este pronto, o próximo setor já vai carregando (só ele)
   return img.complete && img.naturalWidth ? img : null
 }

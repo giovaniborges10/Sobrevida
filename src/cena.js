@@ -202,7 +202,8 @@ function chuva(dt) {
 // A cena mostra uma faixa da arte (2,5 : 1). Cada construção tem seu retângulo na arte; as que ainda não existem ficam
 // apagadas. A arte é o panorama original com um anexo de 463 px à esquerda (Fábrica, Laboratório e Destilaria);
 // as Armadilhas são as estacas em frente ao muro, e por isso têm dois retângulos (um de cada lado do portão).
-const PATIO = typeof Image === 'function' ? Object.assign(new Image(), { src: '/abrigo/patio.webp' }) : null
+let PATIO = null // carrega na primeira vez que o abrigo aparece
+const patio = () => (PATIO ??= Object.assign(new Image(), { src: '/abrigo/patio.webp', decoding: 'async' }))
 const RECORTE = { x: 0, y: 64, w: 1999, h: 800 }
 const ANEXO = 463 // os retângulos abaixo estão em pixels do panorama original (o anexo fica em x negativo)
 const NA_ARTE = Object.fromEntries(Object.entries({
@@ -381,7 +382,7 @@ function abrigoPintado(c, e, t, dt, fmt = String) {
 }
 
 function abrigo(c, e, t, dt, fmt) {
-  if (abrigoAberto(e) && PATIO?.complete && PATIO.naturalWidth) return abrigoPintado(c, e, t, dt, fmt)
+  if (abrigoAberto(e) && patio().complete && PATIO.naturalWidth) return abrigoPintado(c, e, t, dt, fmt)
   const tf = calmo.matches ? 0 : t
   const a = e.abrigo
   b.imageSmoothingEnabled = false // o pátio ainda é pixel art

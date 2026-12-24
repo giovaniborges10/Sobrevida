@@ -21,7 +21,9 @@ export function lugarDoJogador(apelido, i) {
 
 // ---------- Arte ----------
 const carregar = (src) => (typeof Image === 'function' ? Object.assign(new Image(), { src }) : null)
-const ARTE = { mapa: carregar('/saque/mapa.webp'), abrigo: carregar('/saque/abrigo.png'), acampamento: carregar('/saque/acampamento.png') }
+// carregam na primeira vez que o mapa é desenhado
+let ARTE = null
+const arte = () => (ARTE ??= { mapa: carregar('/saque/mapa.webp'), abrigo: carregar('/saque/abrigo.png'), acampamento: carregar('/saque/acampamento.png') })
 const pronta = (img) => img?.complete && img.naturalWidth > 0
 const ICONE = 64 // os marcadores têm 64 × 64 px no canvas
 
@@ -106,7 +108,7 @@ function pintarMapa(canvas, alvos, t) {
   c.setTransform(1, 0, 0, 1, 0, 0)
   c.imageSmoothingEnabled = true
   c.imageSmoothingQuality = 'high'
-  if (pronta(ARTE.mapa)) c.drawImage(ARTE.mapa, 0, 0, canvas.width, canvas.height)
+  if (pronta(arte().mapa)) c.drawImage(ARTE.mapa, 0, 0, canvas.width, canvas.height)
   else { c.fillStyle = '#1b2428'; c.fillRect(0, 0, canvas.width, canvas.height) }
   c.imageSmoothingEnabled = false
   const { r } = pincel(c)

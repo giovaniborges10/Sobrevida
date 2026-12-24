@@ -48,7 +48,11 @@ let ultimo = Date.now()
 let sobra = 0
 vestirPagina()
 vestirFundo()
-await carregarSprites() // sprites dos personagens; se falhar, o jogo usa os desenhos do código
+// Sprites dos personagens; se falharem, o jogo usa os desenhos do código. Com a rede lenta, o jogo não espera
+// mais que 4 s: começa com os desenhos e troca pelos sprites quando eles chegam.
+const sprites = carregarSprites()
+await Promise.race([sprites, new Promise((ok) => setTimeout(ok, 4000))])
+sprites.then(() => setTimeout(() => { desenhado = '' }, 0))
 Object.assign($('tela'), { width: CENA.largura, height: CENA.altura })
 const c = $('tela').getContext('2d')
 
