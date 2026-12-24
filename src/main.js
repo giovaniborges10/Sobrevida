@@ -17,6 +17,7 @@ const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
 import { auth, pedir, criarEnvio, contarOnline, lerAvisos } from './nuvem.js'
+import { criarCaptcha, ERRO_CAPTCHA } from './captcha.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const AJUDA = 'sobrevida-ajuda' // já viu o Como jogar
@@ -1752,6 +1753,7 @@ const ERROS = {
   over_request_rate_limit: 'Muitas tentativas. Espere alguns minutos.',
   email_provider_disabled: 'O login por e-mail está desligado no servidor do jogo. Sua partida continua salva.',
   signup_disabled: 'O jogo não está aceitando contas novas agora.',
+  captcha_failed: ERRO_CAPTCHA,
 }
 const explicar = (erro) => ERROS[erro.code] ?? (erro.status ? `O servidor recusou o pedido (${erro.code ?? erro.status}). Tente de novo mais tarde.` : 'Sem conexão com o servidor. Confira a internet e tente de novo.')
 
@@ -1762,6 +1764,7 @@ function abrirConta(qual = conta ? 'logado' : 'entrar') {
   texto('velocidade', `Velocidade ${velocidade}×`)
   for (const p of $('conta').querySelectorAll('.erro')) p.textContent = ''
   if (qual === 'logado') mostrarInfoConta()
+  if (qual === 'entrar') captcha.preparar()
   if (!$('conta').open) $('conta').showModal()
 }
 
@@ -1785,16 +1788,19 @@ function formulario(id, fazer) {
     try { msg.textContent = (await fazer(f, ev.submitter?.value)) ?? '' } finally { for (const b of botoes) b.disabled = false }
   })
 }
+const captcha = criarCaptcha($('captchaconta'))
 formulario('entrar', async (f, acao) => {
   const email = f.email.value.trim()
   const password = f.senha.value
   const redirectTo = location.origin + location.pathname
+  if (acao === 'esqueci' && (!email || !f.email.checkValidity())) return 'Digite seu e-mail acima e toque de novo em Esqueci a senha.'
+  let captchaToken
+  try { captchaToken = await captcha.token() } catch { return ERRO_CAPTCHA }
   if (acao === 'esqueci') {
-    if (!email || !f.email.checkValidity()) return 'Digite seu e-mail acima e toque de novo em Esqueci a senha.'
-    const { error } = await auth.resetPasswordForEmail(email, { redirectTo })
+    const { error } = await auth.resetPasswordForEmail(email, { redirectTo, captchaToken })
     return error ? explicar(error) : 'Se houver uma conta com esse e-mail, o link para trocar a senha chega em alguns minutos.'
   }
-  const { data, error } = acao === 'criar' ? await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } }) : await auth.signInWithPassword({ email, password })
+  const { data, error } = acao === 'criar' ? await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo, captchaToken } }) : await auth.signInWithPassword({ email, password, options: { captchaToken } })
   if (error) return explicar(error)
   if (!data.session) return 'Enviamos um link de confirmação para o seu e-mail. Abra-o neste aparelho para levar a partida junto.'
   f.reset()
