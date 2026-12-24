@@ -549,6 +549,42 @@ function secaoHabilidades(h) {
     : M.oficinaAberta(e) ? '<p class="mut">Sem pet: ele não soma outra habilidade. Escolha um no espaço Pet acima.</p>' : ''}</div>`
 }
 
+// ---------- Guia dos primeiros minutos: uma dica por vez, que aponta a aba certa quando ela passa a valer ----------
+const GUIA = 'sobrevida-guia'
+const PASSOS = [
+  { k: 'luta', aba: 'equipe', quando: () => true, texto: 'Sua equipe luta sozinha, fase por fase, mesmo com o jogo fechado. Acompanhe a luta aqui no Ao vivo.' },
+  { k: 'baus', aba: 'baus', quando: () => e.baus.length > 0, texto: 'Um zumbi deixou um baú! Abra na aba Baús para ganhar itens.' },
+  { k: 'mochila', aba: 'mochila', quando: () => e.mochila.length > 0, texto: 'Itens novos na Mochila. Use "Equipar melhores" para vestir a equipe de uma vez.' },
+  { k: 'resgate', aba: 'grupo', quando: () => e.resgates > 0, texto: 'Há um sobrevivente para resgatar. Abra a aba Equipe e chame mais gente para lutar.' },
+  { k: 'missoes', aba: 'missoes', quando: () => prontasMissoes() > 0, texto: 'Você já tem prêmios para pegar nas Missões. Elas renovam todo dia.' },
+  { k: 'abrigo', aba: 'abrigo', quando: () => M.abrigoAberto(e), texto: 'O abrigo abriu! Construa e melhore as obras para produzir comida, água e o que mais a equipe precisa.' },
+  { k: 'mercado', aba: 'mercado', quando: () => M.abrigoAberto(e) && e.mercado.dia > 0, texto: 'O comerciante chegou ao Mercado: compre e venda recursos, e troque com outros jogadores.' },
+  { k: 'forja', aba: 'forja', quando: () => M.oficinaAberta(e), texto: 'A Forja abriu: combine 4 itens iguais em raridade para tentar um melhor, e refine os seus.' },
+  { k: 'pets', aba: 'pets', quando: () => M.oficinaAberta(e) && e.pets.length > 0, texto: 'Você ganhou um pet! Dê ele a um sobrevivente na aba Pets: cada pet tem um bônus.' },
+  { k: 'saquear', aba: 'saquear', quando: () => M.saqueAberto(e), texto: 'A Central de Comando liberou o Saquear: mande expedições aos acampamentos do mapa.' },
+  { k: 'cla', aba: 'cla', quando: () => !!conta && M.abrigoAberto(e), texto: 'Junte-se a um clã para conversar, trocar doações e enfrentar o chefão da semana.' },
+]
+// Abas de partes que ainda não abriram: aparecem esmaecidas, com a fase em que abrem.
+const TRAVAS = {
+  abrigo: [() => M.abrigoAberto(e), () => `Abre depois da fase ${M.nomeFase(A.ABRIGO)}`], mercado: [() => M.abrigoAberto(e), () => `Abre depois da fase ${M.nomeFase(A.ABRIGO)}`],
+  loja: [() => M.abrigoAberto(e), () => `Abre depois da fase ${M.nomeFase(A.ABRIGO)}`], forja: [() => M.oficinaAberta(e), () => `Abre depois da fase ${M.nomeFase(M.OFICINA)}`],
+  pets: [() => M.oficinaAberta(e), () => `Abre depois da fase ${M.nomeFase(M.OFICINA)}`], saquear: [() => M.saqueAberto(e), () => `Abre com a Central de Comando no nível ${S.SAQUE_CENTRAL}`],
+  pvp: [() => M.saqueAberto(e), () => `Abre com a Central de Comando no nível ${S.SAQUE_CENTRAL}`],
+}
+const guiaFeito = () => { try { return new Set(JSON.parse(localStorage.getItem(GUIA) ?? '[]')) } catch { return new Set() } }
+function marcarGuia(k) { const f = guiaFeito(); if (f.has(k)) return; f.add(k); localStorage.setItem(GUIA, JSON.stringify([...f])); desenhado = '' }
+function passoDoGuia() {
+  if (!e) return null
+  if (localStorage.getItem(GUIA) === null && e.recorde > 20) localStorage.setItem(GUIA, JSON.stringify(PASSOS.map((p) => p.k))) // quem já joga há tempo não precisa do guia
+  const f = guiaFeito()
+  return PASSOS.find((p) => !f.has(p.k) && p.quando()) ?? null
+}
+function caixaDoGuia() {
+  const p = passoDoGuia()
+  if (!p) return ''
+  return `<aside class="guia" role="status"><span class="selo">Dica</span><p>${p.texto}</p><div class="acoes">${aba === p.aba ? '' : botao('irGuia', `Ir para ${ABAS[p.aba][0]}`, { v: p.aba }, 'class="forte"')}${botao('fecharGuia', 'Entendi', { passo: p.k })}${botao('pularGuia', 'Desligar as dicas')}</div></aside>`
+}
+
 // ---------- Clã: chat, doações e o chefão da semana. Só com conta: o servidor guarda tudo. ----------
 let cla = { em: 0, lendo: false, erro: '', dados: null, nome: '', texto: '', para: '', r: 'comida', q: '' }
 const ERRO_CLA = { apelido: 'Escolha um apelido no Ranking primeiro.', nome: 'Use de 3 a 20 letras, números ou espaços.', nome_em_uso: 'Já existe um clã com esse nome.', membro: 'Essa pessoa não está no seu clã.', cheio: 'Esse clã está cheio.', limite: `Você já fez ${M.DOACOES_DIA} doações hoje.`, doacao: 'Falta esse recurso no abrigo, ou a quantidade não vale.', deposito: 'Sem espaço no Depósito para receber.', rapido: 'Muitas mensagens seguidas. Espere um pouco.', texto: 'Escreva de 1 a 200 letras.', premio: 'O prêmio não está disponível.', rev: 'A partida mudou. Tente de novo.' }
@@ -848,7 +884,7 @@ const ACOES = {
   minimizar: () => { const m = document.body.classList.toggle('docamin'); texto('minimizar', m ? 'Abrir' : 'Minimizar'); localStorage['sobrevida-docamin'] = m ? '1' : '' },
   pip: () => alternarPip(),
   pausa: () => { pausado = !pausado },
-  aba: ({ v }) => { aba = v; if (v === 'saquear' || v === 'pvp') buscarJogadores(); if (v === 'mercado') buscarAnuncios(); if ($('caixa').open) $('caixa').close() },
+  aba: ({ v }) => { aba = v; const g = passoDoGuia(); if (g?.aba === v && v !== 'equipe') marcarGuia(g.k); if (v === 'saquear' || v === 'pvp') buscarJogadores(); if (v === 'mercado') buscarAnuncios(); if ($('caixa').open) $('caixa').close() },
   abrir: ({ id }) => { escolhido = Number(id); aba = 'equipe' },
   slot: ({ s }) => abrirSlot(s),
   melhorEquipe: () => {
@@ -907,6 +943,9 @@ const ACOES = {
   },
   verAnuncios: ({ id }) => verAnunciosDe(id),
   pegarMissao: ({ ch }) => { const r = agir('missao', ch); if (r) avisar(ch.endsWith(':tudo') ? 'Todas fechadas!' : 'Missão cumprida', textoGanho(r), 'Ótimo') },
+  irGuia: ({ v }) => ACOES.aba({ v }),
+  fecharGuia: ({ passo }) => { marcarGuia(passo); painel(true) },
+  pularGuia: () => { localStorage.setItem(GUIA, JSON.stringify(PASSOS.map((p) => p.k))); desenhado = ''; painel(true) },
   atualizarCla: () => lerCla(true),
   criarCla: () => pedirCla({ op: 'criarCla', nome: cla.nome }),
   entrarCla: ({ id }) => pedirCla({ op: 'entrarCla', id: Number(id) }),
@@ -1287,13 +1326,15 @@ function painel(ja) {
   if (ja || (marca !== desenhado && !ocupado)) {
     desenhado = marca
     const foco = document.activeElement?.closest?.('#painel, #abas, #time') ? document.activeElement.dataset.k : null
+    const guia = passoDoGuia()
     const aBotao = (k) => {
       const [n, conta, , breve] = ABAS[k]
       if (breve) return `<button type="button" class="embreve" disabled>${iconeAba(k)}<span>${n}<small>Em breve</small></span></button>`
-      return botao('aba', `${iconeAba(k)}<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${n.length > 10 ? ' class="longo"' : ''}`)
+      const trava = TRAVAS[k] && !TRAVAS[k][0]() ? TRAVAS[k][1]() : '', classes = [n.length > 10 && 'longo', trava && 'travada', guia?.aba === k && k !== aba && 'guia'].filter(Boolean).join(' ')
+      return botao('aba', `${iconeAba(k)}<span>${n}</span>` + (conta() ? `<i>${conta()}</i>` : ''), { v: k }, `aria-current="${k === aba}"${classes ? ` class="${classes}"` : ''}${trava ? ` title="${trava}"` : ''}`)
     }
     $('abas').innerHTML = SECOES.map(([titulo, cor, ks]) => `<div class="secao" style="--g:${cor}"><small>${titulo}</small><div>${ks.map(aBotao).join('')}</div></div>`).join('')
-    $('painel').innerHTML = ABAS[aba][2]()
+    $('painel').innerHTML = caixaDoGuia() + ABAS[aba][2]()
     $('time').innerHTML = faixaDaEquipe()
     for (const id of ['abas', 'painel', 'time']) pintar($(id))
     if (foco) document.querySelector(`main [data-k="${foco}"]`)?.focus({ preventScroll: true })
