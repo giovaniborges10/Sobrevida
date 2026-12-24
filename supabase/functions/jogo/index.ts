@@ -141,7 +141,9 @@ async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unkno
     const rec = typeof pedido.r === 'string' && (RECURSOS.includes(pedido.r) || pedido.r === 'item' || pedido.r === 'pet') ? pedido.r : null // 'item' e 'pet': só itens ou só pets
     const { data, error } = await banco.rpc('anuncios_abertos', { eu: user_id, rec })
     if (error) throw error
-    return [200, { anuncios: data, meus: meus.data, apelido }]
+    const hist = await banco.rpc('historico_mercado')
+    if (hist.error) console.error(hist.error) // sem histórico, a lista ainda serve
+    return [200, { anuncios: data, meus: meus.data, apelido, historico: hist.data ?? [] }]
   }
   const meu = await banco.from('saves').select(LINHA).eq('user_id', user_id).maybeSingle()
   if (meu.error) throw meu.error

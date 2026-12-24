@@ -424,14 +424,14 @@ function abaMercado() {
 }
 
 // ---------- Troca entre jogadores: recursos por sucata. O servidor guarda os anúncios, então só funciona com conta. ----------
-let bolsa = { anuncios: [], meus: [], apelido: null, em: 0, filtro: '', erro: '', lendo: false }
+let bolsa = { anuncios: [], meus: [], historico: [], apelido: null, em: 0, filtro: '', erro: '', lendo: false }
 const anuncioNovo = { tipo: 'rec', r: 'comida', q: '', preco: '', item: null, pet: null } // item: id na mochila; pet: id no canil
 async function buscarAnuncios(forcar = false) {
   if (!conta || !e || !M.abrigoAberto(e) || bolsa.lendo || (!forcar && Date.now() - bolsa.em < 30000)) return
   bolsa.lendo = true
   const r = await pedir({ op: 'anuncios', r: bolsa.filtro || null })
   bolsa = r.status === 200
-    ? { ...bolsa, anuncios: r.anuncios ?? [], meus: r.meus ?? [], apelido: r.apelido, em: Date.now(), erro: '', lendo: false }
+    ? { ...bolsa, anuncios: r.anuncios ?? [], meus: r.meus ?? [], historico: r.historico ?? bolsa.historico, apelido: r.apelido, em: Date.now(), erro: '', lendo: false }
     : { ...bolsa, em: Date.now(), erro: 'Não deu para carregar os anúncios agora.', lendo: false }
   desenhado = ''
 }
@@ -454,10 +454,11 @@ const petEscolhido = () => e.pets.find((x) => x.id === anuncioNovo.pet) ?? null
 function contaDoAnuncio() {
   const { r, q, preco } = anuncioNovo, n = Math.floor(Number(q)), v = Math.floor(Number(preco))
   const taxa = v >= 1 ? `Você recebe ${fmt(M.liquidoDaTroca(v))} quando vender (taxa de ${M.TROCA_TAXA * 100}%).` : `O Mercado fica com ${M.TROCA_TAXA * 100}% de cada venda.`
-  if (anuncioNovo.tipo === 'pet') { const p = petEscolhido(); return p ? `Preço entre ${fmt(M.faixaDoPet(e, p)[0])} e ${fmt(M.faixaDoPet(e, p)[1])} de sucata. ${taxa}` : `Escolha um pet solto no canil (o de um sobrevivente não entra). ${taxa}` }
-  if (anuncioNovo.tipo === 'item') { const it = itemEscolhido(); return it ? `Preço entre ${fmt(M.faixaDoItem(it)[0])} e ${fmt(M.faixaDoItem(it)[1])} de sucata. ${taxa}` : `Escolha um item da mochila (equipados não entram). ${taxa}` }
+  const media = (tipo, chave, unidade = '') => { const h = precoMedio(tipo, chave); return h ? ` Média dos últimos 7 dias: ${fmtPreco(h.medio)}${unidade}.` : '' }
+  if (anuncioNovo.tipo === 'pet') { const p = petEscolhido(); return p ? `Preço entre ${fmt(M.faixaDoPet(e, p)[0])} e ${fmt(M.faixaDoPet(e, p)[1])} de sucata.${media('pet', p.raridade)} ${taxa}` : `Escolha um pet solto no canil (o de um sobrevivente não entra). ${taxa}` }
+  if (anuncioNovo.tipo === 'item') { const it = itemEscolhido(); return it ? `Preço entre ${fmt(M.faixaDoItem(it)[0])} e ${fmt(M.faixaDoItem(it)[1])} de sucata.${media('item', it.raridade)} ${taxa}` : `Escolha um item da mochila (equipados não entram). ${taxa}` }
   const [min, max] = M.faixaDaTroca(e, r, Math.max(M.TROCA_MIN, n || 0))
-  return [`Você tem ${fmt(Math.floor(e.abrigo.rec[r]))}; mínimo de ${M.TROCA_MIN}.`, `Preço entre ${fmt(min)} e ${fmt(max)} de sucata.`, v >= 1 ? `Você recebe ${fmt(M.liquidoDaTroca(v))} quando vender (taxa de ${M.TROCA_TAXA * 100}%).` : `O Mercado fica com ${M.TROCA_TAXA * 100}% de cada venda.`].join(' ')
+  return [`Você tem ${fmt(Math.floor(e.abrigo.rec[r]))}; mínimo de ${M.TROCA_MIN}.`, `Preço entre ${fmt(min)} e ${fmt(max)} de sucata.${media('recurso', r, ' por unidade')}`, v >= 1 ? `Você recebe ${fmt(M.liquidoDaTroca(v))} quando vender (taxa de ${M.TROCA_TAXA * 100}%).` : `O Mercado fica com ${M.TROCA_TAXA * 100}% de cada venda.`].join(' ')
 }
 // Anúncios de outros jogadores, prontos para comprar: recursos, itens e pets. Usado no Mercado e na janela de um abrigo do PVP.
 function anuncioDeRecurso(a) {
@@ -514,9 +515,23 @@ function secaoTroca() {
     <div class="linha"><h4>Seus anúncios <span class="mut">${abertos} de ${M.TROCA_ANUNCIOS} abertos</span></h4>${receber ? botao('receberVendas', `Receber ${fmt(receber)} de sucata`, {}, 'class="forte"') : ''}</div>
     ${meus ? `<ul class="meus">${meus}</ul>` : '<p class="mut">Nenhum anúncio seu agora.</p>'}
     ${novo}
+    ${historicoDoMercado()}
     <div class="linha"><h4>Anúncios de outros jogadores</h4>${botao('atualizarTroca', bolsa.lendo ? 'Carregando…' : 'Atualizar')}</div>
     ${filtros}${bolsa.erro ? `<p class="menos">${bolsa.erro}</p>` : ''}
     ${bolsa.anuncios.length ? listaDeAnuncios(bolsa.anuncios) : '<p class="mut">Nenhum anúncio aberto agora.</p>'}`)
+}
+
+// Preços das vendas entre jogadores nos últimos 7 dias, para ajudar a decidir quanto pedir.
+document.addEventListener('toggle', (ev) => { if (ev.target.classList?.contains('historico')) bolsa.verHistorico = ev.target.open }, true) // o painel se redesenha: lembra se estava aberto
+const precoMedio = (tipo, chave) => bolsa.historico.find((h) => h.tipo === tipo && h.chave === chave)
+const fmtPreco = (x) => (x == null ? '–' : x < 10 ? x.toFixed(1).replace('.', ',') : fmt(Math.round(x)))
+function historicoDoMercado() {
+  if (!bolsa.historico.length) return '<p class="mut">Ainda não houve vendas entre jogadores nos últimos 7 dias.</p>'
+  const nome = (h) => (h.tipo === 'recurso' ? `${desenho(h.chave)} ${A.RECURSOS[h.chave]}` : `${h.tipo === 'item' ? 'Item' : 'Pet'} <b style="color:${I.RARIDADES.get(h.chave)?.color ?? 'inherit'}">${I.RARIDADES.get(h.chave)?.name ?? h.chave}</b>`)
+  const linhas = bolsa.historico.map((h) => `<tr><td>${nome(h)}</td><td>${fmt(h.vendas)}</td><td><b>${fmtPreco(h.medio)}</b>${h.tipo === 'recurso' ? '<small class="mut"> por unidade</small>' : ''}</td><td>${fmtPreco(h.minimo)} a ${fmtPreco(h.maximo)}</td><td>${fmtPreco(h.hoje)}</td></tr>`).join('')
+  return `<details class="historico"${bolsa.verHistorico ? ' open' : ''}><summary>Preços dos últimos 7 dias</summary>
+    <div class="rolar"><table><thead><tr><th>O quê</th><th>Vendas</th><th>Preço médio</th><th>Faixa</th><th>Últimas 24 h</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <p class="mut">Preços em sucata das vendas concluídas entre jogadores. Itens e pets: por peça, pela raridade.</p></details>`
 }
 
 // As habilidades de quem está selecionado no Ao vivo: a dele e a do pet que ele leva.
