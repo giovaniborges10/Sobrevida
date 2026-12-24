@@ -393,3 +393,8 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 #voltamais .brindes.volta{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;max-height:40vh;overflow:auto}
 #voltamais .brindes.volta li{display:flex;align-items:center;gap:10px;font:600 14px/1.35 var(--n)}
 #voltamais .brindes.volta .icone{width:32px;height:32px;flex:none}
+.slots .conj{grid-column:1/-1;padding:10px;border:1px dashed var(--borda);border-radius:var(--raio);background:var(--cartao);font:700 13px/1.35 var(--n)}
+.slots .conj.ativo{border-style:solid;border-color:#3a9a2a;background:#1d2a20}.slots .conj b{color:var(--osso)}
+.slots .conj .efeito{display:block;margin-top:3px;font:600 13px/1.4 var(--n);color:var(--osso)}
+.slots .conj .pecas{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font:600 12px var(--n);color:var(--mut)}.slots .conj .pecas .tem{color:#8fd88a}
+.efeitos .conjunto,.item .conjunto{color:#8fd88a}
