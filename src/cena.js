@@ -39,6 +39,9 @@ let manchas = []
 let golpes = new Map() // id do sobrevivente -> { resta, alvo }
 let feridos = new Map() // quem acabou de apanhar
 let jeito = new WeakMap() // zumbi -> aparência sorteada
+// Os especiais usam o corpo de um zumbi comum, com uma aura na cor deles.
+const CORPO_ESPECIAL = { pustulento: ['inchado', '#8fdc4a'], encouracado: ['errante', '#b8c4d0'], cuspidor: ['corredor', '#c86ae0'] }
+const corpo = (tipo) => CORPO_ESPECIAL[tipo]?.[0] ?? tipo
 let lutaAntes = null
 let corpos = [] // zumbis caindo (animação de morte)
 let hordaFim = null // { vitoria, desde }: a horda acabou de bater no abrigo
@@ -69,11 +72,12 @@ function lerEventos(e, fmt) {
     if (v.tipo === 'saque') escrever(LARG / 2, 82, v.vitoria ? `A expedição venceu em ${v.nome}! Voltando com o saque` : `${v.nome} segurou a expedição`, v.vitoria ? '#9cc46a' : '#e8705a', 26, 3)
     if (v.tipo === 'voltou') escrever(LARG / 2, 82, `A expedição voltou de ${v.nome}`, '#f0bf4c', 26, 2.6)
     if (v.tipo === 'resgate') escrever(LARG / 2, 58, 'Sobrevivente encontrado!', '#f0bf4c', 38, 2.4)
+    if (v.tipo === 'cuspe') { const a = X(v.alvo); pedacos.push({ x: x - 4, y: CHAO - 26, vx: (a - x) / 0.35, vy: -40, cor: '#b6e04a', vida: 0.35, l: 3 }) }
     if (v.tipo === 'golpe') golpes.set(v.id, { resta: TEMPO_GOLPE, alvo: x })
     if (v.tipo === 'torreta') { const t = X(l.frente) + 30; pedacos.push({ x: t, y: CHAO - 18, vx: 340, vy: 0, cor: '#ffe2a0', vida: Math.max(0.02, (x - t) / 340), l: 4 }) }
     if (v.tipo === 'abate') {
-      if (corpos.length < 10) corpos.push({ x, tipo: v.zumbi, t: 0 })
-      for (let i = 0; i < 12; i++) pedacos.push({ x, y: CHAO - 20, vx: (Math.random() - 0.3) * 90, vy: -Math.random() * 95, cor: i % 3 ? '#7d241e' : corDoZumbi(v.zumbi), vida: 0.7, cai: true, l: 1 + (i % 2) })
+      if (corpos.length < 10) corpos.push({ x, tipo: corpo(v.zumbi), t: 0 })
+      for (let i = 0; i < 12; i++) pedacos.push({ x, y: CHAO - 20, vx: (Math.random() - 0.3) * 90, vy: -Math.random() * 95, cor: i % 3 ? '#7d241e' : CORPO_ESPECIAL[v.zumbi]?.[1] ?? corDoZumbi(v.zumbi), vida: 0.7, cai: true, l: 1 + (i % 2) })
       manchas.push({ x: x - 8 + Math.random() * 16, y: CHAO - 1 + Math.random() * 8, l: 8 + Math.random() * 14 })
     }
   }
@@ -472,7 +476,9 @@ export function desenhar(c, e, t, dt, fmt, verAbrigo = false) {
     if (z.vida < j.vida - z.max * 0.02) j.luz = 0.06
     j.vida = z.vida; j.luz -= dt
     const x = X(z.x)
-    sombra(x, z.tipo === 'blindado' || z.tipo === 'inchado' ? 14 : 8)
+    const tz = corpo(z.tipo), aura = CORPO_ESPECIAL[z.tipo]?.[1]
+    sombra(x, tz === 'blindado' || tz === 'inchado' ? 14 : 8)
+    if (aura) { b.save(); b.globalAlpha = 0.28 + 0.12 * Math.sin(t * 4 + j.f); b.fillStyle = aura; b.beginPath(); b.ellipse(x + 4, CHAO - 16, 14, 20, 0, 0, Math.PI * 2); b.fill(); b.restore() }
     // parado na fila: ataca no ritmo do golpe; andando: passos.
     // O motor anda em passos de 0,05 s e a tela desenha mais vezes que isso: o zumbi conta como andando
     // por um instante depois de se mexer, senão a animação pisca entre passo e pose parada e ele parece deslizar.
@@ -483,7 +489,7 @@ export function desenhar(c, e, t, dt, fmt, verAbrigo = false) {
     // o passo avança pelo chão percorrido, para os pés não escorregarem (vale também com o jogo acelerado)
     j.passo = (j.passo ?? j.f) + moveu * PASSOS
     const [anim, f] = j.luz > 0 ? ['dano', 0] : z.atordoado > 0 ? ['andar', 1] : andando ? ['andar', Math.floor(j.passo)] : ['ataque', z.golpe < 0.36 ? Math.min(2, Math.floor((0.36 - z.golpe) / 0.12)) : 0]
-    const alt = desenharZumbiSprite(b, x, CHAO, z.tipo, anim, f, PX, j.luz > 0) || desenharZumbi(b, x, CHAO, z.tipo, j.v, z.atordoado > 0 ? 1 : Math.floor(j.passo) % 4, j.luz > 0, ESC)
+    const alt = desenharZumbiSprite(b, x, CHAO, tz, anim, f, PX, j.luz > 0) || desenharZumbi(b, x, CHAO, tz, j.v, z.atordoado > 0 ? 1 : Math.floor(j.passo) % 4, j.luz > 0, ESC)
     if (z.atordoado > 0) for (let k = 0; k < 3; k++) bola('#ffd34a', x - 2 + 6 * Math.sin(t * 5 + k * 2.1), CHAO - alt - 3 + 2 * Math.cos(t * 5 + k * 2.1), 1.2)
     if (z.vida < z.max) barras.push([x - 4, CHAO - alt - 7, z.tipo === 'blindado' ? 30 : 16, z.vida / z.max, '#b8392f'])
   }

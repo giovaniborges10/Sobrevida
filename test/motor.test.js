@@ -922,3 +922,19 @@ test('conjuntos: 2 peças dão o 1º bônus e 4 dão os dois', () => {
   assert.ok(com.CRT > sem.CRT)
   for (const cj of Object.values(I.CONJUNTOS)) for (const p of cj.pecas) assert.ok(I.CATALOGO.has(p), p)
 })
+
+test('zumbis especiais: aparecem nos setores altos e cada um tem seu jeito', () => {
+  assert.ok(!M.tiposDaFase(20).some((t) => M.ZUMBIS[t].desde))
+  assert.ok(M.tiposDaFase(21).includes('pustulento'))
+  assert.ok(M.tiposDaFase(31).includes('encouracado'))
+  assert.ok(M.tiposDaFase(45).includes('cuspidor'))
+  // a luta anda sem travar com os especiais na fila
+  const e = M.novoJogo('Xande', sementes(11))
+  e.recorde = 45
+  assert.ok(M.irPara(e, 45))
+  for (let i = 0; i < 40; i++) M.passo(e)
+  assert.ok(e.luta.espera.includes('cuspidor') || e.luta.zumbis.some((z) => z.tipo === 'cuspidor'))
+  const antes = e.abates + e.quedas
+  segundos(e, 900)
+  assert.ok(e.abates + e.quedas > antes)
+})

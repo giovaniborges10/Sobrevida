@@ -28,6 +28,11 @@ export const ZUMBIS = {
   corredor: { nome: 'Corredor', vida: 65, atq: 18, def: 0, vel: 190, xp: 7, sucata: 3 },
   inchado: { nome: 'Inchado', vida: 190, atq: 26, def: 0, vel: 70, xp: 12, sucata: 6 },
   blindado: { nome: 'Blindado', vida: 900, atq: 60, def: 50, vel: 60, xp: 70, sucata: 40, chefe: true },
+  // Especiais dos setores altos. cura: parte da vida máxima que devolve por segundo aos zumbis por perto;
+  // longe: multiplica o dano de quem ataca de longe; cospe: para a esta distância da linha de frente e cospe em quem está atrás.
+  pustulento: { nome: 'Pustulento', vida: 160, atq: 14, def: 0, vel: 80, xp: 14, sucata: 7, cura: 0.04, desde: 21 },
+  encouracado: { nome: 'Encouraçado', vida: 150, atq: 24, def: 20, vel: 75, xp: 14, sucata: 7, longe: 0.4, desde: 31 },
+  cuspidor: { nome: 'Cuspidor', vida: 90, atq: 20, def: 0, vel: 110, xp: 12, sucata: 6, cospe: 230, desde: 41 },
 }
 const CRESCE = { vida: 1.16, atq: 1.12, xp: 1.14 } // por fase
 // A sucata cresce devagar e em linha reta (+10% do valor da fase 1 a cada fase), para os números ficarem de jogo de sobrevivência.
@@ -1311,7 +1316,8 @@ export function tiposDaFase(f) {
   const n = ((f - 1) % 10) + 1
   const setor = Math.floor((f - 1) / 10)
   const lista = Array.from({ length: 6 + Math.ceil(n / 2) + Math.min(6, setor * 2) }, (_, i) =>
-    f >= 5 && i % 5 === 4 ? 'inchado' : f >= 3 && i % 3 === 2 ? 'corredor' : 'errante')
+    f >= ZUMBIS.cuspidor.desde && i % 6 === 5 ? 'cuspidor' : f >= ZUMBIS.encouracado.desde && i % 7 === 3 ? 'encouracado' : f >= ZUMBIS.pustulento.desde && i % 8 === 7 ? 'pustulento'
+      : f >= 5 && i % 5 === 4 ? 'inchado' : f >= 3 && i % 3 === 2 ? 'corredor' : 'errante')
   if (n === 10) lista.push('blindado')
   return lista
 }
@@ -1358,6 +1364,7 @@ function acoes(e, rnd) {
       if (p.hab.furia && p.vida < p.a.VID * 0.3) d *= p.hab.furia
       if (p.hab.caca === z.tipo) d *= 1.5
       if (ZUMBIS[z.tipo].chefe) d *= 1 + ((af.chefe ?? 0) + (l.pet.chefe ?? 0)) / 100
+      if (ZUMBIS[z.tipo].longe && !p.a.perto) d *= ZUMBIS[z.tipo].longe
       d *= 100 / (100 + z.def * (1 - Math.min(90, af.perfura ?? 0) / 100))
       z.vida -= d
       z.autor = p
@@ -1481,15 +1488,31 @@ function agirZumbis(e, m, dt, rnd) {
   const deFrente = l.herois.find((p) => !p.caido)
   const atirador = l.herois.find((p) => !p.caido && funcao(p.h) === 'atirador')
   let fila = 0
+  // o Cuspidor só fica longe enquanto há outros para segurar a frente; sozinho, ele avança e luta de perto
+  const cobertos = l.espera.length > 0 || l.zumbis.some((q) => q.vida > 0 && !ZUMBIS[q.tipo].cospe)
   for (const z of l.zumbis) {
     if (z.sangra > 0) { z.sangra -= dt; z.vida -= z.sangraV * dt; if (z.sangra <= 0) z.sangraV = 0 }
     if (z.vida <= 0) continue
+    const base = ZUMBIS[z.tipo]
+    if (base.cura) for (const q of l.zumbis) if (q !== z && q.vida > 0 && Math.abs(q.x - z.x) < 140) q.vida = Math.min(q.max, q.vida + q.max * base.cura * dt)
     // Corredores passam pela linha de frente e vão nos Atiradores; os outros fazem fila no primeiro.
     const presa = z.tipo === 'corredor' ? atirador : null
-    const lugar = presa ? 0 : fila++
+    const longe = base.cospe && cobertos
+    const lugar = presa || longe ? 0 : fila++
     if (z.atordoado > 0) { z.atordoado -= dt; continue }
     let ritmo = 1
     if (z.lento > 0) { z.lento -= dt; ritmo = 1 - z.lentoV / 100 }
+    if (longe) { // fica longe e cospe em quem está mais atrás
+      const parada = deFrente.x + base.cospe
+      z.x = z.x > parada ? Math.max(parada, z.x - z.vel * ritmo * (1 - (l.pet.lento ?? 0) / 100) * dt) : parada
+      if (z.x <= parada + 1 && (z.golpe -= dt * ritmo) <= 0) {
+        const alvo = l.provocador ?? l.herois.filter((p) => !p.caido).reduce((a, b) => (b.x < a.x ? b : a))
+        z.golpe = 2
+        m.ferir(alvo, z.atq, z)
+        aviso(e, 'cuspe', z.x, { alvo: alvo.x })
+      }
+      continue
+    }
     const parada = (presa ?? deFrente).x + 55 + lugar * FILA
     const anda = z.vel * ritmo * (1 - (l.pet.lento ?? 0) / 100) * dt
     z.x = z.x > parada ? Math.max(parada, z.x - anda) : Math.min(parada, z.x + anda) // volta se alguém da frente reviveu
