@@ -1210,21 +1210,49 @@ export const MISSOES = {
 export const PREMIO_MISSAO = { d: 'incomum', s: 'raro' } // baú de cada missão
 export const PREMIO_TUDO = { d: 'raro', s: 'epico' } // baú de quem fecha todas as abertas
 export const PRESENCA_CICLO = 7
-export const novasMissoes = () => ({ t: 0, dia: 0, d: {}, s: {}, pegas: [], pres: { dia: -1, seq: 0 } })
+export const novasMissoes = () => ({ t: 0, dia: 0, d: {}, s: {}, pegas: [], pres: { dia: -1, seq: 0 }, ev: 0 })
+// Eventos: os 2 últimos dias de cada semana de missões, um por semana, em rodízio. Durante o evento,
+// vencer chefões conta para a meta dele, que dá um Baú Lendário.
+export const EVENTOS = {
+  sucata: { nome: 'Chuva de Sucata', efeito: '+50% de sucata dos zumbis', sucata: 0.5 },
+  baus: { nome: 'Caçada aos Baús', efeito: '+50% de chance de baú', bau: 0.5 },
+  xp: { nome: 'Treino Intensivo', efeito: '+50% de XP', xp: 0.5 },
+}
+export const DIAS_DE_EVENTO = 2
+export const META_EVENTO = 3 // chefões vencidos durante o evento
+export const PREMIO_EVENTO = 'lendario'
+const ORDEM_EVENTOS = Object.keys(EVENTOS)
+export const eventoDaSemana = (e, semana = Math.floor(e.missoes.dia / 7)) => ORDEM_EVENTOS[semana % ORDEM_EVENTOS.length]
+export function eventoAtivo(e) {
+  const m = e.missoes
+  if (m.dia % 7 < 7 - DIAS_DE_EVENTO) return null
+  const k = eventoDaSemana(e)
+  return { k, ...EVENTOS[k], fim: fimDaSemanaMissao(e) }
+}
+// Quando começa o próximo (em segundos) e qual será.
+export const proximoEvento = (e) => { const d = e.missoes.dia % 7; return { k: eventoDaSemana(e), em: (7 - DIAS_DE_EVENTO - d - 1) * DIA_MISSAO + fimDoDiaMissao(e) } }
+export const podePegarEvento = (e) => !e.missoes.pegas.includes('e:evento') && e.missoes.ev >= META_EVENTO
+export function pegarEvento(e) {
+  if (!podePegarEvento(e)) return null
+  e.missoes.pegas.push('e:evento')
+  e.rev++
+  return darBau(e, PREMIO_EVENTO)
+}
 function missoesSegundo(e) {
   const m = e.missoes
   if (++m.t < DIA_MISSAO) return
   m.t = 0
   m.dia++
   m.d = {}
-  m.pegas = m.pegas.filter((k) => k.startsWith('s:'))
-  if (m.dia % 7 === 0) { m.s = {}; m.pegas = [] }
+  m.pegas = m.pegas.filter((k) => !k.startsWith('d:'))
+  if (m.dia % 7 === 0) { m.s = {}; m.pegas = []; m.ev = 0 }
   e.rev++
 }
 function marcar(e, k) {
   const m = e.missoes
   if (Object.hasOwn(MISSOES.d, k)) m.d[k] = Math.min((m.d[k] ?? 0) + 1, MISSOES.d[k].meta)
   if (Object.hasOwn(MISSOES.s, k)) m.s[k] = Math.min((m.s[k] ?? 0) + 1, MISSOES.s[k].meta)
+  if (k === 'chefes' && eventoAtivo(e)) m.ev = Math.min(m.ev + 1, META_EVENTO)
 }
 export const missoesAbertas = (e, tipo) => Object.entries(MISSOES[tipo]).filter(([, x]) => !x.aberta || x.aberta(e)).map(([k]) => k)
 export const progressoMissao = (e, tipo, k) => e.missoes[tipo][k] ?? 0
@@ -1266,9 +1294,9 @@ export function pegarPresenca(e) {
   e.sucata += p.sucata
   return { n, sucata: p.sucata }
 }
-const missoesValida = (m) => m && typeof m === 'object' && Object.keys(m).length === 6 && conta(m.t, DIA_MISSAO) && conta(m.dia) &&
+const missoesValida = (m) => m && typeof m === 'object' && Object.keys(m).length === 7 && conta(m.ev, META_EVENTO) && conta(m.t, DIA_MISSAO) && conta(m.dia) &&
   ['d', 's'].every((t) => m[t] && typeof m[t] === 'object' && !Array.isArray(m[t]) && Object.entries(m[t]).every(([k, n]) => Object.hasOwn(MISSOES[t], k) && conta(n, MISSOES[t][k].meta))) &&
-  Array.isArray(m.pegas) && m.pegas.length <= 20 && new Set(m.pegas).size === m.pegas.length && m.pegas.every((c) => typeof c === 'string' && /^[ds]:\w+$/.test(c) && (c.endsWith(':tudo') || Object.hasOwn(MISSOES[c[0]], c.slice(2)))) &&
+  Array.isArray(m.pegas) && m.pegas.length <= 20 && new Set(m.pegas).size === m.pegas.length && m.pegas.every((c) => typeof c === 'string' && (c === 'e:evento' || (/^[ds]:\w+$/.test(c) && (c.endsWith(':tudo') || Object.hasOwn(MISSOES[c[0]], c.slice(2)))))) &&
   m.pres && typeof m.pres === 'object' && Object.keys(m.pres).length === 2 && Number.isInteger(m.pres.dia) && m.pres.dia >= -1 && m.pres.dia <= m.dia && conta(m.pres.seq, PRESENCA_CICLO)
 
 export function premiar(e, p) {
@@ -1448,13 +1476,13 @@ function abater(e, m, z) {
   e.abates++
   marcar(e, 'abates')
   const dobra = l.pet.dobro && rnd() * 100 < l.pet.dobro ? 2 : 1
-  e.sucata += base.sucata * escalaSucata(e.fase) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra * rende(e)
+  e.sucata += base.sucata * escalaSucata(e.fase) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra * rende(e) * (1 + (eventoAtivo(e)?.sucata ?? 0))
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
   aviso(e, 'abate', z.x, { zumbi: z.tipo })
   const inedito = e.fase === e.recorde
   if (base.chefe) { if (inedito || rnd() < CHEFE_REPETIDO) soltarBau(e, rnd, inedito ? 2 : 1, z.x, inedito && e.fase > OFICINA - 1) } // todo Blindado inédito traz um pet
-  else if (rnd() < CHANCE_BAU * Math.min(bonus, 1 + LOOT_BAU_MAX) * (1 + (l.pet.item ?? 0) / 100) * rende(e)) soltarBau(e, rnd, 0, z.x)
-  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100) * rende(e))
+  else if (rnd() < CHANCE_BAU * Math.min(bonus, 1 + LOOT_BAU_MAX) * (1 + (l.pet.item ?? 0) / 100) * rende(e) * (1 + (eventoAtivo(e)?.bau ?? 0))) soltarBau(e, rnd, 0, z.x)
+  ganharXp(e, base.xp * pot(CRESCE.xp, e.fase - 1) * (1 + (l.pet.xp ?? 0) / 100) * rende(e) * (1 + (eventoAtivo(e)?.xp ?? 0)))
 }
 
 function nascer(e) {

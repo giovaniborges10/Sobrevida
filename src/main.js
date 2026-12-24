@@ -536,7 +536,7 @@ function secaoHabilidades(h) {
 
 // ---------- Missões e presença ----------
 const NOME_BAU = (r) => M.BAUS[r].nome
-const prontasMissoes = () => ['d', 's'].reduce((n, t) => n + [...M.missoesAbertas(e, t), 'tudo'].filter((k) => M.podePegarMissao(e, `${t}:${k}`)).length, 0) + (M.podePegarPresenca(e) ? 1 : 0)
+const prontasMissoes = () => ['d', 's'].reduce((n, t) => n + [...M.missoesAbertas(e, t), 'tudo'].filter((k) => M.podePegarMissao(e, `${t}:${k}`)).length, 0) + (M.podePegarPresenca(e) ? 1 : 0) + (M.podePegarEvento(e) ? 1 : 0)
 function listaDeMissoes(t) {
   const abertas = M.missoesAbertas(e, t)
   const linhas = abertas.map((k) => {
@@ -555,11 +555,21 @@ function abaMissoes() {
     const feito = pode ? n < prox : n <= seq
     return `<li class="${feito ? 'feito' : ''}${pode && n === prox ? ' hoje' : ''}"><small>Dia ${n}</small>${p.bau ? arteBau(p.bau) : desenho('sucata')}<span>${p.bau ? NOME_BAU(p.bau) : fmt(p.sucata)}</span></li>`
   }).join('')
-  return `<div class="linha"><div><h2>Missões</h2><p class="mut">Cumpra as metas e pegue os baús. O dia de missões tem 24 h de jogo e vira daqui a ${tempo(M.fimDoDiaMissao(e))}; a semana vira daqui a ${((s) => (s >= 86400 ? `${Math.floor(s / 86400)} d ${tempo(s % 86400 || 60)}` : tempo(s)))(M.fimDaSemanaMissao(e))}.</p></div></div>
+  return `<div class="linha"><div><h2>Missões</h2><p class="mut">Cumpra as metas e pegue os baús. O dia de missões tem 24 h de jogo e vira daqui a ${tempo(M.fimDoDiaMissao(e))}; a semana vira daqui a ${prazo(M.fimDaSemanaMissao(e))}.</p></div></div>
+    ${faixaDoEvento()}
     <section class="presenca"><div class="linha"><div><h3>Presença</h3><p class="mut">Um prêmio por dia. Dias seguidos sobem a sequência; pular um dia volta ao dia 1.</p></div>
       ${botao('pegarPresenca', pode ? `Pegar o dia ${prox}` : 'Já pego hoje', {}, pode ? 'class="forte"' : 'disabled')}</div><ol class="dias">${dias}</ol></section>
     <section><h3>Diárias</h3>${listaDeMissoes('d')}</section>
     <section><h3>Semanais</h3>${listaDeMissoes('s')}</section>`
+}
+const prazo = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} d ${tempo(s % 86400 || 60)}` : tempo(s))
+function faixaDoEvento() {
+  const ev = M.eventoAtivo(e)
+  if (!ev) { const p = M.proximoEvento(e); return `<section class="evento fora"><div><small class="mut">Próximo evento</small><h3>${M.EVENTOS[p.k].nome}</h3><p class="mut">${M.EVENTOS[p.k].efeito}, por ${M.DIAS_DE_EVENTO} dias. Começa daqui a ${prazo(p.em)}.</p></div></section>` }
+  const pegou = e.missoes.pegas.includes('e:evento')
+  return `<section class="evento"><div><small>Evento acontecendo</small><h3>${ev.nome}</h3><p>${ev.efeito} até o fim do evento, daqui a ${prazo(ev.fim)}.</p>
+    <p class="meta">Vença ${M.META_EVENTO} chefões de setor durante o evento: <b>${e.missoes.ev} de ${M.META_EVENTO}</b></p></div>
+    <div class="lado">${arteBau(M.PREMIO_EVENTO)}${pegou ? '<span class="mut">Pego</span>' : botao('pegarEvento', 'Pegar', {}, M.podePegarEvento(e) ? 'class="forte"' : 'disabled')}</div></section>`
 }
 const textoGanho = (r) => (r.bau ? `${NOME_BAU(r.bau)}: está na aba Baús.` : `${fmt(r.sucata)} de sucata${r.chave ? ' (sem lugar para baús)' : ''}.`)
 
@@ -822,6 +832,7 @@ const ACOES = {
   },
   verAnuncios: ({ id }) => verAnunciosDe(id),
   pegarMissao: ({ ch }) => { const r = agir('missao', ch); if (r) avisar(ch.endsWith(':tudo') ? 'Todas fechadas!' : 'Missão cumprida', textoGanho(r), 'Ótimo') },
+  pegarEvento: () => { const r = agir('evento'); if (r) avisar('Meta do evento cumprida', textoGanho(r), 'Ótimo') },
   pegarPresenca: () => { const r = agir('presenca'); if (r) avisar(`Presença: dia ${r.n}`, textoGanho(r), 'Ótimo') },
   comprarLoja: async ({ pac: k }) => {
     if (!M.podeComprarNaLoja(e, k)) return
