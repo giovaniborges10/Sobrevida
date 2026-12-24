@@ -253,7 +253,7 @@ test('save v3, de antes da escolha de fase, abre com tudo no lugar', () => {
   const { parada, treino, busca, ...antigo } = JSON.parse(M.salvar(e, 1000))
   const { estado } = M.carregar(JSON.stringify({ ...antigo, v: 3 }), 1000)
   assert.equal(estado.recuar, e.recuar)
-  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [18, e.recorde, 0, 0, 0, 0])
+  assert.deepEqual([estado.v, estado.recorde, estado.sucata, estado.parada, estado.treino, estado.busca], [19, e.recorde, 0, 0, 0, 0])
 })
 
 const pet = (nome, extra) => ({ id: 800 + nome.length, nome, raridade: Pt.PETS.get(nome).raridade, q: 50, nv: 1, sec: ['ATQ', 3], ...extra })

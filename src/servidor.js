@@ -42,9 +42,31 @@ function vipDaPartida(linha) {
 }
 export const AUSENCIA_MIN = 60 // segundos: menos que isso não conta como jogo fechado
 
-// linha: o que está no banco, ou null. vip: se a conta tem VIP agora.
+// Evento global que a partida guardada conhece, no último passo dela: [evento, passos que faltam], ou null.
+function globalDaPartida(linha) {
+  for (let i = linha.acoes.length - 1; i >= 0; i--) {
+    const a = linha.acoes[i]
+    if (a[1] !== 'global') continue
+    const resta = a[2] === null ? 0 : a[3] - (linha.passos - a[0])
+    return resta > 0 ? [a[2], resta] : null
+  }
+  const g = JSON.parse(linha.estado).global
+  const resta = g ? g[1] - linha.passos : 0
+  return resta > 0 ? [g[0], resta] : null
+}
+const FOLGA_GLOBAL = Math.round(120 / M.PASSO) // diferença de até 2 min no prazo não muda nada
+// O evento global que a partida deve ter: global é { k, inicio, fim } (ms) ou null. desde: a hora real do último passo
+// da partida (o tempo fora vem depois dele). Vale do último passo até o fim, se já começou.
+export function globalQuerido(global, desde, agora) {
+  if (!global || !(global.inicio <= agora) || !(global.fim > desde) || !Object.hasOwn(M.EVENTOS, global.k)) return null
+  const passos = Math.min(M.GLOBAL_MAX, Math.round((global.fim - Math.max(desde, global.inicio)) / 1000 / M.PASSO))
+  return passos > 0 ? [global.k, passos] : null
+}
+const mesmoGlobal = (a, b) => (!a && !b) || (!!a && !!b && a[0] === b[0] && Math.abs(a[1] - b[1]) <= FOLGA_GLOBAL)
+
+// linha: o que está no banco, ou null. vip: se a conta tem VIP agora. global: o evento global ligado, ou null.
 // Devolve { status, corpo } e, quando algo muda, a nova linha.
-export function atender(p, linha, agora, vip = false) {
+export function atender(p, linha, agora, vip = false, global = null) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
 
   if (p.op === 'novo' || p.op === 'importar') {
@@ -64,6 +86,8 @@ export function atender(p, linha, agora, vip = false) {
     const r = abrir({ ...linha, rev: linha.rev + 1 }, agora)
     const extra = []
     if (vipDaPartida(linha) !== vip) extra.push([linha.passos, 'vip', vip])
+    const quer = globalQuerido(global, agora - r.corpo.fora * 1000, agora)
+    if (!mesmoGlobal(globalDaPartida(linha), quer)) extra.push([linha.passos, 'global', quer?.[0] ?? null, quer?.[1] ?? 0])
     if (r.corpo.fora >= AUSENCIA_MIN) extra.push([linha.passos, 'ausente', Math.round(r.corpo.fora / M.PASSO), vip ? M.RENDE_FORA_VIP : M.RENDE_FORA])
     if (extra.length) r.linha.acoes = r.corpo.acoes = [...linha.acoes, ...extra]
     return r
@@ -229,6 +253,28 @@ export function pegarPremioSemanal(p, linha, premio) {
     linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: linha.passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS, ...pontos(s.e) },
   }
 }
+
+// Presente da administração: o prêmio n vezes (1 a 10), como os do passe.
+export const EVENTOS = M.EVENTOS
+export const presenteValido = M.presenteValido
+export function pegarPresente(p, linha, premio, n) {
+  if (p?.versao !== P.VERSAO) return erro(426, 'versao')
+  if (!linha) return erro(404, 'vazio')
+  if (p.rev !== linha.rev) return erro(409, 'rev')
+  if (!M.presenteValido(premio) || !Number.isInteger(n) || n < 1 || n > 10) return erro(400, 'presente')
+  const s = P.refazer(M.restaurar(JSON.parse(linha.estado)), linha.acoes, linha.passos)
+  if (!s) return erro(400, 'save')
+  const ganhos = []
+  for (let i = 0; i < n; i++) { const r = P.agir(s, 'premio', premio); if (!r) return erro(400, 'presente'); ganhos.push(r) }
+  const rev = linha.rev + 1
+  return {
+    status: 200,
+    corpo: { rev, ganhos },
+    linha: { rev, estado: s.marco.estado, acoes: P.pendentes(s), passos: linha.passos - s.marco.passos, marco_em: linha.marco_em + s.marco.passos * MS, ...pontos(s.e) },
+  }
+}
+// Apelido que a administração dá a quem tinha um apelido proibido: o mesmo que aparece para quem ainda não escolheu.
+export const apelidoNeutro = (user_id) => `Sobrevivente ${user_id.replace(/-/g, '').slice(0, 4).toUpperCase()}`
 
 // Prêmio do dia numa trilha. linha: a partida no banco; pegos: { gratis, vip } em bits, desta temporada.
 // Devolve { status, corpo } e, quando dá certo, a nova linha, a temporada e o bit do dia.

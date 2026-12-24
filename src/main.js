@@ -16,7 +16,7 @@ import * as PS from './passe.js'
 const ROSTO = 128 // resolução dos retratos dos sobreviventes
 import { cenario } from './cenario.js'
 import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
-import { auth, pedir, criarEnvio, contarOnline } from './nuvem.js'
+import { auth, pedir, criarEnvio, contarOnline, lerAvisos } from './nuvem.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const AJUDA = 'sobrevida-ajuda' // já viu o Como jogar
@@ -650,7 +650,7 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.targ
 
 // ---------- Missões e presença ----------
 const NOME_BAU = (r) => M.BAUS[r].nome
-const prontasMissoes = () => ['d', 's'].reduce((n, t) => n + [...M.missoesAbertas(e, t), 'tudo'].filter((k) => M.podePegarMissao(e, `${t}:${k}`)).length, 0) + (M.podePegarPresenca(e) ? 1 : 0) + (M.podePegarEvento(e) ? 1 : 0)
+const prontasMissoes = () => ['d', 's'].reduce((n, t) => n + [...M.missoesAbertas(e, t), 'tudo'].filter((k) => M.podePegarMissao(e, `${t}:${k}`)).length, 0) + (M.podePegarPresenca(e) ? 1 : 0) + (M.podePegarEvento(e) ? 1 : 0) + (conta ? mimos.lista.length : 0)
 function listaDeMissoes(t) {
   const abertas = M.missoesAbertas(e, t)
   const linhas = abertas.map((k) => {
@@ -670,18 +670,66 @@ function abaMissoes() {
     return `<li class="${feito ? 'feito' : ''}${pode && n === prox ? ' hoje' : ''}"><small>Dia ${n}</small>${p.bau ? arteBau(p.bau) : desenho('sucata')}<span>${p.bau ? NOME_BAU(p.bau) : fmt(p.sucata)}</span></li>`
   }).join('')
   return `<div class="linha"><div><h2>Missões</h2><p class="mut">Cumpra as metas e pegue os baús. O dia de missões tem 24 h de jogo e vira daqui a ${tempo(M.fimDoDiaMissao(e))}; a semana vira daqui a ${prazo(M.fimDaSemanaMissao(e))}.</p></div></div>
-    ${faixaDoEvento()}
+    ${caixaDePresentes()}${faixaDoEvento()}
     <section class="presenca"><div class="linha"><div><h3>Presença</h3><p class="mut">Um prêmio por dia. Dias seguidos sobem a sequência; pular um dia volta ao dia 1.</p></div>
       ${botao('pegarPresenca', pode ? `Pegar o dia ${prox}` : 'Já pego hoje', {}, pode ? 'class="forte"' : 'disabled')}</div><ol class="dias">${dias}</ol></section>
     <section><h3>Diárias</h3>${listaDeMissoes('d')}</section>
     <section><h3>Semanais</h3>${listaDeMissoes('s')}</section>`
 }
+// Presentes da administração: ficam no servidor até a pessoa pegar.
+const mimos = { lista: [], pegando: false }
+function textoPresente(p) {
+  const x = p.premio, vezes = p.n > 1 ? `${p.n}× ` : ''
+  if (x.bau) return `${vezes}${NOME_BAU(x.bau)}${x.pet ? ' de pet' : ''}`
+  if (x.sucata) return `${vezes}sucata (${x.sucata}× um Baú Comum)`
+  return `${vezes}sobrevivente ${I.RARIDADES.get(x.gente).name}`
+}
+function caixaDePresentes() {
+  if (!conta || !mimos.lista.length) return ''
+  const linhas = mimos.lista.map((p) => `<li class="missao"><div><b>${esc(p.motivo)}</b><small class="mut">${textoPresente(p)} · até ${new Date(p.ate).toLocaleDateString('pt-BR')}</small></div>
+    ${p.premio.bau ? arteBau(p.premio.bau) : desenho('sucata')}${botao('pegarPresente', 'Pegar', { pid: p.id }, mimos.pegando ? 'disabled' : 'class="forte"')}</li>`).join('')
+  return `<section class="presentes"><h3>Presentes</h3><ul class="missoes">${linhas}</ul></section>`
+}
+async function lerPresentes() {
+  if (!conta) return
+  const r = await pedir({ op: 'presentes' })
+  if (r.status !== 200 || !conta) return
+  const novos = r.presentes.filter((p) => !mimos.lista.some((q) => q.id === p.id)).length
+  mimos.lista = r.presentes
+  if (novos) recado(novos > 1 ? `Chegaram ${novos} presentes na aba Missões.` : 'Chegou um presente na aba Missões.')
+  desenhado = ''
+}
+const textoDosGanhos = (g) => {
+  const baus = {}, gente = []
+  let sucata = 0
+  for (const x of g) { if (x.bau) baus[x.bau] = (baus[x.bau] ?? 0) + 1; else if (x.gente) gente.push(x.gente); else sucata += x.sucata }
+  return [...Object.entries(baus).map(([r, n]) => `${n > 1 ? `${n}× ` : ''}${NOME_BAU(r)}`), ...gente, ...(sucata ? [`${fmt(sucata)} de sucata`] : [])].join(', ')
+}
+
+// Aviso e manutenção da administração, numa faixa no topo. O aviso fechado não volta (até mudar).
+let avisos = { aviso: null, manutencao: null, evento: null }
+function mostrarAvisos(a) {
+  if (!a) return
+  avisos = { aviso: a.aviso ?? null, manutencao: a.manutencao ?? null, evento: a.evento ?? null }
+  const lido = localStorage.getItem('sobrevida-aviso-lido')
+  const t = avisos.manutencao ? `Manutenção: ${avisos.manutencao.texto || 'o jogo volta em instantes.'} A partida continua aqui e é salva quando acabar.`
+    : avisos.aviso && lido !== String(avisos.aviso.ate) ? avisos.aviso.texto : ''
+  const f = $('faixaaviso')
+  f.hidden = !t
+  f.classList.toggle('manutencao', !!avisos.manutencao)
+  f.querySelector('span').textContent = t
+  $('fecharaviso').hidden = !!avisos.manutencao
+}
+$('fecharaviso').onclick = () => { if (avisos.aviso) localStorage.setItem('sobrevida-aviso-lido', String(avisos.aviso.ate)); $('faixaaviso').hidden = true }
+lerAvisos().then(mostrarAvisos)
+setInterval(() => { if (!conta) lerAvisos().then(mostrarAvisos) }, 5 * 60e3) // com conta, vêm junto do perfil
+
 const prazo = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} d ${tempo(s % 86400 || 60)}` : tempo(s))
 function faixaDoEvento() {
   const ev = M.eventoAtivo(e)
   if (!ev) { const p = M.proximoEvento(e); return `<section class="evento fora"><div><small class="mut">Próximo evento</small><h3>${M.EVENTOS[p.k].nome}</h3><p class="mut">${M.EVENTOS[p.k].efeito}, por ${M.DIAS_DE_EVENTO} dias. Começa daqui a ${prazo(p.em)}.</p></div></section>` }
   const pegou = e.missoes.pegas.includes('e:evento')
-  return `<section class="evento"><div><small>Evento acontecendo</small><h3>${ev.nome}</h3><p>${ev.efeito} até o fim do evento, daqui a ${prazo(ev.fim)}.</p>
+  return `<section class="evento"><div><small>${ev.global ? 'Evento especial, para todos' : 'Evento acontecendo'}</small><h3>${ev.nome}</h3><p>${ev.efeito} até o fim do evento, daqui a ${prazo(ev.fim)}.</p>
     <p class="meta">Vença ${M.META_EVENTO} chefões de setor durante o evento: <b>${e.missoes.ev} de ${M.META_EVENTO}</b></p></div>
     <div class="lado">${arteBau(M.PREMIO_EVENTO)}${pegou ? '<span class="mut">Pego</span>' : botao('pegarEvento', 'Pegar', {}, M.podePegarEvento(e) ? 'class="forte"' : 'disabled')}</div></section>`
 }
@@ -965,6 +1013,22 @@ const ACOES = {
     if (r) { cla.q = ''; avisar('Doação feita', `${fmt(q)} de ${NOME_REC[cla.r]} foram para ${para}.`, 'Ótimo') }
   },
   receberDoacoes: async () => { const r = await pedirCla({ op: 'receberDoacoes' }, true); if (r) avisar('Doações recebidas', Object.entries(r.recebido).map(([k, q]) => `${fmt(q)} de ${NOME_REC[k]}`).join(', ') + '.', 'Ótimo') },
+  pegarPresente: async ({ pid }) => {
+    if (mimos.pegando) return
+    mimos.pegando = true
+    desenhado = ''
+    try {
+      if ((await conta.enviar()) !== 'ok') return recado('Sem conexão com o servidor. Tente de novo.')
+      const r = await pedir({ op: 'pegarPresente', id: pid, rev: conta.enviar.rev() })
+      if (r.status !== 200) { recado({ pegou: 'Esse presente já foi pego.', presente: 'Esse presente não está mais disponível.', rev: 'A partida mudou. Tente de novo.' }[r.erro] ?? 'O servidor não entregou o presente agora. Tente de novo.'); return lerPresentes() }
+      mimos.lista = mimos.lista.filter((p) => p.id !== pid)
+      await abrirNuvem(false, true)
+      avisar('Presente recebido', `${r.motivo}: ${textoDosGanhos(r.ganhos)}. Baús ficam na aba Baús e sobreviventes na aba Equipe.`, 'Ótimo')
+    } finally {
+      mimos.pegando = false
+      desenhado = ''
+    }
+  },
   pegarEvento: () => { const r = agir('evento'); if (r) avisar('Meta do evento cumprida', textoGanho(r), 'Ótimo') },
   pegarPresenca: () => { const r = agir('presenca'); if (r) avisar(`Presença: dia ${r.n}`, textoGanho(r), 'Ótimo') },
   comprarLoja: async ({ pac: k }) => {
@@ -1589,6 +1653,7 @@ async function insistir(corpo) {
   for (;;) {
     const r = await pedir(corpo)
     if (r.status && r.status < 500) return r
+    if (r.status === 503 && r.erro === 'manutencao') { await avisar('Jogo em manutenção', `${r.texto || 'O jogo volta em instantes.'} Sua partida está guardada na nuvem.`, 'Tentar de novo'); continue }
     await avisar('Sem conexão com o servidor', 'A partida está guardada na nuvem. Confira sua internet.', 'Tentar de novo')
   }
 }
@@ -1613,6 +1678,7 @@ async function abrirNuvem(entrando = false, silencioso = false) {
 
 function receber(r, silencioso = false) {
   if (r.status === 401) return sairDaConta('Sua sessão terminou. Entre de novo para continuar a partida da conta.')
+  if (r.status === 403 && r.erro === 'suspenso') return sairDaConta(`Esta conta está suspensa até ${new Date(r.ate).toLocaleDateString('pt-BR')}. Motivo: ${r.motivo}`)
   if (r.status === 426) return atualizar()
   if (r.status === 409) return abrirNuvem()
   if (r.status !== 200 || r.vazio) return mostrarEscolha()
@@ -1622,7 +1688,23 @@ function receber(r, silencioso = false) {
   comecar(p)
   if (r.fora > 1) recuperar(r.fora, silencioso)
   texto('situacao', 'Salvo na nuvem')
-  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) { nomeDaAba(s.apelido); perfil.apelido = s.apelido; mostrarVip(s.vip_ate) } })
+  pedir({ op: 'perfil' }).then((s) => { if (s.status === 200 && conta) { nomeDaAba(s.apelido); perfil.apelido = s.apelido; mostrarVip(s.vip_ate); usarPerfil(s) } })
+}
+// O que vem junto do perfil: avisos, presentes e o evento global. Um evento que a partida ainda não tem pede reabrir,
+// porque só o servidor põe o evento na partida (uma vez por evento, para não ficar reabrindo).
+let eventoPedido = ''
+async function usarPerfil(s) {
+  mostrarAvisos(s)
+  if (s.presentes !== mimos.lista.length) lerPresentes()
+  if (!e || !conta?.enviar) return false
+  const quer = s.evento && s.evento.inicio <= Date.now() ? s.evento.k : null
+  const marca = quer ? `${quer}:${s.evento.fim}` : `-${e.global?.[0] ?? ''}`
+  if (quer === (e.global?.[0] ?? null) || eventoPedido === marca) return false
+  eventoPedido = marca
+  if ((await conta.enviar()) !== 'ok') return false
+  await abrirNuvem(false, true)
+  recado(quer ? `Evento ${M.EVENTOS[quer].nome} começou: ${M.EVENTOS[quer].efeito}.` : 'O evento terminou.')
+  return true
 }
 
 async function atualizar() {
@@ -1641,6 +1723,7 @@ async function sincronizar(saindo = false) {
   if (r === 'depois') { enviarEm = Date.now() + 15000; return texto('situacao', 'Sem conexão, tentando de novo') }
   if (r === 'versao') return atualizar()
   if (r === 'login') return receber({ status: 401 })
+  if (r === 'manutencao') { enviarEm = Date.now() + 60000; return texto('situacao', 'Em manutenção: salva quando acabar') }
   if (r === 'outro') {
     parar()
     await avisar('Partida aberta em outro lugar', 'Sua conta está jogando em outra aba ou aparelho.', 'Continuar aqui')
@@ -1734,6 +1817,7 @@ async function conferirVip(forcar = false) {
   if (s.status !== 200 || !conta?.enviar || !e) return
   perfil.apelido = s.apelido
   mostrarVip(s.vip_ate)
+  if (await usarPerfil(s)) return
   if (!!s.vip_ate === (e.vip === 1)) return
   if ((await conta.enviar()) !== 'ok') return
   await abrirNuvem(false, true)

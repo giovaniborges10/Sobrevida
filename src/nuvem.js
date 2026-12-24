@@ -20,6 +20,16 @@ export function contarOnline(mostrar) {
 }
 auth.onAuthStateChange((_, sessao) => { token = sessao?.access_token ?? null })
 
+// Aviso, manutenção e evento da administração. Não precisa de conta. null: sem conexão.
+export async function lerAvisos() {
+  try {
+    const r = await fetch(`${URL_BASE}/functions/v1/jogo?avisos`, { method: 'POST', headers: { apikey: CHAVE } })
+    return r.ok ? await r.json() : null
+  } catch {
+    return null
+  }
+}
+
 // status 0: sem conexão.
 export async function pedir(corpo, saindo = false) {
   try {
@@ -55,6 +65,8 @@ export function criarEnvio(p, rev) {
         if (r.status === 409) return duvida || r.erro === 'saque' ? 'reabrir' : 'outro'
         if (r.status === 426) return 'versao'
         if (r.status === 401) return 'login'
+        if (r.status === 503 && r.erro === 'manutencao') return 'manutencao' // o jogo segue; grava quando acabar
+        if (r.status === 403 && r.erro === 'suspenso') return 'suspenso'
         if (r.status === 0 || r.status >= 500) { duvida = true; return 'depois' }
         if (r.status !== 200) return 'reabrir'
         duvida = false

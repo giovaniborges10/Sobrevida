@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Sobrevida · Administração</title>
+<link rel="icon" type="image/png" href="/marca/simbolo-64.png">
+<link rel="stylesheet" href="/fontes/fontes.css">
+<link rel="stylesheet" href="/src/admin.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca"><img src="/marca/simbolo-64.png" alt="" width="28" height="28"><b>Sobrevida</b><span>administração</span></div>
+  <span id="quem" class="quem"></span>
+  <button type="button" id="sair" hidden>Sair</button>
+</header>
+<main id="app">
+  <section id="entrar" class="entrar" hidden>
+    <h1>Entrar</h1>
+    <p>Use a mesma conta do jogo. Só contas de administração passam daqui.</p>
+    <form id="formentrar">
+      <label>E-mail<input type="email" name="email" autocomplete="username" required></label>
+      <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
+      <button type="submit" class="forte">Entrar</button>
+      <p id="erroentrar" class="erro" role="alert"></p>
+    </form>
+  </section>
+  <div id="mesa" class="mesa" hidden>
+    <nav class="abas" aria-label="Seções">
+      <a href="#painel">Painel</a>
+      <a href="#aovivo">Avisos e eventos</a>
+      <a href="#presentes">Presentes</a>
+      <a href="#jogadores">Jogadores</a>
+      <a href="#moderacao">Moderação</a>
+      <a href="#historico">Histórico</a>
+    </nav>
+    <div id="conteudo" class="conteudo" tabindex="-1"></div>
+  </div>
+</main>
+<p id="recado" class="recado" role="status"></p>
+<script type="module" src="/src/admin.js"></script>
+</body>
+</html>
