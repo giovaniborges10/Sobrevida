@@ -113,7 +113,7 @@ export function novoJogo(nome, sementes = novasSementes()) {
   const s = INICIAIS.find((x) => x.name === nome)
   if (!s) throw new Error(`Sobrevivente inicial desconhecido: ${nome}`)
   const e = {
-    v: 17, mercado: novoMercado(), loja: novaLoja(), garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
+    v: 18, mercado: novoMercado(), loja: novaLoja(), missoes: novasMissoes(), garantia: {}, vip: 0, ausente: null, local: 'luta', recuar: 'metade', voltam: [], saque: S.novoSaque(), sementes, prox: 1, grupo: [], equipe: [], mochila: [], pets: [], baus: [], abrigo: A.novoAbrigo(), resgates: 0, resgatados: 0, descartar: '',
     sucata: 0, abates: 0, quedas: 0, fase: 1, recorde: 1, melhorias: { ATQ: 0, VID: 0, DEF: 0 }, ...RITMO,
   }
   const h = novoSobrevivente(e, s, sorteador(e, 'grupo'))
@@ -473,6 +473,7 @@ export function combinar(e, ids) {
   e.mochila.push(novo)
   if (subiu) delete e.garantia[r]
   else e.garantia[r] = erros + 1
+  marcar(e, 'forja')
   e.rev++
   return { subiu, item: novo }
 }
@@ -743,6 +744,7 @@ export function saquearNpc(e, id, ids = 'equipe') {
   limparTrabalho(e)
   const ida = S.tempoIda(alvo)
   s.exp = { alvo: { id: alvo.id, nome: alvo.nome, x: alvo.x, y: alvo.y, estoque: alvo.estoque }, ids: quem.hs.map((h) => h.id), equipe: quem.equipe, fase: 'ida', resta: ida, total: ida, semente, a, d: alvo.forcas }
+  marcar(e, 'saque')
   atualizar(e)
   e.rev++
   return s.exp
@@ -869,6 +871,7 @@ export function treinarPet(e, id) {
   if (!pet || pet.nv >= NIVEL_MAX || e.sucata < custoTreino(pet, e.recorde)) return false
   e.sucata -= custoTreino(pet, e.recorde)
   pet.nv++
+  marcar(e, 'treino')
   atualizar(e)
   return true
 }
@@ -923,6 +926,7 @@ export function abrirBau(e, id) {
   const i = e.baus.findIndex((b) => b.id === id)
   if (i < 0) return null
   const [bau] = e.baus.splice(i, 1)
+  marcar(e, 'baus')
   const t = BAUS[bau.r]
   const rnd = sorteador(e, 'item')
   const achados = []
@@ -1161,6 +1165,90 @@ const lojaValida = (l) => l && typeof l === 'object' && Object.keys(l).length ==
   Array.isArray(l.hoje) && l.hoje.length <= 10 && l.hoje.every((k) => LOJA[k]?.vezes === 'dia') && new Set(l.hoje).size === l.hoje.length &&
   Array.isArray(l.unicos) && l.unicos.length <= 10 && l.unicos.every((k) => LOJA[k]?.vezes === 'uma') && new Set(l.unicos).size === l.unicos.length
 
+// ---------- Missões diárias e semanais, e o bônus de presença ----------
+// O dia das missões é de 24 h do jogo e anda sempre, com o abrigo aberto ou não. A semana vira a cada 7 dias.
+export const DIA_MISSAO = 24 * 3600
+export const MISSOES = {
+  d: {
+    abates: { nome: 'Abata 300 zumbis', meta: 300 },
+    vitorias: { nome: 'Vença 15 fases', meta: 15 },
+    baus: { nome: 'Abra 3 baús', meta: 3 },
+    forja: { nome: 'Combine itens 2 vezes na forja', meta: 2, aberta: (e) => oficinaAberta(e) },
+    saque: { nome: 'Mande 2 expedições de saque', meta: 2, aberta: (e) => saqueAberto(e) },
+  },
+  s: {
+    abates: { nome: 'Abata 3.000 zumbis', meta: 3000 },
+    vitorias: { nome: 'Vença 100 fases', meta: 100 },
+    chefes: { nome: 'Vença 5 chefões de setor', meta: 5 },
+    baus: { nome: 'Abra 20 baús', meta: 20 },
+    forja: { nome: 'Combine itens 10 vezes na forja', meta: 10, aberta: (e) => oficinaAberta(e) },
+    treino: { nome: 'Treine pets 10 vezes', meta: 10, aberta: (e) => oficinaAberta(e) },
+  },
+}
+export const PREMIO_MISSAO = { d: 'incomum', s: 'raro' } // baú de cada missão
+export const PREMIO_TUDO = { d: 'raro', s: 'epico' } // baú de quem fecha todas as abertas
+export const PRESENCA_CICLO = 7
+export const novasMissoes = () => ({ t: 0, dia: 0, d: {}, s: {}, pegas: [], pres: { dia: -1, seq: 0 } })
+function missoesSegundo(e) {
+  const m = e.missoes
+  if (++m.t < DIA_MISSAO) return
+  m.t = 0
+  m.dia++
+  m.d = {}
+  m.pegas = m.pegas.filter((k) => k.startsWith('s:'))
+  if (m.dia % 7 === 0) { m.s = {}; m.pegas = [] }
+  e.rev++
+}
+function marcar(e, k) {
+  const m = e.missoes
+  if (Object.hasOwn(MISSOES.d, k)) m.d[k] = Math.min((m.d[k] ?? 0) + 1, MISSOES.d[k].meta)
+  if (Object.hasOwn(MISSOES.s, k)) m.s[k] = Math.min((m.s[k] ?? 0) + 1, MISSOES.s[k].meta)
+}
+export const missoesAbertas = (e, tipo) => Object.entries(MISSOES[tipo]).filter(([, x]) => !x.aberta || x.aberta(e)).map(([k]) => k)
+export const progressoMissao = (e, tipo, k) => e.missoes[tipo][k] ?? 0
+export const pegouMissao = (e, chave) => e.missoes.pegas.includes(chave)
+export const fimDoDiaMissao = (e) => DIA_MISSAO - e.missoes.t
+export const fimDaSemanaMissao = (e) => (6 - (e.missoes.dia % 7)) * DIA_MISSAO + fimDoDiaMissao(e)
+// chave: 'd:abates', 's:chefes'... ou 'd:tudo' / 's:tudo' para o baú de fechar todas.
+export function podePegarMissao(e, chave) {
+  if (typeof chave !== 'string' || pegouMissao(e, chave)) return false
+  const [tipo, k] = chave.split(':')
+  if (!Object.hasOwn(MISSOES, tipo)) return false
+  const abertas = missoesAbertas(e, tipo)
+  if (k === 'tudo') return abertas.every((x) => pegouMissao(e, `${tipo}:${x}`))
+  return abertas.includes(k) && progressoMissao(e, tipo, k) >= MISSOES[tipo][k].meta
+}
+function darBau(e, r) {
+  if (e.baus.length >= BAUS_MAX) { const v = valorBau(e, r); e.sucata += v; return { sucata: v } }
+  e.baus.push({ id: e.prox++, r, nv: e.recorde })
+  return { bau: r }
+}
+export function pegarMissao(e, chave) {
+  if (!podePegarMissao(e, chave)) return null
+  const [tipo, k] = chave.split(':')
+  e.missoes.pegas.push(chave)
+  e.rev++
+  return { chave, ...darBau(e, k === 'tudo' ? PREMIO_TUDO[tipo] : PREMIO_MISSAO[tipo]) }
+}
+// Presença: um prêmio por dia de missões. Pegar dias seguidos sobe a sequência; o 7º dia dá um Baú Épico e o ciclo recomeça.
+// Pular um dia volta a sequência para 1.
+export const podePegarPresenca = (e) => e.missoes.pres.dia !== e.missoes.dia
+export const proximaPresenca = (e) => { const p = e.missoes.pres; return p.dia === e.missoes.dia - 1 ? (p.seq % PRESENCA_CICLO) + 1 : 1 }
+export const premioPresenca = (e, n) => (n === PRESENCA_CICLO ? { bau: 'epico' } : { sucata: valorBau(e, 'comum') * 2 * n })
+export function pegarPresenca(e) {
+  if (!podePegarPresenca(e)) return null
+  const n = proximaPresenca(e), p = premioPresenca(e, n)
+  e.missoes.pres = { dia: e.missoes.dia, seq: n }
+  e.rev++
+  if (p.bau) return { n, ...darBau(e, p.bau) }
+  e.sucata += p.sucata
+  return { n, sucata: p.sucata }
+}
+const missoesValida = (m) => m && typeof m === 'object' && Object.keys(m).length === 6 && conta(m.t, DIA_MISSAO) && conta(m.dia) &&
+  ['d', 's'].every((t) => m[t] && typeof m[t] === 'object' && !Array.isArray(m[t]) && Object.entries(m[t]).every(([k, n]) => Object.hasOwn(MISSOES[t], k) && conta(n, MISSOES[t][k].meta))) &&
+  Array.isArray(m.pegas) && m.pegas.length <= 20 && new Set(m.pegas).size === m.pegas.length && m.pegas.every((c) => typeof c === 'string' && /^[ds]:\w+$/.test(c) && (c.endsWith(':tudo') || Object.hasOwn(MISSOES[c[0]], c.slice(2)))) &&
+  m.pres && typeof m.pres === 'object' && Object.keys(m.pres).length === 2 && Number.isInteger(m.pres.dia) && m.pres.dia >= -1 && m.pres.dia <= m.dia && conta(m.pres.seq, PRESENCA_CICLO)
+
 export function premiar(e, p) {
   if (!p || typeof p !== 'object' || !PREMIOS_VALIDOS.has(JSON.stringify(p))) return null
   e.rev++
@@ -1334,6 +1422,7 @@ function abater(e, m, z) {
   }
   const bonus = 1 + lootEquipe(l)
   e.abates++
+  marcar(e, 'abates')
   const dobra = l.pet.dobro && rnd() * 100 < l.pet.dobro ? 2 : 1
   e.sucata += base.sucata * escalaSucata(e.fase) * bonus * (1 + ((l.pet.sucata ?? 0) + 3 * (e.abrigo.pesq.reciclagem ?? 0)) / 100) * dobra * rende(e)
   if (z.autor?.hab.fome) m.curar(z.autor, z.autor.a.VID * z.autor.hab.fome)
@@ -1400,7 +1489,7 @@ export function passo(e) {
   const dt = PASSO
   const l = e.luta
   if (e.ausente && --e.ausente[0] <= 0) e.ausente = null
-  if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; recuperar(e); if (abrigoAberto(e)) abrigoSegundo(e) }
+  if ((e.abrigo.relogio += dt) >= 1) { e.abrigo.relogio -= 1; recuperar(e); missoesSegundo(e); if (abrigoAberto(e)) abrigoSegundo(e) }
   // no abrigo ninguém luta; uma luta que começou agora (a equipe saiu do abrigo) só anda no próximo passo
   if (e.local !== 'luta' || e.luta !== l) return
   if (l.pausa > 0) {
@@ -1540,6 +1629,8 @@ function venceu(e) {
   const inedita = e.fase === e.recorde
   // resgates só no chefão do setor: garantido na primeira vitória, 25% (30% com o Zumbido) nas repetições
   const chefe = e.fase % 10 === 0
+  marcar(e, 'vitorias')
+  if (chefe) marcar(e, 'chefes')
   if (chefe && (inedita || sorteador(e, 'luta')() < RESGATE_CHEFE + (e.luta.pet.busca ?? 0) / 100)) {
     e.resgates++
     aviso(e, 'resgate', FRENTE_X)
@@ -1591,7 +1682,7 @@ function saveValido(e) {
   const itens = [...e.mochila, ...e.grupo.flatMap((h) => Object.values(h.equip))]
   const pets = [...e.pets, ...e.grupo.filter((h) => h.pet).map((h) => h.pet)]
   const ids = [...itens, ...e.grupo, ...pets, ...e.baus].map((x) => x.id)
-  return e.v === 17 && mercadoValido(e.mercado) && lojaValida(e.loja) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
+  return e.v === 18 && mercadoValido(e.mercado) && lojaValida(e.loja) && missoesValida(e.missoes) && e.garantia && typeof e.garantia === 'object' && !Array.isArray(e.garantia) && Object.entries(e.garantia).every(([r, n]) => Object.hasOwn(COMBINA, r) && conta(n, GARANTIA)) && (e.vip === 0 || e.vip === 1) && (e.ausente === null || (Array.isArray(e.ausente) && e.ausente.length === 2 && conta(e.ausente[0], LIMITE_FORA / PASSO + 10) && entre(e.ausente[1], 0, 1))) && Array.isArray(e.baus) && e.baus.length <= BAUS_MAX && e.baus.every((b) => Object.hasOwn(BAUS, b.r) && conta(b.id) && conta(b.nv, e.recorde) && b.nv >= 1 && (b.pet === undefined || b.pet === 1) && Object.keys(b).length <= 4) && (['luta', 'abrigo', 'curando'].includes(e.local)) && Array.isArray(e.voltam) && e.voltam.length <= e.grupo.length && new Set(e.voltam).size === e.voltam.length && e.voltam.every((id) => doGrupo(e, id)?.ferido) && Object.hasOwn(RECUAR, e.recuar) && Array.isArray(e.pets) && e.pets.length <= canilMax(e) && e.pets.every(petValido) && abrigoValido(e) && saqueValido(e) && conta(e.parada, e.recorde) && conta(e.treino, TREINO) && conta(e.busca, 19) /* campo antigo, sem uso desde os resgates no chefão */ && [e.prox, e.resgates, e.resgatados, e.abates, e.quedas].every((n) => conta(n)) && entre(e.sucata, 0, 1e15) &&
     conta(e.recorde, 500) && conta(e.fase, e.recorde) && e.fase >= 1 && Object.keys(MELHORIAS).every((k) => conta(e.melhorias[k], 400)) &&
     ['luta', 'item', 'grupo'].every((k) => Number.isInteger(e.sementes[k])) && (e.descartar === '' || RARIDADES.has(e.descartar)) &&
     e.grupo.length <= grupoMax(e) && e.mochila.length <= 400 && e.grupo.every((h) => heroiValido(e, h)) && e.mochila.every((it) => itemValido(e, it)) &&
@@ -1621,6 +1712,7 @@ export function restaurar(e) {
     // v16: o comerciante do Mercado. Ele chega no primeiro segundo de abrigo.
     if (e.v === 15) e = { ...e, v: 16, mercado: novoMercado() }
     if (e.v === 16) e = { ...e, v: 17, loja: novaLoja() }
+    if (e.v === 17) e = { ...e, v: 18, missoes: novasMissoes() }
     const { t, ...limpo } = e
     consertarCanil(limpo)
     return saveValido(limpo) ? preparar(limpo) : null
