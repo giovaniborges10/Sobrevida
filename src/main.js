@@ -18,6 +18,7 @@ import { cenario } from './cenario.js'
 import { SETORES, nomeDoSetor, arquivoDoSetor } from './setores.js'
 import { auth, pedir, criarEnvio, contarOnline, lerAvisos } from './nuvem.js'
 import { criarCaptcha, ERRO_CAPTCHA } from './captcha.js'
+import { senhaVazada, ERRO_VAZADA } from './senhaVazada.js'
 
 const CHAVE = 'sobrevida-fase1' // mantém a chave antiga: o motor converte o save da Fase 1
 const AJUDA = 'sobrevida-ajuda' // já viu o Como jogar
@@ -1796,6 +1797,7 @@ formulario('entrar', async (f, acao) => {
   const password = f.senha.value
   const redirectTo = location.origin + location.pathname
   if (acao === 'esqueci' && (!email || !f.email.checkValidity())) return 'Digite seu e-mail acima e toque de novo em Esqueci a senha.'
+  if (acao === 'criar' && await senhaVazada(password)) return ERRO_VAZADA
   let captchaToken
   try { captchaToken = await captcha.token() } catch { return ERRO_CAPTCHA }
   if (acao === 'esqueci') {
@@ -1809,6 +1811,7 @@ formulario('entrar', async (f, acao) => {
   await entrou(data.session, true)
 })
 formulario('novasenha', async (f) => {
+  if (await senhaVazada(f.senha.value)) return ERRO_VAZADA
   const { error } = await auth.updateUser({ password: f.senha.value })
   if (error) return explicar(error)
   f.reset()
