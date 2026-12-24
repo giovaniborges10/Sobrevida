@@ -390,3 +390,6 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 @media (max-width:700px){.presenca .dias{grid-template-columns:repeat(4,1fr)}.missao{grid-template-columns:1fr auto;}.missao>.bau-arte{display:none}}
 .slots .hab.trancada{opacity:.55;border-left-color:var(--borda)}.slots .hab.trancada b{color:var(--mut)}
 .slots.habs>p.mut{text-transform:none;letter-spacing:0;font:600 13px/1.4 var(--n)}
+#voltamais .brindes.volta{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px;max-height:40vh;overflow:auto}
+#voltamais .brindes.volta li{display:flex;align-items:center;gap:10px;font:600 14px/1.35 var(--n)}
+#voltamais .brindes.volta .icone{width:32px;height:32px;flex:none}

@@ -1310,15 +1310,41 @@ function comecar(p) {
 
 function recuperar(segundos, silencioso = false) {
   const fator = e.ausente?.[1] // jogo fechado: a equipe rendeu menos
+  const antes = fotoDaVolta()
   const g = P.pular(partida, segundos)
   e.eventos.length = 0
   if (segundos >= 60 && !silencioso) {
     const limite = conta ? segundos >= M.LIMITE_FORA : segundos > M.LIMITE_FORA
     texto('voltat', `Passaram ${tempo(g.segundos)}${limite ? ', o máximo por ausência' : ''}. ${e.local === 'luta' ? 'A equipe está lutando.' : e.local === 'curando' ? 'A equipe está no abrigo cuidando dos feridos.' : 'A equipe está no abrigo, esperando você mandar sair.'}${fator ? ` Com o jogo fechado, a equipe rende ${Math.round(fator * 100)}% de sucata, XP, baús e produção${e.vip ? ' (VIP)' : `; com VIP, ${Math.round(M.RENDE_FORA_VIP * 100)}%`}.` : ''}`)
     $('ganhos').innerHTML = [['Zumbis abatidos', g.abates], ['Sucata', g.sucata], ['Baús achados', g.baus], ['Resgates', g.resgates], ['Fases novas', g.recorde], ...(g.hordas ? [['Hordas no abrigo', g.hordas]] : []), ...(g.feridos ? [['Vezes que alguém caiu', g.feridos]] : [])].map(([n, v]) => `<div><dt>${n}</dt><dd>+${fmt(v)}</dd></div>`).join('')
+    $('voltamais').innerHTML = maisDaVolta(antes)
+    pintar($('voltamais'))
     if (!$('volta').open) $('volta').showModal()
   }
   guardar()
+}
+// O que mudou fora dos números da luta: níveis, abrigo, saques, comerciante, missões e quem está ferido.
+const fotoDaVolta = () => ({ niveis: new Map(e.grupo.map((h) => [h.id, h.nivel])), rec: { ...e.abrigo.rec }, saque: e.saque.registro[0], dia: e.mercado.dia, dmis: e.missoes.dia })
+function maisDaVolta(a) {
+  const linhas = []
+  const subiram = e.grupo.filter((h) => h.nivel > (a.niveis.get(h.id) ?? h.nivel))
+  if (subiram.length) linhas.push(`<li>${iconeAba('grupo')}<span><b>Subiram de nível:</b> ${subiram.slice(0, 6).map((h) => `${h.nome} (${a.niveis.get(h.id)} → ${h.nivel})`).join(', ')}${subiram.length > 6 ? ` e mais ${subiram.length - 6}` : ''}.</span></li>`)
+  if (M.abrigoAberto(e)) {
+    const rec = Object.keys(A.RECURSOS).map((k) => [k, Math.round(e.abrigo.rec[k] - (a.rec[k] ?? 0))]).filter(([, n]) => n)
+    if (rec.length) linhas.push(`<li>${iconeAba('abrigo')}<span><b>Estoque do abrigo:</b> ${rec.map(([k, n]) => `${n > 0 ? '+' : ''}${fmt(n)} de ${NOME_REC[k]}`).join(', ')}.</span></li>`)
+    if (e.mercado.dia !== a.dia) linhas.push(`<li>${iconeAba('mercado')}<span><b>O comerciante voltou</b> com ofertas novas no Mercado.</span></li>`)
+  }
+  const novos = []
+  for (const r of e.saque.registro) { if (r === a.saque) break; novos.push(r) }
+  for (const r of novos.slice(0, 3)) linhas.push(`<li>${iconeAba('saquear')}<span><b>${r.tipo === 'feito' ? `Saque em ${r.nome}` : `${r.nome} saqueou o abrigo`}:</b> ${r.tipo === 'feito' ? (r.vitoria ? 'vitória' : 'derrota') : r.vitoria ? 'o muro não segurou' : 'o muro segurou'}.</span></li>`)
+  const feridos = e.grupo.filter((h) => h.ferido)
+  if (feridos.length) linhas.push(`<li>${desenho('remedios')}<span><b>Feridos agora:</b> ${feridos.slice(0, 6).map((h) => h.nome).join(', ')}${feridos.length > 6 ? ` e mais ${feridos.length - 6}` : ''}. ${A.nivel(e.abrigo, 'Enfermaria') ? 'Dá para tratar na aba Equipe.' : 'Eles saram com o tempo.'}</span></li>`)
+  if (e.missoes.dia !== a.dmis) linhas.push(`<li>${iconeAba('missoes')}<span><b>Dia novo de missões:</b> as diárias recomeçaram.</span></li>`)
+  const prontas = prontasMissoes()
+  if (prontas) linhas.push(`<li>${iconeAba('missoes')}<span><b>${prontas} ${prontas > 1 ? 'prêmios esperando' : 'prêmio esperando'}</b> na aba Missões.</span></li>`)
+  const vendidos = conta ? bolsa.meus.filter((x) => x.estado === 'vendido').length : 0
+  if (vendidos) linhas.push(`<li>${desenho('sucata')}<span><b>${vendidos} ${vendidos > 1 ? 'anúncios vendidos' : 'anúncio vendido'}</b>: receba a sucata no Mercado.</span></li>`)
+  return linhas.length ? `<ul class="brindes volta">${linhas.join('')}</ul>` : ''
 }
 
 // Luta em janela PiP: o vídeo sai do próprio canvas. Com a aba do navegador escondida o requestAnimationFrame para,
