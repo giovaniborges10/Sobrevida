@@ -166,11 +166,16 @@ function doServidor(linha, nome, arg, motivo) {
   }
 }
 
+// Contas secundárias: quem cria contas só para passar sucata e itens para a principal precisa esperar e jogar um pouco
+// antes de negociar ou doar. criada: quando a conta foi criada (ms); central: nível da Central de Comando.
+export const CONTA_NOVA_DIAS = 3
+export const podeNegociar = (criada, central, agora) => agora - criada >= CONTA_NOVA_DIAS * 24 * 3600e3 && central >= S.SAQUE_CENTRAL
+
 // ---------- Troca entre jogadores ----------
 export const TROCA_ANUNCIOS = M.TROCA_ANUNCIOS
 // linha: a partida de quem pede; eu: o user_id dele. x: o que o banco sabe:
 // { apelido, abertos } ao anunciar (recurso, item ou pet), { anuncio } ao comprar ou retirar, { liquido } ao receber as vendas,
-// e importada (a partida veio do navegador já avançada).
+// importada (a partida veio do navegador já avançada) e novata (a conta ainda não pode negociar, veja podeNegociar).
 // Devolve { status, corpo } e, quando dá certo, a nova linha (e o líquido do anúncio novo).
 export function trocar(p, linha, x, eu) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
@@ -179,6 +184,7 @@ export function trocar(p, linha, x, eu) {
   // Partida importada não vende nem compra: seria o caminho de um save editado para a conta de outro jogador.
   // Retirar os próprios anúncios e receber o que já vendeu continuam valendo.
   if (x?.importada && ['anunciar', 'anunciarItem', 'anunciarPet', 'comprarAnuncio'].includes(p.op)) return erro(403, 'importada')
+  if (x?.novata && ['anunciar', 'anunciarItem', 'anunciarPet', 'comprarAnuncio'].includes(p.op)) return erro(403, 'nova')
   if (p.op === 'anunciar') {
     if (!x?.apelido) return erro(403, 'apelido')
     if (!(x.abertos < M.TROCA_ANUNCIOS)) return erro(409, 'cheio')
@@ -205,12 +211,13 @@ export function trocar(p, linha, x, eu) {
 
 // ---------- Clãs ----------
 export const DOACOES_DIA = M.DOACOES_DIA
-// Doação para outro membro do clã. x: { mesmoCla, hoje, importada } (hoje: doações feitas hoje).
+// Doação para outro membro do clã. x: { mesmoCla, hoje, importada, novata } (hoje: doações feitas hoje).
 export function doarNoCla(p, linha, x) {
   if (p?.versao !== P.VERSAO) return erro(426, 'versao')
   if (!linha) return erro(404, 'vazio')
   if (p.rev !== linha.rev) return erro(409, 'rev')
   if (x?.importada) return erro(403, 'importada')
+  if (x?.novata) return erro(403, 'nova')
   if (!x?.mesmoCla) return erro(404, 'membro')
   if (!(x.hoje < M.DOACOES_DIA)) return erro(429, 'limite')
   return doServidor(linha, 'doar', { r: p.r, q: p.q }, 'doacao')
@@ -238,7 +245,16 @@ export function receberDoacoes(p, linha, pendentes) {
 // Chefão do clã: a vida é 4 vezes a soma do poder dos membros quando ele aparece; cada golpe tira o poder de quem bate.
 export const PREMIO_CHEFE_CLA = { bau: 'epico' }
 export const nomeValidoDeCla = (n) => (typeof n === 'string' && /^[\p{L}\p{N} ]{3,20}$/u.test(n.trim()) ? n.trim().replace(/\s+/g, ' ') : null)
-export const mensagemValida = (t) => (typeof t === 'string' && t.trim().length >= 1 && t.trim().length <= 200 ? t.trim() : null)
+// Mensagem do chat com os palavrões trocados por asteriscos. Vale a palavra que começa com um deles, depois de tirar
+// acentos, trocar números parecidos com letras (p0rr4) e juntar letras repetidas (puuuta): "computador" passa.
+const PALAVROES = ['porra', 'caralho', 'buceta', 'puta', 'viado', 'merda', 'cuzao', 'fdp', 'arrombad', 'desgracad', 'vagabund', 'otario', 'babaca', 'piranha', 'nazi', 'hitler']
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's' }
+const raizDa = (palavra) => semAcento(palavra).replace(/[0134578@$]/g, (c) => LEET[c]).replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1')
+const PALAVROES_RAIZ = PALAVROES.map(raizDa)
+const SO_INTEIRAS = new Set(['cu', 'vsf', 'pqp', 'krl', 'tnc', 'fdp']) // curtas demais para valer como começo de palavra (cuidado)
+const feia = (p) => { const r = raizDa(p); return SO_INTEIRAS.has(r) || PALAVROES_RAIZ.some((x) => r.startsWith(x)) }
+export const censurar = (t) => t.replace(/[^\s]+/gu, (p) => (feia(p) ? '*'.repeat([...p].length) : p))
+export const mensagemValida = (t) => (typeof t === 'string' && t.trim().length >= 1 && t.trim().length <= 200 ? censurar(t.trim()) : null)
 
 // ---------- Passe de temporada ----------
 export const momentoDoPasse = PS.momento

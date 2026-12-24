@@ -300,15 +300,23 @@ function ligarModeracao(depois) {
   for (const b of document.querySelectorAll('[data-apagar]')) b.onclick = async () => { if (confirm('Apagar esta mensagem?') && (await admin('apagarMensagem', { id: Number(b.dataset.apagar) }))) { recado('Mensagem apagada.'); depois() } }
   for (const b of document.querySelectorAll('[data-tirar]')) b.onclick = async () => { if (confirm('Tirar este anúncio? O que estava à venda volta para quem anunciou.') && (await admin('tirarAnuncio', { id: Number(b.dataset.tirar) }))) { recado('Anúncio tirado.'); depois() } }
 }
+let soDenunciadas = false
+const COMO_PAR = { mercado: (p) => `comprou ${fmt(p.vezes)} vezes de`, doacao: (p) => `doou ${fmt(p.vezes)} vezes para` }
 async function moderacao() {
-  const [m, a] = await Promise.all([admin('mensagens'), admin('anuncios')])
-  if (!m || !a) return
+  const [m, a, pr] = await Promise.all([admin('mensagens', { denunciadas: soDenunciadas }), admin('anuncios'), admin('pares')])
+  if (!m || !a || !pr) return
+  const denuncias = (x) => (x.denuncias ? ` <small class="alerta">${x.denuncias === 1 ? '1 denúncia' : `${fmt(x.denuncias)} denúncias`}</small>` : '')
+  const conta = (id, nome) => `<a href="#jogadores/${id}">${esc(nome)}</a>`
   pintar(`<div class="cabeca"><h1>Moderação</h1><button type="button" id="atualizar">Atualizar</button></div>
-    <div class="duas"><section><h2>Chat dos clãs</h2><p class="mut">As 60 mensagens mais novas, de todos os clãs.</p>
-      ${m.mensagens.length ? `<ul class="itens">${m.mensagens.map((x) => `<li><span><time>${data(x.criado_em)}</time> <b>${x.user_id ? `<a href="#jogadores/${x.user_id}">${esc(x.apelido)}</a>` : esc(x.apelido)}</b> <small class="mut">${esc(x.cla)}</small><br>${esc(x.texto)}</span><button type="button" data-apagar="${x.id}">Apagar</button></li>`).join('')}</ul>` : '<p class="mut">Nenhuma mensagem.</p>'}</section>
+    <div class="duas"><section><h2>Chat dos clãs</h2>
+      <p class="mut">${soDenunciadas ? 'Mensagens denunciadas por jogadores, as mais denunciadas primeiro.' : 'As 60 mensagens mais novas, de todos os clãs.'} <button type="button" id="filtrochat">${soDenunciadas ? 'Ver todas' : 'Só as denunciadas'}</button></p>
+      ${m.mensagens.length ? `<ul class="itens">${m.mensagens.map((x) => `<li><span><time>${data(x.criado_em)}</time> <b>${x.user_id ? conta(x.user_id, x.apelido) : esc(x.apelido)}</b> <small class="mut">${esc(x.cla)}</small>${denuncias(x)}<br>${esc(x.texto)}</span><button type="button" data-apagar="${x.id}">Apagar</button></li>`).join('')}</ul>` : `<p class="mut">${soDenunciadas ? 'Nenhuma mensagem denunciada.' : 'Nenhuma mensagem.'}</p>`}</section>
     <section><h2>Mercado</h2><p class="mut">Os 60 anúncios abertos mais novos. Tirar devolve o que estava à venda para quem anunciou.</p>
-      ${a.anuncios.length ? `<ul class="itens">${a.anuncios.map((x) => `<li><span><b><a href="#jogadores/${x.vendedor}">${esc(x.apelido)}</a></b> · ${coisaDoAnuncio(x)}<br>${fmt(x.preco)} de sucata · ${data(x.criado_em)}</span><button type="button" data-tirar="${x.id}">Tirar</button></li>`).join('')}</ul>` : '<p class="mut">Nenhum anúncio aberto.</p>'}</section></div>`)
+      ${a.anuncios.length ? `<ul class="itens">${a.anuncios.map((x) => `<li><span><b><a href="#jogadores/${x.vendedor}">${esc(x.apelido)}</a></b> · ${coisaDoAnuncio(x)}<br>${fmt(x.preco)} de sucata · ${data(x.criado_em)}</span><button type="button" data-tirar="${x.id}">Tirar</button></li>`).join('')}</ul>` : '<p class="mut">Nenhum anúncio aberto.</p>'}</section></div>
+    <section><h2>Sempre a mesma pessoa</h2><p class="mut">Nos últimos 7 dias, quem comprou 3 vezes ou mais do mesmo vendedor, ou doou 5 vezes ou mais para o mesmo membro. Pode ser uma conta secundária passando recursos para a principal.</p>
+      ${pr.pares.length ? `<ul class="itens">${pr.pares.map((p) => `<li><span><b>${conta(p.de, p.de_nome)}</b> ${COMO_PAR[p.tipo](p)} <b>${conta(p.para, p.para_nome)}</b><br><span class="mut">${p.tipo === 'mercado' ? `${fmt(p.total)} de sucata` : `${fmt(p.total)} de recursos`} · a última em ${data(p.ultima)}</span></span></li>`).join('')}</ul>` : '<p class="mut">Ninguém passou do limite nesta semana.</p>'}</section>`)
   $('atualizar').onclick = moderacao
+  $('filtrochat').onclick = () => { soDenunciadas = !soDenunciadas; moderacao() }
   ligarModeracao(moderacao)
 }
 

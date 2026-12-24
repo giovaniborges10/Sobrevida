@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, DOACOES_DIA, PREMIO_CHEFE_CLA, nomeValidoDeCla, mensagemValida, pegarPresente, presenteValido, apelidoNeutro, EVENTOS } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
+import { atender, apelidoValido, saquear, pegarPremio, momentoDoPasse, trocar, TROCA_ANUNCIOS, pegarPremioSemanal, premioDaPosicao, semanaDe, fimDaSemana, doarNoCla, receberDoacoes, DOACOES_DIA, PREMIO_CHEFE_CLA, nomeValidoDeCla, mensagemValida, pegarPresente, presenteValido, apelidoNeutro, EVENTOS, podeNegociar } from './regras.gen.js' // gerado por "npm run servidor" a partir de src/servidor.js
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Max-Age': '86400' }
 const responder = (status: number, corpo: unknown) => Response.json(corpo, { status, headers: cors })
@@ -99,7 +99,7 @@ async function semanal(pedido: { op: string, tipo?: unknown, rev?: unknown, vers
 // Clãs: o estado do clã (ou a lista para entrar), criar, entrar, sair, chat, chefão e doações. Devolve [status, corpo].
 const CLA_MAX = 20
 const DIA_MS = 24 * 3600 * 1000
-const OPS_CLA = new Set(['cla', 'criarCla', 'entrarCla', 'sairCla', 'mensagem', 'golpearChefe', 'premioCla', 'doar', 'receberDoacoes'])
+const OPS_CLA = new Set(['cla', 'criarCla', 'entrarCla', 'sairCla', 'mensagem', 'denunciar', 'golpearChefe', 'premioCla', 'doar', 'receberDoacoes'])
 async function estadoDoCla(user_id: string, cla_id: number): Promise<unknown> {
   const sem = semanaDe(Date.now())
   const [cla, membros, msgs, chefe, golpes, premio, pendentes, hoje] = await Promise.all([
@@ -123,13 +123,13 @@ async function estadoDoCla(user_id: string, cla_id: number): Promise<unknown> {
   return {
     cla: { nome: cla.data!.nome, dono: cla.data!.dono === user_id },
     membros: (membros.data ?? []).map((m: any) => ({ apelido: m.apelido, poder: m.poder, recorde: m.recorde, eu: m.user_id === user_id, dono: m.user_id === cla.data!.dono })),
-    mensagens: (msgs.data ?? []).reverse().map((m: any) => ({ apelido: nomes.get(m.user_id) ?? 'Ex-membro', texto: m.texto, em: m.criado_em, eu: m.user_id === user_id })),
+    mensagens: (msgs.data ?? []).reverse().map((m: any) => ({ id: m.id, apelido: nomes.get(m.user_id) ?? 'Ex-membro', texto: m.texto, em: m.criado_em, eu: m.user_id === user_id })),
     chefe: { vida: chefe.data?.vida ?? null, dano: chefe.data?.dano ?? 0, bateuHoje: (golpes.data ?? []).some((g: any) => g.dia === hojeDia), bateu: (golpes.data ?? []).length > 0, premioPego: !!premio.data, fim: fimDaSemana(Date.now()) },
     pendentes: (pendentes.data ?? []).map((d: any) => ({ id: d.id, de: nomes.get(d.de) ?? 'Ex-membro', recurso: d.recurso, quantidade: d.quantidade })),
     doacoesHoje: hoje.count ?? 0, limite: CLA_MAX, doacoesDia: DOACOES_DIA,
   }
 }
-async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: unknown, para?: unknown, r?: unknown, q?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: unknown, para?: unknown, r?: unknown, q?: unknown, rev?: unknown, versao?: unknown }, user_id: string, criada: number): Promise<[number, unknown]> {
   const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
   if (perfil.error) throw perfil.error
   const membro = await banco.from('cla_membros').select('cla_id').eq('user_id', user_id).maybeSingle()
@@ -173,6 +173,15 @@ async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: 
     if (error) throw error
     return [200, await estadoDoCla(user_id, cla_id)]
   }
+  if (pedido.op === 'denunciar') { // a mensagem vai para a Moderação do painel com o número de denúncias
+    if (!Number.isSafeInteger(pedido.id)) return [400, { erro: 'mensagem' }]
+    const msg = await banco.from('cla_mensagens').select('id, user_id').eq('id', pedido.id).eq('cla_id', cla_id).maybeSingle()
+    if (msg.error) throw msg.error
+    if (!msg.data || msg.data.user_id === user_id) return [404, { erro: 'mensagem' }]
+    const { error } = await banco.from('cla_denuncias').upsert({ mensagem_id: msg.data.id, por: user_id }, { onConflict: 'mensagem_id,por', ignoreDuplicates: true })
+    if (error) throw error
+    return [200, { denunciada: true }]
+  }
   if (pedido.op === 'golpearChefe') {
     const s = await banco.from('saves').select('importada').eq('user_id', user_id).maybeSingle()
     if (s.error) throw s.error
@@ -203,7 +212,7 @@ async function clas(pedido: { op: string, nome?: unknown, id?: unknown, texto?: 
     const hoje = await banco.from('doacoes').select('id', { count: 'exact', head: true }).eq('de', user_id).gte('criado_em', new Date(Date.now() - DIA_MS).toISOString())
     if (hoje.error) throw hoje.error
     const mesmoCla = !!alvo.data && alvo.data.user_id !== user_id && dele.data?.cla_id === cla_id
-    const r: any = doarNoCla(pedido, linha, { mesmoCla, hoje: hoje.count ?? 0, importada: !!meu.data?.importada })
+    const r: any = doarNoCla(pedido, linha, { mesmoCla, hoje: hoje.count ?? 0, importada: !!meu.data?.importada, novata: !podeNegociar(criada, meu.data?.central ?? 0, Date.now()) })
     if (r.status !== 200) return [r.status, r.corpo]
     const { data, error } = await banco.rpc('doar_cla', { ...gravar(r), para_quem: alvo.data!.user_id, rec: r.corpo.resultado.r, qtd: r.corpo.resultado.q })
     if (error?.code === 'P0001') return [409, { erro: 'rev' }]
@@ -251,7 +260,7 @@ async function passe(pedido: { op: string, trilha?: unknown, rev?: unknown, vers
 
 // Troca entre jogadores no Mercado: a lista, anunciar, comprar, retirar e receber as vendas. Devolve [status, corpo].
 const RECURSOS = ['comida', 'agua', 'remedios', 'combustivel', 'energia', 'pecas']
-async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unknown, rev?: unknown, versao?: unknown }, user_id: string): Promise<[number, unknown]> {
+async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unknown, rev?: unknown, versao?: unknown }, user_id: string, criada: number): Promise<[number, unknown]> {
   const perfil = await banco.from('perfis').select('apelido').eq('user_id', user_id).maybeSingle()
   if (perfil.error) throw perfil.error
   const apelido = perfil.data?.apelido ?? null
@@ -286,7 +295,7 @@ async function troca(pedido: { op: string, r?: unknown, de?: unknown, id?: unkno
     if (lido.error) throw lido.error
     anuncio = lido.data
   }
-  const x = { apelido, abertos: meus.data.length - vendidos.length, anuncio, liquido: vendidos.reduce((s, a) => s + a.liquido, 0), importada: !!meu.data?.importada }
+  const x = { apelido, abertos: meus.data.length - vendidos.length, anuncio, liquido: vendidos.reduce((s, a) => s + a.liquido, 0), importada: !!meu.data?.importada, novata: !podeNegociar(criada, meu.data?.central ?? 0, Date.now()) }
   const r: any = trocar(pedido, linha, x, user_id) // as regras são JS: o tipo não acompanha o status
   if (r.status !== 200) return [r.status, r.corpo]
   const base = { rev_antes: r.linha.rev - 1, linha: { ...r.linha, marco_em: new Date(r.linha.marco_em).toISOString() } }
@@ -494,10 +503,13 @@ async function painel(pedido: any, admin: string): Promise<[number, unknown]> {
     return [200, { ok: true }]
   }
   if (a === 'mensagens') {
-    const { data, error } = await banco.from('cla_mensagens').select('id, cla_id, user_id, texto, criado_em, clas(nome)').order('id', { ascending: false }).limit(60)
+    const so = pedido.denunciadas === true // só as denunciadas, as mais denunciadas primeiro
+    const { data, error } = so
+      ? await banco.rpc('admin_denunciadas')
+      : await banco.from('cla_mensagens').select('id, cla_id, user_id, texto, criado_em, clas(nome), cla_denuncias(count)').order('id', { ascending: false }).limit(60)
     if (error) throw error
     const nomes = await apelidos(data.map((m: any) => m.user_id))
-    return [200, { mensagens: data.map((m: any) => ({ id: m.id, cla: m.clas?.nome ?? '', user_id: m.user_id, apelido: m.user_id ? nomes.get(m.user_id) ?? apelidoNeutro(m.user_id) : 'Ex-membro', texto: m.texto, criado_em: m.criado_em })) }]
+    return [200, { mensagens: data.map((m: any) => ({ id: m.id, cla: m.cla ?? m.clas?.nome ?? '', user_id: m.user_id, apelido: m.user_id ? nomes.get(m.user_id) ?? apelidoNeutro(m.user_id) : 'Ex-membro', texto: m.texto, criado_em: m.criado_em, denuncias: Number(m.denuncias ?? m.cla_denuncias?.[0]?.count ?? 0) })) }]
   }
   if (a === 'apagarMensagem') {
     const id = inteiro(pedido.id, 1, Number.MAX_SAFE_INTEGER)
@@ -507,6 +519,13 @@ async function painel(pedido: any, admin: string): Promise<[number, unknown]> {
     if (!data.length) return [404, { erro: 'mensagem' }]
     await registrar(admin, 'apagarMensagem', data[0].user_id, { texto: data[0].texto })
     return [200, { ok: true }]
+  }
+  if (a === 'pares') { // quem negocia ou doa sempre para a mesma pessoa: sinal de conta secundária
+    const { data, error } = await banco.rpc('admin_pares', { dias: 7 })
+    if (error) throw error
+    const nomes = await apelidos(data.flatMap((p: any) => [p.de, p.para]))
+    const nome = (id: string) => nomes.get(id) ?? apelidoNeutro(id)
+    return [200, { pares: data.map((p: any) => ({ ...p, de_nome: nome(p.de), para_nome: nome(p.para) })) }]
   }
   if (a === 'anuncios') {
     const { data, error } = await banco.from('anuncios').select('id, vendedor, recurso, item, pet, quantidade, preco, criado_em').eq('estado', 'aberto').order('id', { ascending: false }).limit(60)
@@ -605,8 +624,9 @@ Deno.serve(async (req) => {
     if (pedido?.op === 'alvos' || pedido?.op === 'saquear') return responder(...await saques(pedido, user_id))
     if (pedido?.op === 'passe' || pedido?.op === 'premio') return responder(...await passe(pedido, user_id))
     if (pedido?.op === 'semanal' || pedido?.op === 'premioSemanal') return responder(...await semanal(pedido, user_id))
-    if (OPS_CLA.has(pedido?.op)) return responder(...await clas(pedido, user_id))
-    if (OPS_TROCA.has(pedido?.op)) return responder(...await troca(pedido, user_id))
+    const criada = Date.parse(data.user.created_at)
+    if (OPS_CLA.has(pedido?.op)) return responder(...await clas(pedido, user_id, criada))
+    if (OPS_TROCA.has(pedido?.op)) return responder(...await troca(pedido, user_id, criada))
     const lido = await banco.from('saves').select('rev, estado, acoes, passos, marco_em, recorde').eq('user_id', user_id).maybeSingle()
     if (lido.error) throw lido.error
     const antiga = lido.data && { ...lido.data, marco_em: Date.parse(lido.data.marco_em) }

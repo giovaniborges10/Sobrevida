@@ -89,3 +89,4 @@ time{color:var(--mut);font-size:12px;font-variant-numeric:tabular-nums}
 
 /* Código QR da verificação em duas etapas */
 .qr { display: block; background: #fff; padding: 8px; border-radius: 6px; margin: 0.6rem 0; }
+small.alerta { color: #ffc4bc; font-weight: 800; }

@@ -434,3 +434,7 @@ img.icone.arte{image-rendering:pixelated;object-fit:contain}
 /* Verificação de pessoa (Turnstile): só ocupa lugar quando pede um clique */
 .captcha:empty { display: none; }
 .captcha { margin: 0.4rem 0; min-height: 0; }
+
+/* Denunciar mensagem do clã: discreto, no canto da mensagem */
+.chat .mensagens .denunciar { float: right; min-height: 0; padding: 2px 8px; font-size: 0.75rem; opacity: 0.7; }
+.chat .mensagens .denunciar:hover, .chat .mensagens .denunciar:focus-visible { opacity: 1; }
