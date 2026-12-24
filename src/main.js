@@ -1626,6 +1626,7 @@ async function abrirRanking(tipo = tipoRanking) {
     return
   }
   c.innerHTML = '<p class="mut">Carregando…</p>'
+  if (tipo.startsWith('semana')) return rankingSemanal(c, tipo)
   const r = await pedir({ op: 'ranking', tipo })
   if (r.status !== 200) { c.innerHTML = `<p class="erro">${r.status ? 'O servidor não respondeu. Tente de novo mais tarde.' : ERRO_APELIDO[0]}</p>`; return }
   nomeDaAba(r.apelido)
@@ -1635,7 +1636,7 @@ async function abrirRanking(tipo = tipoRanking) {
     antes = l.posicao
     return `${pulo}<li class="${l.meu ? 'meu' : ''}"><b>${l.importada ? '–' : `${l.posicao}º`}</b><span>${esc(l.apelido)}${l.importada ? ' <small class="mut">importada</small>' : ''}</span><span>Setor ${M.nomeFase(l.recorde)}</span><span>${fmt(l.poder)} de poder</span></li>`
   }).join('')
-  c.innerHTML = `<div class="filtros">${['recorde', 'poder'].map((t) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${t === 'recorde' ? 'Recorde' : 'Poder da equipe'}</button>`).join('')}</div>
+  c.innerHTML = `${filtrosRanking(tipo)}
     ${r.importada ? '<p class="mut">Sua partida já estava avançada quando veio do navegador para a conta. O servidor não viu como ela foi jogada, então ela aparece no fim da lista, sem posição.</p>' : ''}
     ${r.apelido ? '' : formApelido(null)}
     ${linhas ? `<ol class="placar">${linhas}</ol>` : '<p class="mut">Ninguém no ranking ainda.</p>'}
@@ -1653,6 +1654,37 @@ async function abrirRanking(tipo = tipoRanking) {
   }
 }
 $('abrirranking').onclick = () => abrirRanking()
+const NOMES_RANKING = { recorde: 'Recorde', poder: 'Poder da equipe', 'semana-fases': 'Semana: fases novas', 'semana-pvp': 'Semana: vitórias no PVP' }
+const filtrosRanking = (tipo) => `<div class="filtros">${Object.entries(NOMES_RANKING).map(([t, n]) => `<button type="button" data-tipo="${t}" aria-pressed="${t === tipo}">${n}</button>`).join('')}</div>`
+async function rankingSemanal(c, tipo) {
+  const r = await pedir({ op: 'semanal', tipo: tipo === 'semana-pvp' ? 'pvp' : 'fases' })
+  if (r.status !== 200) { c.innerHTML = `<p class="erro">${r.status ? 'O servidor não respondeu. Tente de novo mais tarde.' : ERRO_APELIDO[0]}</p>`; return }
+  let antes = 0
+  const linhas = r.linhas.map((l) => {
+    const pulo = l.posicao > antes + 1 ? '<li class="pulo" aria-hidden="true">…</li>' : ''
+    antes = l.posicao
+    const p = premioSemanal(l.posicao)
+    return `${pulo}<li class="${l.meu ? 'meu' : ''}"><b>${l.posicao}º</b><span>${esc(l.apelido)}</span><span>${fmt(l.valor)} ${tipo === 'semana-pvp' ? (l.valor > 1 ? 'vitórias' : 'vitória') : l.valor > 1 ? 'fases novas' : 'fase nova'}</span><span class="mut">${p ? M.BAUS[p].nome : ''}</span></li>`
+  }).join('')
+  const pas = r.passada
+  const faixa = pas.premio
+    ? `<section class="semanal-premio"><p>Semana passada você ficou em <b>${pas.posicao}º</b> e ganhou um <b>${M.BAUS[pas.premio.bau].nome}</b>.</p>${pas.pego ? '<span class="mut">Prêmio pego</span>' : '<button type="button" class="forte" id="pegarsemanal">Pegar o prêmio</button>'}</section>` : ''
+  c.innerHTML = `${filtrosRanking(tipo)}${faixa}
+    <p class="mut">A semana acaba daqui a ${prazo(Math.max(60, (r.fim - Date.now()) / 1000))} (vira na segunda, 0 h de Brasília). No fim, do 1º ao 3º ganham um Baú Lendário, do 4º ao 10º um Baú Épico e do 11º ao 50º um Baú Raro. Vale a melhor posição nos dois rankings da semana.</p>
+    ${linhas ? `<ol class="placar">${linhas}</ol>` : '<p class="mut">Ninguém pontuou nesta semana ainda.</p>'}`
+  for (const b of c.querySelectorAll('[data-tipo]')) b.onclick = () => abrirRanking(b.dataset.tipo)
+  if ($('pegarsemanal')) $('pegarsemanal').onclick = async (ev) => {
+    const b = ev.currentTarget
+    b.disabled = true
+    if ((await conta.enviar()) !== 'ok') { b.disabled = false; return recado('Sem conexão com o servidor. Tente de novo.') }
+    const s = await pedir({ op: 'premioSemanal', rev: conta.enviar.rev() })
+    if (s.status !== 200) { recado({ pegou: 'Esse prêmio já foi pego.', posicao: 'Você não ficou entre os 50 na semana passada.', rev: 'A partida mudou. Tente de novo.' }[s.erro] ?? 'O servidor não entregou o prêmio agora. Tente de novo.'); return abrirRanking(tipo) }
+    await abrirNuvem(false, true)
+    await abrirRanking(tipo)
+    avisar('Prêmio da semana', `Você ganhou um ${M.BAUS[s.premio.bau].nome}. Ele está na aba Baús.`, 'Entendi')
+  }
+}
+const premioSemanal = (pos) => (pos > 50 ? null : pos <= 3 ? 'lendario' : pos <= 10 ? 'epico' : 'raro')
 document.addEventListener('input', (ev) => { if (ev.target.id === 'apelidoalvo') apelidoAlvo = ev.target.value })
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'apelidoalvo') { ev.preventDefault(); document.querySelector('[data-a=atacarNome]')?.click() } })
 
