@@ -1,6 +1,9 @@
 // Painel da administração (/admin). Tudo passa pela função "jogo", que confere se a conta é admin a cada pedido:
 // esta página não guarda segredo nenhum.
 import { auth, pedir } from './nuvem.js'
+import { criarCaptcha, ERRO_CAPTCHA } from './captcha.js'
+
+const captcha = criarCaptcha(document.getElementById('captchaadmin'))
 import { RARIDADES } from './itens.js'
 
 const $ = (id) => document.getElementById(id)
@@ -42,12 +45,15 @@ function mostrarEntrar(msg = '') {
   $('sair').hidden = true
   $('quem').textContent = ''
   $('erroentrar').textContent = msg
+  captcha.preparar()
 }
 $('formentrar').onsubmit = async (ev) => {
   ev.preventDefault()
   const f = new FormData(ev.currentTarget)
-  const { error } = await auth.signInWithPassword({ email: f.get('email'), password: f.get('senha') })
-  if (error) { $('erroentrar').textContent = 'E-mail ou senha incorretos.'; return }
+  let captchaToken
+  try { captchaToken = await captcha.token() } catch { $('erroentrar').textContent = ERRO_CAPTCHA; return }
+  const { error } = await auth.signInWithPassword({ email: f.get('email'), password: f.get('senha'), options: { captchaToken } })
+  if (error) { $('erroentrar').textContent = error.code === 'captcha_failed' ? ERRO_CAPTCHA : 'E-mail ou senha incorretos.'; return }
   iniciar()
 }
 $('sair').onclick = async () => { await auth.signOut({ scope: 'local' }); mostrarEntrar() }
