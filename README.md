@@ -4,22 +4,22 @@ Jogo idle de navegador: um esquadrão de sobreviventes contra zumbis, saqueadore
 
 **Jogar:** https://sobrevida.pages.dev
 
-![Luta ao vivo no setor 1](docs/prints/luta.png)
+![Luta ao vivo no setor 7](docs/prints/luta.png)
 
 ## O jogo
 
 | | |
 |---|---|
 | ![Escolha do primeiro sobrevivente](docs/prints/escolha.png) | ![Mapa dos setores](docs/prints/mapa.png) |
-| **Começo:** escolha quem sai primeiro. A Qualidade de cada um é sorteada na hora | **Mapa:** 20 setores com 10 fases cada e um chefão no fim |
-| ![Lista de sobreviventes](docs/prints/grupo.png) | ![Abrigo e construções](docs/prints/abrigo.png) |
-| **Equipe:** 40 sobreviventes de 6 funções, cada um com uma habilidade e talentos pela raridade | **Abrigo:** recursos, construções, trabalhadores e hordas que atacam o muro |
-| ![Mercado do comerciante](docs/prints/mercado.png) | ![Missões e presença](docs/prints/missoes.png) |
-| **Mercado:** comerciante NPC e troca de recursos, itens e pets entre jogadores | **Missões:** diárias, semanais, presença e eventos com prazo |
-
-![Loja com ofertas do dia](docs/prints/loja.png)
-
-**Loja:** pacotes comprados com sucata. Não há pagamento com dinheiro de verdade.
+| **Começo:** escolha quem sai primeiro. A Qualidade de cada um é sorteada na hora | **Mapa:** 20 setores com 10 fases cada e um Blindado no fim |
+| ![Lista de sobreviventes](docs/prints/grupo.png) | ![Mochila com itens](docs/prints/mochila.png) |
+| **Equipe:** 25 sobreviventes de 6 funções, cada um com uma habilidade e talentos pela raridade | **Mochila:** armas, armaduras e acessórios com raridade, Qualidade, afixos e conjuntos |
+| ![Pets da equipe e canil](docs/prints/pets.png) | ![Abrigo e construções](docs/prints/abrigo.png) |
+| **Pets:** um por sobrevivente, com famílias que dão bônus extra | **Abrigo:** recursos, construções, trabalhadores e hordas que atacam o muro |
+| ![Mapa de saque do estado](docs/prints/saquear.png) | ![Mercado do comerciante](docs/prints/mercado.png) |
+| **Saquear:** expedições pelo mapa do estado, contra acampamentos e outros jogadores | **Mercado:** comerciante NPC e troca de recursos, itens e pets entre jogadores |
+| ![Missões e presença](docs/prints/missoes.png) | ![Loja com ofertas do dia](docs/prints/loja.png) |
+| **Missões:** diárias, semanais, presença e eventos com prazo | **Loja:** pacotes comprados com sucata. Não há pagamento com dinheiro de verdade |
 
 ### O que tem
 
